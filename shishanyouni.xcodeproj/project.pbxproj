@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		7CEB5F0FC57247EF8A5457EF904427BF /* ScheduleWidgetExtension.appex in Copy Files */ = {isa = PBXBuildFile; fileRef = FE406C1E2F9A4C4E007039C2 /* ScheduleWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A1E000012F00000000000001 /* PaletteKit in Frameworks */ = {isa = PBXBuildFile; productRef = A1E000022F00000000000001 /* PaletteKit */; };
 		FE406C212F9A4C4F007039C2 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FE406C202F9A4C4F007039C2 /* WidgetKit.framework */; };
 		FE406C232F9A4C4F007039C2 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FE406C222F9A4C4F007039C2 /* SwiftUI.framework */; };
 /* End PBXBuildFile section */
@@ -165,6 +166,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A1E000012F00000000000001 /* PaletteKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -547,6 +549,7 @@
 			);
 			name = shishanyouni;
 			packageProductDependencies = (
+				A1E000022F00000000000001 /* PaletteKit */,
 			);
 			productName = shishanyouni;
 			productReference = FE4D98162F330FB40087BCAE /* shishanyouni.app */;
@@ -606,7 +609,7 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2640;
-				LastUpgradeCheck = 2620;
+				LastUpgradeCheck = 2720;
 				TargetAttributes = {
 					FE406C1D2F9A4C4E007039C2 = {
 						CreatedOnToolsVersion = 26.4.1;
@@ -634,6 +637,7 @@
 			mainGroup = FE4D980D2F330FB40087BCAE;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				A1E000032F00000000000001 /* XCLocalSwiftPackageReference "Packages/PaletteKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = FE4D98172F330FB40087BCAE /* Products */;
@@ -875,7 +879,7 @@
 				CODE_SIGN_ENTITLEMENTS = ScheduleWidgetExtension.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = Z76985BH76;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ShishanyouniWidgets/Info.plist;
@@ -887,7 +891,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.7.2;
+				MARKETING_VERSION = 1.7.4;
 				PRODUCT_BUNDLE_IDENTIFIER = cn.edu.hzau.shishanyouni.ScheduleWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -908,7 +912,7 @@
 				CODE_SIGN_ENTITLEMENTS = ScheduleWidgetExtensionRelease.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = Z76985BH76;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ShishanyouniWidgets/Info.plist;
@@ -920,7 +924,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.7.2;
+				MARKETING_VERSION = 1.7.4;
 				PRODUCT_BUNDLE_IDENTIFIER = cn.edu.hzau.shishanyouni.ScheduleWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1064,7 +1068,7 @@
 				CODE_SIGN_ENTITLEMENTS = shishanyouni/shishanyouni.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = Z76985BH76;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -1079,12 +1083,12 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				IPHONEOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET)";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.7.2;
+				MARKETING_VERSION = 1.7.4;
 				PRODUCT_BUNDLE_IDENTIFIER = cn.edu.hzau.shishanyouni;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1102,7 +1106,7 @@
 				CODE_SIGN_ENTITLEMENTS = shishanyouni/shishanyouniRelease.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = Z76985BH76;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -1117,12 +1121,12 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				IPHONEOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET)";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.7.2;
+				MARKETING_VERSION = 1.7.4;
 				PRODUCT_BUNDLE_IDENTIFIER = cn.edu.hzau.shishanyouni;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1253,6 +1257,21 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		A1E000032F00000000000001 /* XCLocalSwiftPackageReference "Packages/PaletteKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/PaletteKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A1E000022F00000000000001 /* PaletteKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1E000032F00000000000001 /* XCLocalSwiftPackageReference "Packages/PaletteKit" */;
+			productName = PaletteKit;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = FE4D980E2F330FB40087BCAE /* Project object */;
 }

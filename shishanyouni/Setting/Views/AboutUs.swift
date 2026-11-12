@@ -9,8 +9,6 @@ import SwiftUI
 
 struct AboutUs: View
 {
-    @State private var showRevokeAuthorizationAlert = false
-
     var body: some View
     {
         // 使用ScrollView适配内容过长的情况
@@ -39,7 +37,7 @@ struct AboutUs: View
                     Text("iOS版设计：douer_lucky")
                     Text("iOS版开发：douer_lucky、澜沧")
 
-                    Text("版本 1.7.2")
+                    Text("版本 1.7.4")
                     Text("反馈QQ群聊（长按复制）：1090311516")
                         .textSelection(.enabled)
                         .onTapGesture
@@ -57,6 +55,37 @@ struct AboutUs: View
                 Text("部分后端数据由狮山有你工作室提供")
                     .foregroundColor(.gray)
 
+                HStack(alignment: .center, spacing: 16)
+                {
+                    Button
+                    {
+                        if let url = URL(string: "https://shishanyouni-ios.douerlucky.cn/")
+                        {
+                            UIApplication.shared.open(url)
+                        }
+                    } label: {
+                        Text("访问官网")
+                            .frame(maxWidth: .infinity)
+                            .contentShape(Rectangle())
+                    }
+                    .nativeGlassButtonStyle(fillsWidth: true)
+
+                    Button
+                    {
+                        if let url = URL(string: "https://shishanyouni-ios.douerlucky.cn/privacy.html")
+                        {
+                            UIApplication.shared.open(url)
+                        }
+                    } label: {
+                        Text("隐私政策")
+                            .frame(maxWidth: .infinity)
+                            .contentShape(Rectangle())
+                    }
+                    .nativeGlassButtonStyle(fillsWidth: true)
+                }
+                .controlSize(.large)
+                .padding(.horizontal, 16)
+
                 // 简介和工作室说明
                 VStack(alignment: .leading, spacing: 16)
                 {
@@ -64,13 +93,6 @@ struct AboutUs: View
                         .lineSpacing(4)
 
                     Text("沸点工作室移动 App 开发组 & Swift Coding Club HZAU 是一个专注于移动应用设计与开发的团队，持续进行 UI 交互设计、iOS或鸿蒙开发与相关技术实践。")
-
-                    Button("撤回所有授权")
-                    {
-                        showRevokeAuthorizationAlert = true
-                    }
-                    .foregroundStyle(.red)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding()
@@ -86,17 +108,6 @@ struct AboutUs: View
         }
         .background(Color(.systemGray6))
         .toolbar(.hidden, for: .tabBar)
-        .alert("撤回所有授权？", isPresented: $showRevokeAuthorizationAlert)
-        {
-            Button("撤回", role: .destructive)
-            {
-                FeatureAuthorizationStore.revokeAll()
-            }
-            Button("取消", role: .cancel) {}
-        }
-        message: {
-            Text("下次进入需要账号信息的功能时，会再次显示授权说明。")
-        }
     }
 
     private func infoRow(title: String, content: String) -> some View

@@ -4,10 +4,24 @@ import SwiftUI
 struct FeatureAuthorizationSheet: View
 {
     let scope: FeatureAuthorizationScope
+    /// 在设置中开启开关意味着记住授权；正常进入功能时仍由用户自行选择。
+    let remembersOnApproval: Bool
     let onAuthorize: (_ remember: Bool) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorStyle) private var colorStyle
     @State private var rememberAuthorization = false
+
+    init(
+        scope: FeatureAuthorizationScope,
+        remembersOnApproval: Bool = false,
+        onAuthorize: @escaping (_ remember: Bool) -> Void
+    )
+    {
+        self.scope = scope
+        self.remembersOnApproval = remembersOnApproval
+        self.onAuthorize = onAuthorize
+    }
 
     var body: some View
     {
@@ -22,7 +36,7 @@ struct FeatureAuthorizationSheet: View
                 CancelButton { dismiss() }
                 AcceptButton("我已阅读并同意授权")
                 {
-                    onAuthorize(rememberAuthorization)
+                    onAuthorize(remembersOnApproval || rememberAuthorization)
                     dismiss()
                 }
             }
@@ -73,9 +87,20 @@ struct FeatureAuthorizationSheet: View
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 8)
 
-            Toggle("下次不再提醒", isOn: $rememberAuthorization)
-                .tint(appActionBlue)
-                .padding(.top, 16)
+            if remembersOnApproval
+            {
+                Text("同意后将记住当前账号的授权，可随时在“隐私与授权”中撤回。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 16)
+            }
+            else
+            {
+                Toggle("下次不再提醒", isOn: $rememberAuthorization)
+                    .tint(colorStyle.resolve(appActionBlue))
+                    .padding(.top, 16)
+            }
         }
         .padding(.horizontal, 22)
         .padding(.vertical, 12)

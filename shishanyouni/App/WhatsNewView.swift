@@ -2,9 +2,22 @@ import SwiftUI
 
 struct WhatsNewView: View
 {
+    @Environment(\.colorStyle) private var colorStyle
     let onDismiss: () -> Void
 
     private let features: [WhatsNewFeature] = [
+        WhatsNewFeature(
+            title: "主题色更新",
+            message: "可以选择喜欢的主题色，也可以根据背景图搭配主题色（需要狮山有你通行证）。",
+            icon: "paintpalette.fill",
+            color: .indigo
+        ),
+        WhatsNewFeature(
+            title: "接入充电桩在哪儿",
+            message: "接入充电桩在哪儿，打开跳转到充电桩在哪儿网页",
+            icon: "ev.charger.fill",
+            color: .green
+        ),
         WhatsNewFeature(
             title: "课表导入与课程管理",
             message: "课表支持从\(SchoolServiceName.academicPlatform)导入，“所有课程”可查看未显示在课表中的实践课程及其他课程。",
@@ -33,66 +46,64 @@ struct WhatsNewView: View
             title: "空教室查询周次快捷栏",
             message: "空教室查询底部常驻显示第几周和星期；单箭头切换前后一天，双箭头切换前后整周。",
             icon: "calendar.badge.clock",
-            color: .green
+            color: .red
         ),
     ]
 
     var body: some View
     {
-        VStack(spacing: 24)
+        ScrollView(showsIndicators: false)
         {
-            ScrollView(showsIndicators: false)
+            VStack(spacing: 24)
             {
-                VStack(spacing: 24)
+                VStack(spacing: 10)
                 {
-                    VStack(spacing: 10)
-                    {
-                        Image(systemName: "party.popper.fill")
-                            .font(.system(size: 42, weight: .bold))
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: [.pink, .orange, .blue],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
+                    Image(systemName: "party.popper.fill")
+                        .font(.system(size: 42, weight: .bold))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [.pink, .orange, .blue],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
                             )
+                        )
 
-                        Text("狮山有你更新啦")
-                            .font(.system(size: 28, weight: .black, design: .rounded))
+                    Text("狮山有你更新啦")
+                        .font(.system(size: 28, weight: .black, design: .rounded))
 
-                        Text("首页、授权说明、日程与空教室查询体验优化")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .padding(.top, 8)
+                    Text("首页、主题配色、日程与空教室查询体验优化")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.top, 8)
 
-                    VStack(spacing: 14)
-                    {
-                        ForEach(features)
-                        { feature in
-                            WhatsNewFeatureRow(feature: feature)
-                        }
+                VStack(spacing: 14)
+                {
+                    ForEach(features)
+                    { feature in
+                        WhatsNewFeatureRow(feature: feature)
                     }
                 }
-            }
 
-            AcceptButton("开始使用", action: onDismiss)
+                AcceptButton("开始使用", action: onDismiss)
+                    .padding(.top, 8)
+            }
+            .padding(24)
         }
-        .padding(24)
         .background(
             ZStack
             {
                 Color(uiColor: .systemBackground)
 
                 Circle()
-                    .fill(Color.blue.opacity(0.16))
+                    .fill(colorStyle.resolve(.blue).opacity(0.16))
                     .frame(width: 220, height: 220)
                     .blur(radius: 40)
                     .offset(x: -150, y: -220)
 
                 Circle()
-                    .fill(Color.pink.opacity(0.14))
+                    .fill((colorStyle.courseColor(for: 0) ?? .pink).opacity(0.14))
                     .frame(width: 260, height: 260)
                     .blur(radius: 44)
                     .offset(x: 160, y: 230)
@@ -104,6 +115,7 @@ struct WhatsNewView: View
 
 private struct WhatsNewFeatureRow: View
 {
+    @Environment(\.colorStyle) private var colorStyle
     let feature: WhatsNewFeature
 
     var body: some View
@@ -116,7 +128,7 @@ private struct WhatsNewFeatureRow: View
                 CourseAbbreviationIcon(
                     originalName: originalName,
                     shortName: shortName,
-                    color: feature.color
+                    color: colorStyle.resolve(feature.color)
                 )
             }
             else
@@ -124,9 +136,9 @@ private struct WhatsNewFeatureRow: View
                 let iconShape = RoundedRectangle(cornerRadius: 16, style: .continuous)
                 Image(systemName: feature.icon)
                     .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(feature.color)
+                    .foregroundStyle(colorStyle.resolve(feature.color))
                     .frame(width: 48, height: 48)
-                    .background(feature.color.opacity(0.14), in: iconShape)
+                    .background(colorStyle.resolve(feature.color).opacity(0.14), in: iconShape)
             }
 
             VStack(alignment: .leading, spacing: 4)

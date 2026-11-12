@@ -13,6 +13,7 @@ struct MainTabView: View
 {
     @EnvironmentObject var userinfo: userInfo
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorStyle) private var colorStyle
     @AppStorage(PreferenceKey.lastShownWhatsNewVersion) private var lastShownWhatsNewVersion = ""
     @AppStorage(PreferenceKey.appDisplayMode) private var displayModeRaw = AppDisplayMode.all.rawValue
     @AppStorage(PreferenceKey.showScheduleTab) private var showScheduleTab = true
@@ -92,7 +93,7 @@ struct MainTabView: View
             }
             .tag(3)
         }
-        .accentColor(.blue)
+        .accentColor(colorStyle.resolve(.blue))
         .modifier(MainTabBarBehavior())
         .onChange(of: scenePhase)
         { phase in

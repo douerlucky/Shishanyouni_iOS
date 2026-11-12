@@ -16,6 +16,24 @@ struct shishanyouniApp: App
     @StateObject private var iapStore = IAPStore.shared
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(PreferenceKey.acceptedAppDisclaimerRevision) private var acceptedDisclaimerRevision = ""
+    @AppStorage(PaletteTheme.storageKey) private var paletteColors = ""
+    @AppStorage(PaletteTheme.selectionKey) private var paletteSelection = ""
+    @AppStorage(PaletteStore.imageSourceKey) private var paletteImageSource = ""
+    @AppStorage(PreferenceKey.scheduleBackgroundImageFilename) private var backgroundFilename = ""
+
+    private var colorStyle: ColorStyle
+    {
+        // 预设颜色直接按 ID 取当前版本，避免本地还存着旧配色时继续显示旧色。
+        let id = PaletteTheme.selectedID(paletteSelection, value: paletteColors)
+        if let preset = PaletteList.presets.first(where: { $0.id == id })
+        {
+            return ColorStyle(palette: preset.colors.joined(separator: ","))
+        }
+
+        return ColorStyle(palette: PaletteTheme.effectiveValue(
+            paletteColors, selectionID: paletteSelection, hasCampusPass: iapStore.hasActiveSubscription
+        ))
+    }
 
     init()
     {
@@ -27,6 +45,8 @@ struct shishanyouniApp: App
         {
             return
         }
+
+        PaletteStore.migrateLegacyPresetIfNeeded()
 
         #if DEBUG
         // UI 测试按真实首次启动流程验证同意/拒绝，不影响发布版本。
@@ -74,6 +94,11 @@ struct shishanyouniApp: App
             }
             .environmentObject(userinfo)
             .environmentObject(iapStore)
+            .environment(\.colorStyle, colorStyle)
+            .tint(colorStyle.accentColor)
+            .task(id: "\(backgroundFilename)|\(paletteImageSource)|\(paletteSelection)|\(iapStore.hasActiveSubscription)") {
+                if #available(iOS 17.0, *) { await refreshImagePaletteIfNeeded() }
+            }
             .onChange(of: scenePhase)
             { newPhase in
                 guard newPhase == .active,
@@ -82,6 +107,33 @@ struct shishanyouniApp: App
                 NextCourseSync.sync()
             }
         }
+    }
+
+    /// 已选择图片主题后，更换背景时继续跟随；未选择图片主题时不改变用户配色。
+    @available(iOS 17.0, *)
+    @MainActor
+    private func refreshImagePaletteIfNeeded() async
+    {
+        guard PaletteTheme.selectedID(paletteSelection, value: paletteColors) == PaletteTheme.imageID else { return }
+        // 旧版可能用独立图片生成配色但没有设置背景；不在启动时清除用户已有选择。
+        guard !backgroundFilename.isEmpty else { return }
+        guard iapStore.hasActiveSubscription, paletteImageSource != backgroundFilename else { return }
+        let filename = backgroundFilename
+        let data = await Task.detached(priority: .userInitiated) {
+            BackgroundImageStore.loadData(named: filename)
+        }.value
+        guard !Task.isCancelled, let data,
+              let extracted = try? await ImagePaletteExtractor.extract(from: data), !Task.isCancelled else { return }
+
+        let defaults = UserDefaults.standard
+        let currentID = PaletteTheme.selectedID(
+            defaults.string(forKey: PaletteTheme.selectionKey) ?? "",
+            value: defaults.string(forKey: PaletteTheme.storageKey) ?? ""
+        )
+        guard currentID == PaletteTheme.imageID,
+              defaults.string(forKey: PreferenceKey.scheduleBackgroundImageFilename) == filename,
+              iapStore.hasActiveSubscription else { return }
+        PaletteStore.save(extracted.card, selectionID: PaletteTheme.imageID, imageSource: filename)
     }
 }
 

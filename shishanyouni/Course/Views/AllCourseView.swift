@@ -3,6 +3,7 @@ import SwiftUI
 struct AllCourseView: View
 {
     @EnvironmentObject var userinfo: userInfo
+    @Environment(\.colorStyle) private var colorStyle
     @State private var searchText: String = ""
     @State private var courses: [CourseInfo] = []
     @State private var isLoading = false
@@ -44,7 +45,7 @@ struct AllCourseView: View
                             Spacer()
                             Image(systemName: "magnifyingglass.circle.fill")
                                 .font(.system(size: 60))
-                                .foregroundStyle(.blue)
+                                .foregroundStyle(colorStyle.resolve(.blue))
                                 .opacity(0.8)
 
                             VStack(spacing: 5)

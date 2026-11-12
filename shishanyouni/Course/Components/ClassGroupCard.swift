@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ClassGroupCard: View
 {
+    @Environment(\.colorStyle) private var colorStyle
     let jxbmc: String
     let infos: [CourseClassInfo]
     let showHeader: Bool
@@ -20,11 +21,11 @@ struct ClassGroupCard: View
                 {
                     Text(jxbmc)
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(.blue)
+                        .foregroundColor(colorStyle.resolve(.blue))
                     Spacer()
                 }
                 .padding()
-                .background(Color.blue.opacity(0.05))
+                .background(colorStyle.resolve(.blue).opacity(0.05))
             }
 
             HStack(alignment: .center, spacing: 12)
@@ -37,7 +38,7 @@ struct ClassGroupCard: View
                         HStack(spacing: 8)
                         {
                             Image(systemName: "person.circle.fill")
-                                .foregroundColor(.blue)
+                                .foregroundColor(colorStyle.resolve(.blue))
                             Text(teacher)
                                 .font(.system(size: 16, weight: .medium))
                             if let title = infos.first?.zcmc
@@ -78,7 +79,7 @@ struct ClassGroupCard: View
                         .font(.system(size: 12, weight: .semibold))
                 }
                 .nativeGlassButtonStyle(prominent: true)
-                .tint(appActionBlue)
+                .tint(.accentColor)
                 .controlSize(.small)
             }
             .padding(.horizontal)
@@ -93,7 +94,7 @@ struct ClassGroupCard: View
                     HStack(alignment: .top, spacing: 8)
                     {
                         Circle()
-                            .fill(Color.orange)
+                            .fill(colorStyle.resolve(.orange))
                             .frame(width: 6, height: 6)
                             .padding(.top, 6)
 

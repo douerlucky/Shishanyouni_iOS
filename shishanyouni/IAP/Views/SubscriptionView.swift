@@ -83,6 +83,8 @@ struct SubscriptionView: View
                 .font(.footnote)
                 .foregroundStyle(.secondary)
 
+            ZhituPromotionCard()
+
             NavigationLink
             {
                 ShareRewardRedeemView()

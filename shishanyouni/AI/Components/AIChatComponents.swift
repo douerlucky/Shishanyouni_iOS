@@ -52,7 +52,7 @@ struct AnalysisResultView: View
                                 .contentShape(Rectangle())
                         }
                         .nativeGlassButtonStyle(prominent: true, fillsWidth: true)
-                        .tint(.blue)
+                        .tint(.accentColor)
                         .controlSize(.large)
                     }
                 }
@@ -109,6 +109,7 @@ struct AnalysisResultView: View
 
 struct AIChatView: View
 {
+    @Environment(\.colorStyle) private var colorStyle
     @ObservedObject var vm: AIAssistantViewModel
     let username: String
 
@@ -131,7 +132,7 @@ struct AIChatView: View
                             {
                                 Image(systemName: "sparkles")
                                     .font(.system(size: 36))
-                                    .foregroundColor(.blue)
+                                    .foregroundColor(colorStyle.resolve(.blue))
                                 Text("可以问我：\n• 我的绩点怎么样？怎么提升？\n• 这几门课怎么安排学习？\n• 帮我制定期末复习计划")
                                     .font(.subheadline)
                                     .foregroundColor(.secondary)
@@ -210,6 +211,7 @@ struct AIChatView: View
 
 private struct AIChatBubble: View
 {
+    @Environment(\.colorStyle) private var colorStyle
     let message: AIChatMessage
 
     var isUser: Bool { message.role == "user" }
@@ -228,7 +230,7 @@ private struct AIChatBubble: View
                 .padding(.vertical, 10)
                 .background(
                     RoundedRectangle(cornerRadius: 16)
-                        .fill(isUser ? Color.blue : Color(uiColor: .secondarySystemGroupedBackground))
+                        .fill(isUser ? colorStyle.resolve(.blue) : Color(uiColor: .secondarySystemGroupedBackground))
                 )
                 .foregroundColor(isUser ? .white : .primary)
 

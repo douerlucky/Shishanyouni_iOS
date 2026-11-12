@@ -15,7 +15,7 @@ func teachingSystemTerms(for selectedTerm: String) -> [String]
 
 // MARK: - GPA 计算 & 颜色
 
-/// 根据百分制成绩计算绩点（按学校标准）
+/// 将数字或等级成绩转换为展示用绩点。
 func computeGPA(from scoreStr: String) -> Double
 {
     if let score = Double(scoreStr)
@@ -42,7 +42,7 @@ func computeGPA(from scoreStr: String) -> Double
     }
 }
 
-/// 根据百分制成绩计算平均分（非数字返回 nil）
+/// 将数字成绩转换为分数；非数字成绩返回 nil。
 func computeScore(from scoreStr: String) -> Double?
 {
     Double(scoreStr)
@@ -57,7 +57,7 @@ func gpaColor(_ gpa: Double) -> Color
     return .red
 }
 
-/// 汇总绩点颜色（按大众分布放宽标准）
+/// 根据汇总绩点选择展示颜色。
 func summaryGpaColor(_ gpa: Double) -> Color
 {
     if gpa >= 3.70 { return .green }

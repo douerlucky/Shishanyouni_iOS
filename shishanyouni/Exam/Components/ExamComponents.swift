@@ -6,6 +6,7 @@ import SwiftUI
 
 struct ExamCard: View
 {
+    @Environment(\.colorStyle) private var colorStyle
     let exam: Exam
     @State private var isAddingToCalendar = false
     @State private var showCalendarAlert = false
@@ -31,8 +32,8 @@ struct ExamCard: View
                         .font(.caption)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2)
-                        .background(Color.blue.opacity(0.1))
-                        .foregroundColor(.blue)
+                        .background(colorStyle.resolve(.blue).opacity(0.1))
+                        .foregroundColor(colorStyle.resolve(.blue))
                         .cornerRadius(4)
                 }
                 Spacer()
@@ -57,7 +58,7 @@ struct ExamCard: View
                             Text("日历")
                                 .font(.system(size: 13, weight: .bold))
                         }
-                        .foregroundColor(.blue)
+                        .foregroundColor(colorStyle.resolve(.blue))
                         .contentShape(Rectangle())
                     }
                     .nativeGlassButtonStyle()
@@ -71,7 +72,7 @@ struct ExamCard: View
                 {
                     Image(systemName: "calendar")
                         .font(.system(size: 20, weight: .semibold))
-                        .foregroundColor(.orange)
+                        .foregroundColor(colorStyle.resolve(.orange))
                         .frame(width: 24)
                     Text(exam.examDate)
                         .font(.system(size: 20, weight: .semibold))
@@ -84,7 +85,7 @@ struct ExamCard: View
                     HStack
                     {
                         Image(systemName: "mappin.and.ellipse")
-                            .foregroundColor(.red)
+                            .foregroundColor(colorStyle.resolve(.red))
                             .font(.system(size: 16, weight: .semibold))
                             .frame(width: 16)
                         Text(exam.cdmc ?? "未指定场地")
@@ -94,7 +95,7 @@ struct ExamCard: View
                     HStack
                     {
                         Image(systemName: "number.square")
-                            .foregroundColor(.green)
+                            .foregroundColor(colorStyle.resolve(.green))
                             .font(.system(size: 16, weight: .semibold))
                             .frame(width: 18)
                         Text(exam.seatDisplayText)

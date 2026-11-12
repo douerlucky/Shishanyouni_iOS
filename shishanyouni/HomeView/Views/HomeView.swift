@@ -15,6 +15,7 @@ struct HomeView: View
     @State private var navigateToAllCoueseSearch = false
     @State private var navigateToChooseCourse = false
     @State private var navigateToBus = false
+    @State private var navigateToChargingStation = false
     @State private var navigateElectricity = false
     @State private var navigateToClassroom = false
     @State private var navigateToStrategy = false
@@ -147,6 +148,9 @@ struct HomeView: View
         items.append(HomeFeatureItem(key: .bus, title: "校车查询", icon: "bus", color: HomeMenuColor.red2) {
             openFeature(.bus)
         })
+        items.append(HomeFeatureItem(key: .chargingStation, title: "充电桩在哪儿", icon: "bolt.fill", color: HomeMenuColor.green2) {
+            openFeature(.chargingStation)
+        })
         items.append(HomeFeatureItem(key: .strategy, title: "攻略", icon: "info.bubble", color: HomeMenuColor.orange2) {
             openFeature(.strategy)
         })
@@ -278,6 +282,7 @@ struct HomeView: View
         case .allCourses: navigateToAllCoueseSearch = true
         case .chooseCourse: navigateToChooseCourse = true
         case .bus: navigateToBus = true
+        case .chargingStation: navigateToChargingStation = true
         case .electricity: navigateElectricity = true
         case .classroom: navigateToClassroom = true
         case .strategy: navigateToStrategy = true
@@ -383,6 +388,8 @@ struct HomeView: View
         { ChooseCourseView() }
         .navigationDestination(isPresented: $navigateToBus)
         { SchoolBusView() }
+        .navigationDestination(isPresented: $navigateToChargingStation)
+        { WheresElectronicView() }
         .navigationDestination(isPresented: $navigateElectricity)
         { ElectricityView() }
         .navigationDestination(isPresented: $navigateToClassroom)

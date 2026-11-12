@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct DayCell: View {
+    @Environment(\.colorStyle) private var colorStyle
     let dayInfo: DayInfo
     let isSelected: Bool
 
@@ -9,18 +10,20 @@ struct DayCell: View {
             ZStack {
                 if isSelected {
                     Circle()
-                        .fill(Color.blue)
+                        .fill(colorStyle.resolve(.blue))
                         .componentBackgroundOpacity()
                         .frame(width: 30, height: 30)
                 } else if dayInfo.isToday {
                     Circle()
-                        .stroke(Color.blue, lineWidth: 1.5)
+                        .stroke(colorStyle.resolve(.blue), lineWidth: 1.5)
                         .frame(width: 30, height: 30)
                 }
 
                 Text("\(dayInfo.day)")
                     .font(.system(size: 14, weight: dayInfo.isToday ? .semibold : .regular))
-                    .foregroundColor(dayInfo.isCurrentMonth ? (isSelected ? .white : (dayInfo.isToday ? .blue : .primary)) : .secondary.opacity(0.4))
+                    .foregroundColor(isSelected
+                        ? .white
+                        : (dayInfo.isCurrentMonth ? (dayInfo.isToday ? colorStyle.resolve(.blue) : .primary) : .secondary.opacity(0.4)))
                     .appTextOpacity()
             }
 

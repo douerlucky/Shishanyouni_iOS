@@ -22,7 +22,7 @@ struct AllFunctionView: View
         ("学习教务", [.grades, .exams, .allCourses, .chooseCourse, .itc]),
         ("图书与自习", [.libraryCatalog, .library, .classroom]),
         ("运动健康", [.nanhuRun, .physicalTest, .physicalCalculator]),
-        ("校园生活", [.electricity, .bus, .strategy, .club]),
+        ("校园生活", [.electricity, .bus, .chargingStation, .strategy, .club]),
     ]
 
     /// 未被分类的新功能会落到“其他”，避免新增入口后在首页目录中消失。

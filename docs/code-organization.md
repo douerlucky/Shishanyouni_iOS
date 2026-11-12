@@ -39,6 +39,11 @@ shishanyouni/
 │   ├── Models/                  三个课表子功能共用的课程模型
 │   └── Service/                 课表存储、导出、提醒与日历同步
 ├── Grade/、Exam/、Course/…       其他功能使用相同的内部规则
+├── CampusServices/              轻量校园公共服务
+│   ├── Bus/、CampusMap/          校车与校园地图
+│   ├── Club/、Guide/             社团与校园攻略
+│   ├── WheresElectronic/         充电桩查询网页入口
+│   └── Components/              校园公共网页共用容器
 ├── Core/                        跨功能的非界面基础能力
 │   ├── Networking/
 │   ├── Storage/

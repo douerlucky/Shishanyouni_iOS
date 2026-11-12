@@ -49,7 +49,7 @@ struct CourseWeekPickerSheet: View
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
                             .nativeGlassButtonStyle(prominent: selectedWeeks.contains(week), shape: .circle, fillsWidth: true)
-                            .tint(appActionBlue)
+                            .tint(.accentColor)
                             .controlSize(.mini)
                             .frame(height: 38)
                         }

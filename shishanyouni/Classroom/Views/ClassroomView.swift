@@ -3,6 +3,7 @@ import SwiftUI
 struct ClassroomView: View
 {
     @EnvironmentObject var userinfo: userInfo
+    @Environment(\.colorStyle) private var colorStyle
 
     @State private var rooms: [RoomStatus] = []
     @State private var isLoading = false
@@ -63,7 +64,7 @@ struct ClassroomView: View
                     {
                         ProgressView()
                             .scaleEffect(1.5)
-                            .tint(appActionBlue)
+                            .tint(colorStyle.resolve(appActionBlue))
                         Text("正在查询...")
                             .font(.subheadline)
                             .foregroundColor(.secondary)

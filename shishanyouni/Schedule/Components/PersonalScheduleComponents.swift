@@ -74,6 +74,7 @@ struct ScheduleEmptyState: View
 struct PersonalEventRow: View
 {
     @AppStorage("enableLiquidGlassEffect") private var enableLiquidGlassEffect: Bool = false
+    @Environment(\.colorStyle) private var colorStyle
 
     let event: Event
     @Binding var completed: Bool
@@ -93,7 +94,7 @@ struct PersonalEventRow: View
             label:
             {
                 Image(systemName: completed ? "checkmark.circle.fill" : "circle")
-                    .foregroundColor(completed ? .green : .gray)
+                    .foregroundColor(completed ? .white : .gray)
                     .font(.title3)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
@@ -128,8 +129,8 @@ struct PersonalEventRow: View
                             .appTextOpacity()
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
-                            .background { Color.blue.opacity(0.1).componentBackgroundOpacity() }
-                            .foregroundColor(.blue)
+                            .background { colorStyle.resolve(.blue).opacity(0.1).componentBackgroundOpacity() }
+                            .foregroundColor(colorStyle.resolve(.blue))
                             .cornerRadius(3)
                     }
                     HStack(spacing: 2)
@@ -164,6 +165,7 @@ struct PersonalEventRow: View
 
 struct EventContextPreview: View
 {
+    @Environment(\.colorStyle) private var colorStyle
 
     let event: Event
     let completed: Bool
@@ -224,8 +226,8 @@ struct EventContextPreview: View
                             .font(.system(size: 11))
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(Color.blue.opacity(0.1))
-                            .foregroundColor(.blue)
+                            .background(colorStyle.resolve(.blue).opacity(0.1))
+                            .foregroundColor(colorStyle.resolve(.blue))
                             .cornerRadius(4)
                     }
                 }

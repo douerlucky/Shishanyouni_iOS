@@ -160,9 +160,6 @@ struct BackgroundSettingView: View
                 }
             }
         }
-        .navigationTitle("背景设置")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
         .listStyle(.insetGrouped)
         .fullScreenCover(isPresented: $showCropper)
         {
@@ -215,9 +212,17 @@ struct BackgroundSettingView: View
         BackgroundImageStore.removeImage(named: backgroundImageFilename)
         backgroundImageFilename = ""
         CurriculumWidgetSync.clearBackgroundMetadata()
+        let defaults = UserDefaults.standard
+        let selected = PaletteTheme.selectedID(
+            defaults.string(forKey: PaletteTheme.selectionKey) ?? "",
+            value: defaults.string(forKey: PaletteTheme.storageKey) ?? ""
+        )
+        if selected == PaletteTheme.imageID {
+            PaletteStore.save([], selectionID: PaletteTheme.defaultID)
+        }
     }
 }
 
 #Preview {
-    NavigationStack { BackgroundSettingView() }
+    NavigationStack { BackgroundPaletteView() }
 }

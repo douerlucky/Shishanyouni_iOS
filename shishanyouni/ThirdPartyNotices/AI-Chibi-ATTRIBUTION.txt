@@ -1,0 +1,25 @@
+AI-Chibi 头像署名与授权 / AI-Chibi Avatar Attribution
+============================================================
+
+来源 / Source:
+https://github.com/Apprentice-Geo/AI-Fanworks/tree/main/ApprenTice/AI-Girls-and-Chibis
+
+作者 / Author:
+Apprentice-Geo (AI-Fanworks)
+
+原作参考 / Based on:
+ZipZipPipe《大 AI 与小 AI 们》
+https://www.bilibili.com/video/BV1tE9XBbErS/
+
+DeepSeek 鲸鱼娘原案 / DeepSeek whale girl original character:
+上善无形（原创角色），ZipZipPipe（二次设计）
+
+授权 / License:
+CC BY-NC-SA 4.0
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+说明 / Notes:
+本 App 中的 AI-Chibi 头像为上述作品的缩小版本，仅用于主题配色选择界面；
+转载请保留署名、来源及许可证信息，二次创作须遵循相同许可证。
+The AI-Chibi avatars bundled in this app are downscaled derivatives used only
+in the theme picker. Attribution, source, and license must be preserved.

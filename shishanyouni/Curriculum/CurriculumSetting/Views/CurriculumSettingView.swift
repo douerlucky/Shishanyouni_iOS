@@ -4,6 +4,7 @@ import UIKit
 
 struct CurriculumSettingView: View {
     @Environment(\.dismiss) var dismiss
+    @Environment(\.colorStyle) private var colorStyle
     @EnvironmentObject var userinfo: userInfo
     @EnvironmentObject private var iapStore: IAPStore
 
@@ -312,7 +313,7 @@ struct CurriculumSettingView: View {
                 }
             }
         }
-        .tint(.blue)
+        .tint(.accentColor)
         .listRowSeparator(.hidden)
     }
 
@@ -338,11 +339,11 @@ struct CurriculumSettingView: View {
 
     private var backgroundSection: some View {
         Section {
-            NavigationLink(destination: BackgroundSettingView()) {
+            NavigationLink(destination: BackgroundPaletteView()) {
                 HStack(spacing: 12) {
                     Image(systemName: "photo.on.rectangle.angled")
                         .font(.title3)
-                        .foregroundColor(.blue)
+                        .foregroundColor(colorStyle.resolve(.blue))
                     VStack(alignment: .leading, spacing: 2) {
                         Text("背景图片设置")
                             .font(.body)

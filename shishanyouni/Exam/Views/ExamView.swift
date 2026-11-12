@@ -131,7 +131,7 @@ struct ExamView: View
                     VStack(spacing: 12)
                     {
                         ProgressView()
-                            .tint(.blue)
+                            .tint(.accentColor)
                         Text("正在努力加载考试信息...")
                             .font(.subheadline)
                             .foregroundColor(.secondary)

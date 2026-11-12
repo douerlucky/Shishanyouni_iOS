@@ -6,6 +6,7 @@ import UIKit
 struct PersonalScheduleView: View
 {
     @EnvironmentObject var iapStore: IAPStore
+    @Environment(\.colorStyle) private var colorStyle
     @AppStorage("enableLiquidGlassEffect") private var enableLiquidGlassEffect: Bool = false
 
     @State private var currentMonth: Date
@@ -76,64 +77,58 @@ struct PersonalScheduleView: View
 
     var body: some View
     {
-        ZStack(alignment: .bottom)
+        VStack(spacing: 0)
         {
-            VStack(spacing: 0)
-            {
-                monthSelector
-                    .padding(.horizontal)
-                    .padding(.vertical, 6)
-
-                if isSubscribed
-                {
-                    quickAddBar
-                }
-
-                ScrollView
-                {
-                    VStack(spacing: 16)
-                    {
-                        CalendarMonthView(
-                            month: currentMonth,
-                            schoolEvents: [],
-                            personalEvents: isSubscribed ? personalEvents : [],
-                            selectedDate: $selectedDate
-                        )
-                        .padding(16)
-                        .optionalLiquidGlass(
-                            enabled: enableLiquidGlassEffect,
-                            cornerRadius: 20,
-                            fallback: Color(.secondarySystemGroupedBackground).opacity(0.88)
-                        )
-                        .padding(.horizontal, 12)
-                        .monthSwipe { monthOffset in
-                            moveMonth(by: monthOffset)
-                        }
-
-                        if isSubscribed
-                        {
-                            selectedDatePersonalEventsSection
-                            personalEventsFilter
-                            personalEventsListSection
-                        }
-                        else
-                        {
-                            iapTeaserSection
-                                .padding(.top, 8)
-                        }
-
-                        Spacer(minLength: 24)
-                    }
-                    .padding(.top, 8)
-                    .padding(.bottom, isSubscribed ? 180 : 24)
-                }
-            }
+            monthSelector
+                .padding(.horizontal)
+                .padding(.vertical, 6)
 
             if isSubscribed
             {
-                addEventButton
-                    .padding(.bottom, 96)
+                quickAddBar
             }
+
+            ScrollView
+            {
+                VStack(spacing: 16)
+                {
+                    CalendarMonthView(
+                        month: currentMonth,
+                        schoolEvents: [],
+                        personalEvents: isSubscribed ? personalEvents : [],
+                        selectedDate: $selectedDate
+                    )
+                    .padding(16)
+                    .optionalLiquidGlass(
+                        enabled: enableLiquidGlassEffect,
+                        cornerRadius: 20,
+                        fallback: Color(.secondarySystemGroupedBackground).opacity(0.88)
+                    )
+                    .padding(.horizontal, 12)
+                    .monthSwipe { monthOffset in
+                        moveMonth(by: monthOffset)
+                    }
+
+                    if isSubscribed
+                    {
+                        selectedDatePersonalEventsSection
+                        personalEventsFilter
+                        personalEventsListSection
+                    }
+                    else
+                    {
+                        iapTeaserSection
+                            .padding(.top, 8)
+                    }
+
+                    Spacer(minLength: 24)
+                }
+                .padding(.top, 8)
+                .padding(.bottom, 24)
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if isSubscribed { addEventButton }
         }
         .background(Color.clear)
         .onAppear
@@ -214,7 +209,7 @@ struct PersonalScheduleView: View
         HStack(spacing: 8)
         {
             Image(systemName: "plus.circle.fill")
-                .foregroundColor(.purple)
+                .foregroundColor(colorStyle.resolve(.purple))
                 .font(.title3)
 
             TextField("快速添加待办，按回车确认...", text: $quickAddText)
@@ -224,7 +219,7 @@ struct PersonalScheduleView: View
 
             if !quickAddText.isEmpty
             {
-                NextButton(systemImage: "arrow.up", tint: .purple, action: addQuickTodo)
+                NextButton(systemImage: "arrow.up", tint: colorStyle.resolve(.purple), action: addQuickTodo)
                     .accessibilityLabel("添加待办")
             }
         }
@@ -258,7 +253,7 @@ struct PersonalScheduleView: View
                     .padding(.vertical, 3)
                     .background
                     {
-                        Capsule().fill(Color.purple.opacity(0.1))
+                        Capsule().fill(colorStyle.resolve(.purple).opacity(0.1))
                             .componentBackgroundOpacity()
                     }
             }
@@ -300,7 +295,7 @@ struct PersonalScheduleView: View
                         {
                             Label("编辑", systemImage: "pencil")
                         }
-                        .tint(.blue)
+                        .tint(.accentColor)
                     }
                     .contextMenu
                     {
@@ -405,7 +400,7 @@ struct PersonalScheduleView: View
                             {
                                 Label("编辑", systemImage: "pencil")
                             }
-                            .tint(.blue)
+                            .tint(.accentColor)
                         }
                         .contextMenu
                         {
@@ -449,7 +444,7 @@ struct PersonalScheduleView: View
             .foregroundColor(.secondary)
             .padding(.horizontal, 16)
 
-            LiquidGlassCapsuleButton(title: "了解校园通行证", tint: .purple)
+            LiquidGlassCapsuleButton(title: "了解校园通行证", tint: colorStyle.resolve(.purple))
             {
                 navigateToSubscription = true
             }
@@ -471,8 +466,8 @@ struct PersonalScheduleView: View
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
         }
-        .nativeGlassButtonStyle(prominent: true, fillsWidth: true, backgroundTint: .purple)
-        .tint(.purple)
+        .nativeGlassButtonStyle(prominent: true, fillsWidth: true, backgroundTint: colorStyle.resolve(.purple))
+        .tint(colorStyle.resolve(.purple))
         .controlSize(.large)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)

@@ -1,7 +1,8 @@
 import Foundation
 
 struct DayInfo: Identifiable {
-    let id = UUID()
+    // 日期格每次重建仍代表同一天，使用日期保持 SwiftUI 身份稳定。
+    var id: Date { date }
     let date: Date
     let day: Int
     let isCurrentMonth: Bool

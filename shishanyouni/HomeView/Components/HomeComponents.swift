@@ -35,6 +35,7 @@ enum HomeFeatureDestination
     case allCourses
     case chooseCourse
     case bus
+    case chargingStation
     case electricity
     case classroom
     case strategy
@@ -103,6 +104,9 @@ struct MenuGridItem: View
     var isEditing = false
     var onLongPress: (() -> Void)? = nil
     let action: () -> Void
+    @Environment(\.colorStyle) private var colorStyle
+
+    private var resolvedColor: Color { colorStyle.resolve(color) }
 
     static let iconSize: CGFloat = 60
 
@@ -114,13 +118,13 @@ struct MenuGridItem: View
             {
                 Image(systemName: icon)
                     .font(.system(size: 26))
-                    .foregroundStyle(color)
+                    .foregroundStyle(resolvedColor)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .nativeGlassButtonStyle(
                 shape: .roundedRectangle(radius: 16),
                 fillsWidth: true,
-                backgroundTint: color.opacity(0.18)
+                backgroundTint: resolvedColor.opacity(0.18)
             )
             .controlSize(.regular)
             .frame(width: Self.iconSize, height: Self.iconSize)
@@ -151,6 +155,7 @@ struct MenuGridItem: View
 struct DaysRing: View
 {
     let days: Int
+    @Environment(\.colorStyle) private var colorStyle
 
     var body: some View
     {
@@ -158,14 +163,14 @@ struct DaysRing: View
         {
             // 底环
             Circle()
-                .stroke(Color.green.opacity(0.15), lineWidth: 4)
+                .stroke(colorStyle.resolve(.green).opacity(0.15), lineWidth: 4)
                 .frame(width: 48, height: 48)
 
             // 进度环（按一年365天算比例）
             Circle()
                 .trim(from: 0, to: min(CGFloat(days) / 365, 1.0))
                 .stroke(
-                    Color.green.opacity(0.6),
+                    colorStyle.resolve(.green).opacity(0.6),
                     style: StrokeStyle(lineWidth: 4, lineCap: .round)
                 )
                 .frame(width: 48, height: 48)

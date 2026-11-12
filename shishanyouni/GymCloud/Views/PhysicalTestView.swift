@@ -3,6 +3,7 @@ import SwiftUI
 struct PhysicalTestView: View
 {
     @EnvironmentObject var userinfo: userInfo
+    @Environment(\.colorStyle) private var colorStyle
     @State private var physicalScore: PhysicalScore? = nil
     @State private var isLoading = false
 
@@ -72,12 +73,12 @@ struct PhysicalTestView: View
                                         ZStack
                                         {
                                             Circle()
-                                                .fill(Color.blue.opacity(0.1))
+                                                .fill(colorStyle.resolve(.blue).opacity(0.1))
                                                 .frame(width: 48, height: 48)
 
                                             Image(systemName: "plus.forwardslash.minus")
                                                 .font(.system(size: 20, weight: .bold))
-                                                .foregroundColor(.blue)
+                                                .foregroundColor(colorStyle.resolve(.blue))
                                         }
 
                                         // 中间文字说明

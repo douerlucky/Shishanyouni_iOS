@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ProfileSettingRow: View
 {
+    @Environment(\.colorStyle) private var colorStyle
     let title: String
     let icon: String
     let color: Color
@@ -19,7 +20,7 @@ struct ProfileSettingRow: View
                 .frame(width: 30, height: 30)
                 .background
                 {
-                    RoundedRectangle(cornerRadius: 6).fill(color)
+                    RoundedRectangle(cornerRadius: 6).fill(colorStyle.resolve(color))
                         .componentBackgroundOpacity()
                 }
 

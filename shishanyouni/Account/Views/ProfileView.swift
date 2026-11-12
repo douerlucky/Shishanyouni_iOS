@@ -6,6 +6,7 @@ struct ProfileView: View
 {
     @EnvironmentObject var userinfo: userInfo
     @EnvironmentObject var iapStore: IAPStore
+    @Environment(\.colorStyle) private var colorStyle
     @State private var navigateToSubscription = false
     @State private var showWhatsNew = false
     @State private var backgroundImage: UIImage?
@@ -14,30 +15,40 @@ struct ProfileView: View
     @AppStorage(PreferenceKey.scheduleBackgroundImageFilename) private var backgroundImageFilename = ""
     @AppStorage(PreferenceKey.scheduleBackgroundOpacity) private var backgroundOpacity: Double = 0.2
     @AppStorage(PreferenceKey.profileBackgroundEnabled) private var profileBackgroundEnabled = false
+    @AppStorage(PreferenceKey.showScheduleTab) private var showScheduleTab = true
 
     private var hidesCampusPassContent: Bool
     {
         !showCampusPassFeatures
     }
 
-    var greeting: String
+    /// “我的”列表行的白色底板也接入组件不透明度。
+    private var profileRowBackground: some View
     {
-        let hour = Calendar.current.component(.hour, from: Date())
+        Color(uiColor: .secondarySystemGroupedBackground)
+            .componentBackgroundOpacity()
+    }
 
-        switch hour
-        {
-        case 0 ..< 2: return "凌晨好，还在卷吗"
-        case 2 ..< 5: return "这么晚了，还不睡吗"
-        case 5 ..< 9: return "早上好"
-        case 9 ..< 11: return "上午好"
-        case 11 ..< 13: return "中午好"
-        case 13 ..< 14: return "中午好，午睡了吗"
-        case 14 ..< 17: return "下午好"
-        case 17 ..< 19: return "下午好，吃饭了吗"
-        case 19 ..< 21: return "晚上好"
-        case 21 ..< 24: return "晚上好，今天辛苦了"
-        default: return "你好"
+    private var greeting: String
+    {
+        switch Calendar.current.component(.hour, from: Date()) {
+        case 0..<2: return "凌晨好，还在卷吗"
+        case 2..<5: return "这么晚了，还不睡吗"
+        case 5..<9: return "早上好"
+        case 9..<11: return "上午好"
+        case 11..<13: return "中午好"
+        case 13..<14: return "中午好，午睡了吗"
+        case 14..<17: return "下午好"
+        case 17..<19: return "下午好，吃饭了吗"
+        case 19..<21: return "晚上好"
+        default: return "晚上好，今天辛苦了"
         }
+    }
+
+    private var greetingText: String
+    {
+        let name = userinfo.nickname.isEmpty ? userinfo.username : userinfo.nickname
+        return name.isEmpty ? greeting : "\(greeting)，\(name)"
     }
 
     var body: some View
@@ -52,106 +63,22 @@ struct ProfileView: View
 
             List
             {
-            VStack(spacing: 16)
-            {
-                if userinfo.username.isEmpty
-                {
-                    VStack(spacing: 8)
-                    {
-                        Text("当前为游客模式")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(.secondary)
-                            .appTextOpacity()
+            Text(greetingText)
+                .font(.system(size: 28, weight: .bold, design: .rounded))
+                .foregroundColor(.primary)
+                .appTextOpacity()
+                .listRowBackground(Color.clear)
 
-                        Text("公开信息与本地工具功能均可正常使用")
-                            .font(.system(size: 20, weight: .bold, design: .rounded))
-                            .foregroundColor(.primary)
-                            .appTextOpacity()
-
-                        Text("绑定信息门户后可使用成绩、考试、体测等个性化校园服务")
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                            .appTextOpacity()
-                    }
-                }
-                else if !userinfo.nickname.isEmpty
-                {
-                    Text("\(greeting)，\(userinfo.nickname)")
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
-                        .foregroundColor(.primary)
-                        .appTextOpacity()
-                }
-                else
-                {
-                    Text("\(greeting)，\(userinfo.username)")
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
-                        .foregroundColor(.primary)
-                        .appTextOpacity()
-                }
-            }
-            .listRowBackground(Color.clear)
-
-            // 第一组：账号信息
             Section
             {
-                HStack(spacing: 15)
+                NavigationLink
                 {
-                    // 模拟设置里的彩色图标
-                    Image(systemName: "person.fill")
-                        .foregroundColor(.white)
-                        .frame(width: 30, height: 30)
-                        .background { Color.blue.componentBackgroundOpacity() }
-                        .cornerRadius(6)
-
-                    NavigationLink
-                    {
-                        LoginView()
-                    } label:
-                    {
-                        VStack(alignment: .leading)
-                        {
-                            Text("账号设置")
-                                .font(.body)
-                                .appTextOpacity()
-                            if userinfo.username.isEmpty
-                            {
-                                Text("点击绑定\(SchoolServiceName.unifiedIdentity)账号")
-                                    .font(.footnote)
-                                    .foregroundColor(.secondary)
-                                    .appTextOpacity()
-                            }
-                            else if userinfo.isCASBound && userinfo.isShishanyouniBound
-                            {
-                                Text("已绑定学校账号")
-                                    .font(.footnote)
-                                    .foregroundColor(.secondary)
-                                    .appTextOpacity()
-                            }
-                            else if userinfo.isCASBound
-                            {
-                                Text("\(SchoolServiceName.unifiedIdentity)已绑定，狮山有你未绑定")
-                                    .font(.footnote)
-                                    .foregroundColor(.secondary)
-                                    .appTextOpacity()
-                            }
-                            else if userinfo.isShishanyouniBound
-                            {
-                                Text("狮山有你已绑定，\(SchoolServiceName.unifiedIdentity)未绑定")
-                                    .font(.footnote)
-                                    .foregroundColor(.secondary)
-                                    .appTextOpacity()
-                            }
-                            else
-                            {
-                                Text("未成功绑定狮山有你、\(SchoolServiceName.unifiedIdentity)账号")
-                                    .font(.footnote)
-                                    .foregroundColor(.secondary)
-                                    .appTextOpacity()
-                            }
-                        }
-                    }
+                    AccountView()
+                } label: {
+                    AccountCard()
                 }
             }
+            .listRowBackground(profileRowBackground)
 
             if !hidesCampusPassContent && showCampusPassCard
             {
@@ -159,7 +86,7 @@ struct ProfileView: View
             {
                 let cardShape = RoundedRectangle(cornerRadius: 22, style: .continuous)
                 let iconShape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-                let campusPassTint = Color(red: 23 / 255, green: 144 / 255, blue: 204 / 255)
+                let campusPassTint = colorStyle.resolve(Color(red: 23 / 255, green: 144 / 255, blue: 204 / 255))
 
                 Button
                 {
@@ -245,7 +172,7 @@ struct ProfileView: View
                             Image(systemName: "sparkles")
                                 .foregroundColor(.white)
                                 .frame(width: 30, height: 30)
-                                .background { Color.orange.componentBackgroundOpacity() }
+                                .background { colorStyle.resolve(.orange).componentBackgroundOpacity() }
                                 .cornerRadius(6)
 
                             VStack(alignment: .leading, spacing: 2)
@@ -268,6 +195,7 @@ struct ProfileView: View
                     }
                     .buttonStyle(.plain)
                 }
+                .listRowBackground(profileRowBackground)
             }
 
             // 第二组：设置入口；具体内容分别放入独立子页面。
@@ -297,13 +225,23 @@ struct ProfileView: View
 
                 NavigationLink
                 {
-                    PersonalizationSettingView()
+                    BackgroundPaletteView()
                 } label: {
                     ProfileSettingRow(
-                        title: "个性化设置",
+                        title: "背景与主题配色",
                         icon: "paintpalette.fill",
                         color: .pink
                     )
+                }
+
+                Picker(selection: $userinfo.defaultTab)
+                {
+                    if showScheduleTab { Text("课表与校历").tag(0) }
+                    Text("课表").tag(1)
+                    Text("首页").tag(2)
+                    Text("我的").tag(3)
+                } label: {
+                    ProfileSettingRow(title: "默认启动页面", icon: "house.fill", color: .orange)
                 }
 
                 if !hidesCampusPassContent
@@ -322,6 +260,17 @@ struct ProfileView: View
 
                 NavigationLink
                 {
+                    PrivacyAuthorizationView()
+                } label: {
+                    ProfileSettingRow(
+                        title: "隐私与授权",
+                        icon: "hand.raised.fill",
+                        color: .teal
+                    )
+                }
+
+                NavigationLink
+                {
                     AboutUs()
                 } label: {
                     ProfileSettingRow(
@@ -330,6 +279,14 @@ struct ProfileView: View
                         color: .blue
                     )
                 }
+            }
+            .listRowBackground(profileRowBackground)
+
+            Section
+            {
+                ZhituPromotionCard()
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
             }
         }
             .scrollContentBackground(.hidden)

@@ -3,6 +3,7 @@ import SwiftUI
 struct WidgetSettingView: View
 {
     @EnvironmentObject private var iapStore: IAPStore
+    @Environment(\.colorStyle) private var colorStyle
 
     var body: some View
     {
@@ -18,7 +19,7 @@ struct WidgetSettingView: View
                             .font(.system(size: 24, weight: .semibold))
                             .foregroundStyle(.white)
                             .frame(width: 48, height: 48)
-                            .background(Color.indigo, in: RoundedRectangle(cornerRadius: 14))
+                            .background(colorStyle.resolve(.indigo), in: RoundedRectangle(cornerRadius: 14))
 
                         VStack(alignment: .leading, spacing: 3)
                         {

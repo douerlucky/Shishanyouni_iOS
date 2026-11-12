@@ -209,7 +209,8 @@ struct LoginView: View
                                 {
                                     if userinfo.username != username
                                     {
-                                        userinfo.nickname = ""
+                                        // 首次绑定时保留游客自己设置的昵称；切换账号仍清除旧账号昵称。
+                                        if !userinfo.username.isEmpty { userinfo.nickname = "" }
                                         userinfo.updateBindingStatus(casBound: false, shishanyouniBound: false)
                                     }
                                     userinfo.username = username
@@ -310,7 +311,7 @@ struct LoginView: View
                 {
                     ProgressView()
                         .scaleEffect(1.5)
-                        .tint(.blue)
+                        .tint(.accentColor)
 
                     Text("正在绑定\n\(bindingSource.title)")
                         .font(.subheadline)

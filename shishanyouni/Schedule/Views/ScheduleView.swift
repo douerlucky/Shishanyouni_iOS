@@ -68,7 +68,6 @@ struct ScheduleView: View
                     }
                 }
             }
-            .ignoresSafeArea(.container, edges: .bottom)
         }
         .navigationTitle(showPersonalSchedule ? "日程" : "校历")
         .navigationBarTitleDisplayMode(.inline)

@@ -3,6 +3,7 @@ import SwiftUI
 struct LibraryOverviewView: View
 {
     @EnvironmentObject var userinfo: userInfo
+    @Environment(\.colorStyle) private var colorStyle
     @State private var stats: LibrarySeatStats?
     @State private var isLoading = true
     @State private var navigateToReserve = false
@@ -24,8 +25,8 @@ struct LibraryOverviewView: View
                         .frame(maxWidth: .infinity)
                         .contentShape(Rectangle())
                 }
-                .nativeGlassButtonStyle(prominent: true, fillsWidth: true, backgroundTint: .green)
-                .tint(.green)
+                .nativeGlassButtonStyle(prominent: true, fillsWidth: true, backgroundTint: colorStyle.resolve(.green))
+                .tint(colorStyle.resolve(.green))
                 .controlSize(.large)
                 .padding(.horizontal)
             }
@@ -117,7 +118,7 @@ struct LibraryOverviewView: View
             HStack
             {
                 Image(systemName: "info.circle.fill")
-                    .foregroundColor(.blue)
+                    .foregroundColor(colorStyle.resolve(.blue))
                 Text("预约规则")
                     .font(.headline)
             }

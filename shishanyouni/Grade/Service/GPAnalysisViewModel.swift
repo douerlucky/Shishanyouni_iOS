@@ -1,5 +1,4 @@
 import SwiftUI
-import Charts
 
 // MARK: - ViewModel
 
@@ -65,9 +64,9 @@ class GPAnalysisViewModel: ObservableObject
     private func buildSummary(_ grades: [Grade], year: String, termName: String) -> SemesterSummary?
     {
         let gpaValues = grades.compactMap { g -> (Double, Double, Double?)? in
-            let gpa = gradeAnalysisComputeGPA(from: g.cj)
+            let gpa = computeGPA(from: g.cj)
             let credits = Double(g.xf) ?? 0
-            let score = scoreFrom(g.cj)
+            let score = computeScore(from: g.cj)
             return (gpa, credits, score)
         }
 

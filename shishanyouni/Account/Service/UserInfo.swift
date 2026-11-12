@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 /// 账号状态与本地密码。V3 门户、子系统凭据由独立的 Keychain Store 管理。
 class userInfo: ObservableObject
@@ -15,6 +16,7 @@ class userInfo: ObservableObject
 
     @Published var username = ""
     @Published var nickname = ""
+    @Published private(set) var avatarImage: UIImage?
     @Published var plainPassword = ""
     @Published var encryptedPasswordSchool = ""
     @Published var encryptedPasswordShishanyouni = ""
@@ -37,6 +39,8 @@ class userInfo: ObservableObject
     {
         PreferenceDefaults.register()
         PreferenceDefaults.applyDefaultEnabledMigrationIfNeeded()
+        nickname = UserDefaults.standard.string(forKey: StorageKey.savedNickname) ?? ""
+        avatarImage = ProfileAvatarStore.load()
         loadUserInfo()
         showClock = UserDefaults.standard.object(forKey: PreferenceKey.prefShowClock) as? Bool ?? true
         showEnrollmentDays = UserDefaults.standard.object(forKey: PreferenceKey.prefShowEnrollmentDays) as? Bool ?? true
@@ -160,6 +164,11 @@ class userInfo: ObservableObject
 
     func loadUserNickname() { nickname = UserDefaults.standard.string(forKey: StorageKey.savedNickname) ?? "" }
     func saveUserNickname() { UserDefaults.standard.set(nickname, forKey: StorageKey.savedNickname) }
+
+    func saveAvatar(_ image: UIImage) throws
+    {
+        avatarImage = try ProfileAvatarStore.save(image)
+    }
 
     func debugprint()
     {

@@ -8,6 +8,7 @@
 import SwiftUI
 
 struct CurriculumAdvancedStatsView: View {
+    @Environment(\.colorStyle) private var colorStyle
     let courses: [Course]
     let semesterStartDate: Date
     let currentWeek: Int
@@ -185,19 +186,19 @@ struct CurriculumAdvancedStatsView: View {
                             VStack(spacing: 4) {
                                 Text("\(wd.periods)")
                                     .font(.system(size: 10, weight: .medium, design: .rounded))
-                                    .foregroundColor(wd.week == currentWeek ? .white : .secondary)
+                                    .foregroundColor(wd.week == currentWeek ? colorStyle.resolve(.blue) : .secondary)
 
                                 RoundedRectangle(cornerRadius: 4)
-                                    .fill(wd.week == currentWeek ? Color.blue : Color.blue.opacity(0.3))
+                                    .fill(wd.week == currentWeek ? colorStyle.resolve(.blue) : colorStyle.resolve(.blue).opacity(0.3))
                                     .frame(width: 18, height: max(4, CGFloat(wd.periods) / CGFloat(max(wd.maxPeriods, 1)) * 120))
 
                                 Text("\(wd.week)")
                                     .font(.system(size: 9))
-                                    .foregroundColor(wd.week == currentWeek ? .blue : .secondary)
+                                    .foregroundColor(wd.week == currentWeek ? colorStyle.resolve(.blue) : .secondary)
                             }
                             .padding(.horizontal, 2)
                             .padding(.vertical, 4)
-                            .background(wd.week == currentWeek ? Color.blue.opacity(0.08) : Color.clear)
+                            .background(wd.week == currentWeek ? colorStyle.resolve(.blue).opacity(0.08) : Color.clear)
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                         }
                     }

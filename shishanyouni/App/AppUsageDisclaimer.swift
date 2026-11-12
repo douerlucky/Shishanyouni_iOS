@@ -11,6 +11,7 @@ enum AppUsageDisclaimer
 /// 未同意声明时不创建主界面，避免在选择之前启动各页面的数据查询。
 struct AppDisclaimerWelcomeView: View
 {
+    @Environment(\.colorStyle) private var colorStyle
     let onAgree: () -> Void
     @State private var showDisclaimer = true
     @State private var hasDeclined = false
@@ -21,7 +22,7 @@ struct AppDisclaimerWelcomeView: View
         {
             Image(systemName: "info.circle.fill")
                 .font(.system(size: 48))
-                .foregroundStyle(.blue)
+                .foregroundStyle(colorStyle.resolve(.blue))
 
             Text("狮山有你")
                 .font(.title.bold())

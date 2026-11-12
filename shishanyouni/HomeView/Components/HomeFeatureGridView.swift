@@ -4,6 +4,7 @@ import UIKit
 /// 常用功能和全部功能共用三列布局、图标样式与系统拖放，不再维护两套排序手势。
 struct HomeFeatureGridView: UIViewRepresentable
 {
+    @Environment(\.colorStyle) private var colorStyle
     enum Kind: Equatable
     {
         case favorites
@@ -93,10 +94,11 @@ struct HomeFeatureGridView: UIViewRepresentable
             return
         }
         let keys = features.map(\.key)
-        if keys != coordinator.renderedKeys
+        if keys != coordinator.renderedKeys || colorStyle != coordinator.renderedColorStyle
         {
             coordinator.currentFeatures = features
             coordinator.renderedKeys = keys
+            coordinator.renderedColorStyle = colorStyle
             coordinator.renderedIsEditing = isEditing
             coordinator.renderedKind = kind
             collection.reloadData()
@@ -115,6 +117,7 @@ struct HomeFeatureGridView: UIViewRepresentable
         var renderedKeys: [HomeFeatureKey]
         var renderedIsEditing: Bool
         var renderedKind: Kind
+        var renderedColorStyle: ColorStyle
         var isDragging = false
 
         init(parent: HomeFeatureGridView)
@@ -124,6 +127,7 @@ struct HomeFeatureGridView: UIViewRepresentable
             renderedKeys = parent.features.map(\.key)
             renderedIsEditing = parent.isEditing
             renderedKind = parent.kind
+            renderedColorStyle = parent.colorStyle
             super.init()
         }
 
@@ -162,6 +166,7 @@ struct HomeFeatureGridView: UIViewRepresentable
                     else { return }
                     self.parent.onSelect(current)
                 }
+                .environment(\.colorStyle, parent.colorStyle)
                 .overlay(alignment: .top)
                 {
                     if isEditing, kind.showsAccessory(for: feature.key)

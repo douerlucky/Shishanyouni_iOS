@@ -3,6 +3,7 @@ import SwiftUI
 struct ElectricityView: View
 {
     @EnvironmentObject var userinfo: userInfo
+    @Environment(\.colorStyle) private var colorStyle
     @AppStorage("hzau_room_id") var savedRoomId: String = ""
     @AppStorage("hzau_room_name") var savedRoomName: String = ""
 
@@ -128,7 +129,7 @@ struct ElectricityView: View
                             Spacer()
                             Image(systemName: "bolt.fill")
                                 .font(.system(size: 40))
-                                .foregroundColor(.yellow)
+                                .foregroundColor(colorStyle.accentColor == nil ? .yellow : .white)
                         }
 
                         Divider().background(Color.white.opacity(0.3))
@@ -145,12 +146,10 @@ struct ElectricityView: View
                         }
                     }
                     .padding(24)
-                    .background(
-                        .blue
-                    )
+                    .background(colorStyle.resolve(.blue))
                     .foregroundColor(.white)
                     .cornerRadius(25)
-                    .shadow(color: Color.blue.opacity(0.3), radius: 10, x: 0, y: 5)
+                    .shadow(color: colorStyle.resolve(.blue).opacity(0.3), radius: 10, x: 0, y: 5)
 
                     VStack(alignment: .leading, spacing: 12)
                     {
@@ -171,17 +170,15 @@ struct ElectricityView: View
                         }
                     }
                     .padding(24)
-                    .background(
-                        .green
-                    )
+                    .background(colorStyle.resolve(.green))
                     .foregroundColor(.white)
                     .cornerRadius(25)
-                    .shadow(color: Color.green.opacity(0.3), radius: 10, x: 0, y: 5)
+                    .shadow(color: colorStyle.resolve(.green).opacity(0.3), radius: 10, x: 0, y: 5)
 
                     // 详情列表
                     VStack(spacing: 0)
                     {
-                        infoRow(title: "最后抄表时间", value: record.lastUpdate, icon: "clock", color: .green)
+                        infoRow(title: "最后抄表时间", value: record.lastUpdate, icon: "clock", color: colorStyle.resolve(.green))
                     }
                     .background(Color(.secondarySystemGroupedBackground))
                     .cornerRadius(15)
@@ -204,7 +201,7 @@ struct ElectricityView: View
             Spacer()
             Image(systemName: "bolt.circle.fill")
                 .font(.system(size: 80))
-                .foregroundColor(.blue.opacity(0.6))
+                .foregroundColor(colorStyle.resolve(.blue).opacity(0.6))
 
             VStack(spacing: 8)
             {
@@ -271,7 +268,7 @@ struct ElectricityView: View
                     Text("当前选择").font(.caption).foregroundColor(.secondary)
                     HStack
                     {
-                        Image(systemName: "location.fill").foregroundColor(.blue)
+                        Image(systemName: "location.fill").foregroundColor(colorStyle.resolve(.blue))
                         Text(getCurrentSelectionPath())
                             .font(.headline)
                         Spacer()

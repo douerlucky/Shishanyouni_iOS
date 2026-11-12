@@ -3,6 +3,7 @@ import SwiftUI
 /// 环湖跑小卡片组件
 struct RunScoreCard: View
 {
+    @Environment(\.colorStyle) private var colorStyle
     let score: RunScore
 
     var body: some View
@@ -19,10 +20,10 @@ struct RunScoreCard: View
                     Text("\(score.schoolYear)学年 第\(score.semester)学期")
                         .font(.system(size: 14, weight: .bold))
                 }
-                .foregroundColor(.blue)
+                .foregroundColor(colorStyle.resolve(.blue))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(Color.blue.opacity(0.1))
+                .background(colorStyle.resolve(.blue).opacity(0.1))
                 .cornerRadius(8)
 
                 Spacer()

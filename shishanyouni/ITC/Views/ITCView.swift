@@ -3,6 +3,7 @@ import SwiftUI
 struct ITCView: View
 {
     @EnvironmentObject var userinfo: userInfo
+    @Environment(\.colorStyle) private var colorStyle
     @State private var courses: [ITC_Course] = []
     @State private var isLoading = false
     @State private var errorMessage: String?
@@ -55,7 +56,7 @@ struct ITCView: View
                     {
                         Image(systemName: "book.closed.fill")
                             .font(.system(size: 50))
-                            .foregroundColor(.blue)
+                            .foregroundColor(colorStyle.resolve(.blue))
                         Text("ITC 课程列表")
                             .font(.title3)
                             .fontWeight(.bold)

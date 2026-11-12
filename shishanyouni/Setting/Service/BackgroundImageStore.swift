@@ -20,13 +20,19 @@ enum BackgroundImageStore
     /// App Group 回退兼容早期只成功写入共享容器，或从旧版本迁移而来的背景图。
     static func loadImage(named filename: String) -> UIImage?
     {
+        loadData(named: filename).flatMap(UIImage.init(data:))
+    }
+
+    /// 供图片取色读取本机背景；优先使用与页面显示相同的文件。
+    static func loadData(named filename: String) -> Data?
+    {
         guard !filename.isEmpty else { return nil }
 
         for url in candidateURLs(for: filename)
         {
-            if let data = try? Data(contentsOf: url), let image = UIImage(data: data)
+            if let data = try? Data(contentsOf: url), UIImage(data: data) != nil
             {
-                return image
+                return data
             }
         }
 

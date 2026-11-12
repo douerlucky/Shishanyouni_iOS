@@ -59,8 +59,8 @@ class GradeAPI
         let (data, response) = try await NetworkService.perform(request: request)
         if let http = response as? HTTPURLResponse
         {
-            // 只记录状态和最终 URL，不记录 Cookie、账号或成绩内容。
-            print("[Grade][Teaching] status=\(http.statusCode) url=\(http.url?.absoluteString ?? "nil") bytes=\(data.count) contentType=\(http.value(forHTTPHeaderField: "Content-Type") ?? "nil")")
+            // 重定向 URL 可能携带票据，因此不记录 URL 或查询参数。
+            print("[Grade][Teaching] status=\(http.statusCode) bytes=\(data.count) contentType=\(http.value(forHTTPHeaderField: "Content-Type") ?? "nil")")
         }
         try validateTeachingSystemResponse(data: data, response: response)
 

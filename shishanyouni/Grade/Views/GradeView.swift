@@ -200,7 +200,7 @@ struct GradeInquiry: View
                     {
                         ProgressView()
                             .scaleEffect(1.5)
-                            .tint(.blue)
+                            .tint(.accentColor)
                         Text("正在查询成绩")
                             .font(.subheadline)
                             .foregroundColor(.secondary)

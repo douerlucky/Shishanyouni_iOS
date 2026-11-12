@@ -40,6 +40,14 @@ private struct NativeGlassButtonStyle: PrimitiveButtonStyle
     let fillsWidth: Bool
     let backgroundTint: Color?
     @AppStorage(PreferenceKey.enableLiquidGlassEffect) private var glassEnabled = true
+    @Environment(\.colorStyle) private var colorStyle
+
+    private var resolvedTint: Color?
+    {
+        // 普通玻璃按钮没有指定底色时，保留系统材质，避免文字与深色底板同色。
+        guard let backgroundTint else { return nil }
+        return backgroundTint == appActionBlue ? colorStyle.resolve(backgroundTint) : backgroundTint
+    }
 
     @ViewBuilder
     func makeBody(configuration: Configuration) -> some View
@@ -66,18 +74,18 @@ private struct NativeGlassButtonStyle: PrimitiveButtonStyle
         {
             Button(configuration)
                 .buttonStyle(.glassProminent)
-                .tint(backgroundTint ?? appActionBlue)
+                .tint(resolvedTint ?? colorStyle.accentColor ?? appActionBlue)
         }
         else if #available(iOS 26.1, *)
         {
             Button(configuration)
-                .buttonStyle(.glass(.regular.tint(backgroundTint)))
+                .buttonStyle(.glass(.regular.tint(resolvedTint)))
         }
-        else if let backgroundTint
+        else if let resolvedTint
         {
             Button(configuration)
                 .buttonStyle(.glass)
-                .tint(backgroundTint)
+                .tint(resolvedTint)
         }
         else
         {
@@ -92,13 +100,13 @@ private struct NativeGlassButtonStyle: PrimitiveButtonStyle
         {
             Button(configuration)
                 .buttonStyle(.borderedProminent)
-                .tint(backgroundTint ?? appActionBlue)
+                .tint(resolvedTint ?? colorStyle.accentColor ?? appActionBlue)
         }
-        else if let backgroundTint
+        else if let resolvedTint
         {
             Button(configuration)
                 .buttonStyle(.bordered)
-                .tint(backgroundTint)
+                .tint(resolvedTint)
         }
         else
         {
@@ -133,6 +141,12 @@ struct LiquidGlassCapsuleButton: View
     let tint: Color
     var role: ButtonRole? = nil
     let action: () -> Void
+    @Environment(\.colorStyle) private var colorStyle
+
+    private var resolvedTint: Color
+    {
+        tint == appActionBlue ? colorStyle.resolve(tint) : tint
+    }
 
     var body: some View
     {
@@ -146,8 +160,8 @@ struct LiquidGlassCapsuleButton: View
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
         }
-        .nativeGlassButtonStyle(prominent: true, fillsWidth: true, backgroundTint: tint)
-        .tint(tint)
+        .nativeGlassButtonStyle(prominent: true, fillsWidth: true, backgroundTint: resolvedTint)
+        .tint(resolvedTint)
         .controlSize(.large)
     }
 }
@@ -213,6 +227,12 @@ struct NextButton: View
     let action: () -> Void
     let size: CGFloat
     let prominent: Bool
+    @Environment(\.colorStyle) private var colorStyle
+
+    private var resolvedTint: Color
+    {
+        tint == appActionBlue ? colorStyle.resolve(tint) : tint
+    }
 
     init(
         systemImage: String,
@@ -235,16 +255,16 @@ struct NextButton: View
         {
             Image(systemName: systemImage)
                 .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(prominent ? .white : tint)
+                .foregroundStyle(prominent ? .white : resolvedTint)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .nativeGlassButtonStyle(
             prominent: prominent,
             shape: .circle,
             fillsWidth: true,
-            backgroundTint: prominent ? tint : nil
+            backgroundTint: prominent ? resolvedTint : nil
         )
-        .tint(tint)
+        .tint(resolvedTint)
         .controlSize(.mini)
         .frame(width: size, height: size)
     }

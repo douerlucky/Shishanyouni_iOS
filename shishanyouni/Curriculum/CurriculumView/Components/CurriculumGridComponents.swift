@@ -80,6 +80,7 @@ struct WeekStepButton: View
 
 struct WeekHeaderView: View
 {
+    @Environment(\.colorStyle) private var colorStyle
     let weekDays = ["一", "二", "三", "四", "五", "六", "日"]
     @Binding var weekDatesCurWeek: [Date]
     @Binding var datesCurWeek: [Int]
@@ -113,8 +114,8 @@ struct WeekHeaderView: View
                             .optionalLiquidGlass(
                                 allowsNesting: true,
                                 in: Capsule(),
-                                tint: appActionBlue,
-                                fallback: appActionBlue
+                                tint: colorStyle.resolve(appActionBlue),
+                                fallback: colorStyle.resolve(appActionBlue)
                             )
                     }
                     else
@@ -149,6 +150,7 @@ struct CourseGridView: View
     /// 课程卡片把整个冲突组一并交回父 View，父 View 负责持久化 priority。
     var onSetCoursePriority: ((Course, [Course]) -> Void)?
     @AppStorage("enableLiquidGlassEffect") private var enableLiquidGlassEffect: Bool = false
+    @Environment(\.colorStyle) private var colorStyle
     private let weekdayNames = ["一", "二", "三", "四", "五", "六", "日"]
 
     init(
@@ -412,7 +414,7 @@ struct CourseGridView: View
         {
             Image(systemName: "plus.circle.fill")
                 .font(.largeTitle)
-                .foregroundColor(appActionBlue)
+                .foregroundColor(colorStyle.resolve(appActionBlue))
             Text("周\(weekdayNames[day - 1]) \(CurriculumClassSchedule.displayName(for: period))")
                 .font(.headline)
         }
@@ -493,17 +495,17 @@ struct CourseGridView: View
             }
             Spacer(minLength: 2 * scale)
         }
-
+        // 课表卡片始终是彩色深底，统一白字，避免任何文字继承系统前景色。
+        .foregroundColor(.white)
         .padding(.horizontal, 2)
         .frame(maxWidth: .infinity)
         .frame(height: cardHeight)
 
         .clipShape(RoundedRectangle(cornerRadius: 12))
-        .optionalLiquidGlass(
-            enabled: enableLiquidGlassEffect,
-            cornerRadius: 12,
-            tint: color,
-            fallback: color.opacity(0.85)
+        // 课表卡片用纯色底，避免玻璃/组件不透明度把课程色冲淡。
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(color)
         )
         .overlay(alignment: .topTrailing)
         {
@@ -580,6 +582,11 @@ struct CourseGridView: View
         if let hex = course.customColorHex, let custom = Color(hex: hex)
         {
             return custom
+        }
+
+        if let color = colorStyle.courseColor(for: course.colorRandom)
+        {
+            return color
         }
 
         let colors: [Color] = [
@@ -805,6 +812,7 @@ struct CourseCardPreview: View
 }
 struct TimeCurriculumView: View
 {
+    @Environment(\.colorStyle) private var colorStyle
     let fontScale: Double
     let visiblePeriods: [Int]
     @AppStorage(PreferenceKey.enableLiquidGlassEffect) private var enableLiquidGlassEffect = false
@@ -959,8 +967,8 @@ struct TimeCurriculumView: View
                         enabled: enableLiquidGlassEffect,
                         allowsNesting: true,
                         in: Capsule(),
-                        tint: appActionBlue,
-                        fallback: appActionBlue
+                        tint: colorStyle.resolve(appActionBlue),
+                        fallback: colorStyle.resolve(appActionBlue)
                     )
             }
             else

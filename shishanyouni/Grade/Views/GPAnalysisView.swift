@@ -7,6 +7,7 @@ struct GPAnalysisView: View
 {
     @EnvironmentObject var userinfo: userInfo
     @EnvironmentObject var iapStore: IAPStore
+    @Environment(\.colorStyle) private var colorStyle
     @StateObject private var vm = GPAnalysisViewModel()
     @StateObject private var backendMFA = ShishanyouniMFAPresenter()
 
@@ -99,7 +100,7 @@ struct GPAnalysisView: View
             {
                 Text(String(format: "%.2f", vm.overallGPA))
                     .font(.system(size: 36, weight: .bold, design: .rounded))
-                    .foregroundColor(gradeAnalysisSummaryGpaColor(vm.overallGPA))
+                    .foregroundColor(summaryGpaColor(vm.overallGPA))
                 Text("总绩点")
                     .font(.caption)
                     .foregroundColor(.secondary)
@@ -166,19 +167,19 @@ struct GPAnalysisView: View
                         x: .value("学期", semester.termLabel),
                         y: .value("绩点", semester.gpa)
                     )
-                    .foregroundStyle(.blue.gradient)
+                    .foregroundStyle(colorStyle.resolve(.blue).gradient)
                     .lineStyle(StrokeStyle(lineWidth: 3))
 
                     PointMark(
                         x: .value("学期", semester.termLabel),
                         y: .value("绩点", semester.gpa)
                     )
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(colorStyle.resolve(.blue))
                     .annotation(position: .top)
                     {
                         Text(String(format: "%.2f", semester.gpa))
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(.blue)
+                            .foregroundColor(colorStyle.resolve(.blue))
                     }
                 }
                 .chartYScale(domain: 0...4.0)

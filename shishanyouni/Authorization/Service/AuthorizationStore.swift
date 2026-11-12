@@ -10,23 +10,33 @@ enum FeatureAuthorizationStore
 
     static func isAuthorized(
         _ scope: FeatureAuthorizationScope,
-        account: String
+        account: String,
+        defaults: UserDefaults = .standard
     ) -> Bool
     {
-        UserDefaults.standard.bool(forKey: key(for: scope, account: account))
+        defaults.bool(forKey: key(for: scope, account: account))
     }
 
     static func rememberAuthorization(
         _ scope: FeatureAuthorizationScope,
-        account: String
+        account: String,
+        defaults: UserDefaults = .standard
     )
     {
-        UserDefaults.standard.set(true, forKey: key(for: scope, account: account))
+        defaults.set(true, forKey: key(for: scope, account: account))
     }
 
-    static func revokeAll()
+    static func revoke(
+        _ scope: FeatureAuthorizationScope,
+        account: String,
+        defaults: UserDefaults = .standard
+    )
     {
-        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: key(for: scope, account: account))
+    }
+
+    static func revokeAll(defaults: UserDefaults = .standard)
+    {
         defaults.dictionaryRepresentation().keys
             .filter { $0.hasPrefix(keyPrefix) }
             .forEach { defaults.removeObject(forKey: $0) }

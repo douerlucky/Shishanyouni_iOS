@@ -8,6 +8,7 @@ struct CurriculumView: View
 {
     @EnvironmentObject var userinfo: userInfo
     @EnvironmentObject private var iapStore: IAPStore
+    @Environment(\.colorStyle) private var colorStyle
     @State private var showSettings = false
     @State var nowDisplayMonth: Int = -1
     @State private var courses: [Course] = []
@@ -334,7 +335,7 @@ struct CurriculumView: View
                             {
                                 Text("第")
                                     .font(.system(size: 16, weight: .bold, design: .rounded))
-                                    .foregroundColor(appActionBlue)
+                                    .foregroundColor(colorStyle.resolve(appActionBlue))
 
                                 TextField("", text: weekBinding)
                                     .font(.system(size: 16, weight: .bold, design: .rounded))
@@ -343,7 +344,7 @@ struct CurriculumView: View
                                     .frame(width: 24, height: 16)
                                     .background(Color(.systemGray6))
                                     .clipShape(Capsule())
-                                    .foregroundColor(appActionBlue)
+                                    .foregroundColor(colorStyle.resolve(appActionBlue))
                                     .focused($isWeekFieldFocused)
                                     .textFieldStyle(.plain)
                                     .toolbar
@@ -357,7 +358,7 @@ struct CurriculumView: View
                                                 handleWeekJump()
                                                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                                             }
-                                            .foregroundColor(appActionBlue)
+                                            .foregroundColor(colorStyle.resolve(appActionBlue))
                                         }
                                     }
                                     .onTapGesture { inputWeek = "" }
@@ -365,7 +366,7 @@ struct CurriculumView: View
 
                                 Text("周")
                                     .font(.system(size: 16, weight: .bold, design: .rounded))
-                                    .foregroundColor(appActionBlue)
+                                    .foregroundColor(colorStyle.resolve(appActionBlue))
                             }
                         }
                         else
@@ -378,12 +379,12 @@ struct CurriculumView: View
                         {
                             Text("本周")
                                 .font(.caption2)
-                                .foregroundColor(appActionBlue)
+                                .foregroundColor(colorStyle.resolve(appActionBlue))
                                 .padding(.horizontal, 6)
                                 .optionalLiquidGlass(
                                     allowsNesting: true,
                                     in: Capsule(),
-                                    fallback: appActionBlue.opacity(0.05)
+                                    fallback: colorStyle.resolve(appActionBlue).opacity(0.05)
                                 )
                         }
                     }
@@ -422,7 +423,7 @@ struct CurriculumView: View
                                 .font(.system(size: 12, weight: .medium, design: .rounded))
                         }
                         .nativeGlassButtonStyle(prominent: true)
-                        .tint(appActionBlue)
+                        .tint(colorStyle.resolve(appActionBlue))
                         .controlSize(.small)
                         .transition(.asymmetric(
                             insertion: .move(edge: .bottom).combined(with: .opacity),
@@ -463,7 +464,7 @@ struct CurriculumView: View
             // 周数收起后仍保留系统按钮，便于重新展开。
             NextButton(
                 systemImage: showBottomControls ? "chevron.down" : "chevron.up",
-                tint: showBottomControls ? .secondary : appActionBlue,
+                tint: showBottomControls ? .secondary : colorStyle.resolve(appActionBlue),
                 size: 32,
                 prominent: false
             ) {

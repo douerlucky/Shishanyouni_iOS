@@ -76,7 +76,8 @@ struct DataSourceSelector<Source: QuerySourceOption>: View
 private struct DataSourceMenuButtonStyle: ViewModifier
 {
     @AppStorage(PreferenceKey.enableLiquidGlassEffect) private var glassEnabled = true
-    private let tint = Color.primary.opacity(0.18)
+    @Environment(\.colorStyle) private var colorStyle
+    private var tint: Color { (colorStyle.accentColor ?? .primary).opacity(0.18) }
 
     @ViewBuilder
     func body(content: Content) -> some View

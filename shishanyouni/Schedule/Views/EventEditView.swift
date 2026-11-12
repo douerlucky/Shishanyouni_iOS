@@ -2,6 +2,7 @@ import SwiftUI
 
 struct EventEditView: View {
     @Environment(\.dismiss) var dismiss
+    @Environment(\.colorStyle) private var colorStyle
     @Binding var events: [Event]
     
     let mode: EventEditMode
@@ -179,7 +180,8 @@ struct EventEditView: View {
                                     .font(.caption)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 4)
-                                    .background(Color.blue.opacity(0.1))
+                                    .foregroundColor(colorStyle.resolve(.blue))
+                                    .background(colorStyle.resolve(.blue).opacity(0.1))
                                     .cornerRadius(4)
                             } else {
                                 Text("\(timeFormatter.string(from: startTime)) - \(timeFormatter.string(from: endTime))")
@@ -254,43 +256,36 @@ struct EventEditView: View {
     
     private func saveEvent() {
         let repeatRule: RepeatRule? = isRepeating ? RepeatRule(frequency: repeatFrequency, interval: repeatInterval, endCondition: .never) : nil
-
+        let trimmedNote = note.trimmingCharacters(in: .whitespaces)
         let trimmedLocation = location.trimmingCharacters(in: .whitespaces)
 
-        let newEvent: Event
+        let originalEvent: Event?
+        if case let .edit(event) = mode {
+            originalEvent = event
+        } else {
+            originalEvent = nil
+        }
+
+        let newEvent = Event(
+            id: originalEvent?.id ?? UUID(),
+            title: title.trimmingCharacters(in: .whitespaces),
+            date: date,
+            isAllDay: isAllDay,
+            startTime: isAllDay ? nil : startTime,
+            endTime: isAllDay ? nil : endTime,
+            note: trimmedNote.isEmpty ? nil : trimmedNote,
+            location: trimmedLocation.isEmpty ? nil : trimmedLocation,
+            category: category,
+            colorIndex: colorIndex,
+            isCompleted: originalEvent?.isCompleted ?? false,
+            repeatRule: repeatRule
+        )
+
         switch mode {
         case .add:
-            newEvent = Event(
-                title: title.trimmingCharacters(in: .whitespaces),
-                date: date,
-                isAllDay: isAllDay,
-                startTime: isAllDay ? nil : startTime,
-                endTime: isAllDay ? nil : endTime,
-                note: note.trimmingCharacters(in: .whitespaces).isEmpty ? nil : note.trimmingCharacters(in: .whitespaces),
-                location: trimmedLocation.isEmpty ? nil : trimmedLocation,
-                category: category,
-                colorIndex: colorIndex,
-                isCompleted: false,
-                repeatRule: repeatRule
-            )
             events.append(newEvent)
-
-        case let .edit(oldEvent):
-            newEvent = Event(
-                id: oldEvent.id,
-                title: title.trimmingCharacters(in: .whitespaces),
-                date: date,
-                isAllDay: isAllDay,
-                startTime: isAllDay ? nil : startTime,
-                endTime: isAllDay ? nil : endTime,
-                note: note.trimmingCharacters(in: .whitespaces).isEmpty ? nil : note.trimmingCharacters(in: .whitespaces),
-                location: trimmedLocation.isEmpty ? nil : trimmedLocation,
-                category: category,
-                colorIndex: colorIndex,
-                isCompleted: oldEvent.isCompleted,
-                repeatRule: repeatRule
-            )
-            if let index = events.firstIndex(where: { $0.id == oldEvent.id }) {
+        case .edit:
+            if let index = events.firstIndex(where: { $0.id == newEvent.id }) {
                 events[index] = newEvent
             }
         }

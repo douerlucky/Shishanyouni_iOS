@@ -4,6 +4,7 @@ import SwiftUI
 
 struct BottomClassroomButtonView: View
 {
+    @Environment(\.colorStyle) private var colorStyle
     @Binding var isLoading: Bool
     @Binding var rooms: [RoomStatus]
     @Binding var showAlert: Bool
@@ -111,7 +112,7 @@ struct BottomClassroomButtonView: View
                 {
                     Text("第 \(selectedWeek) 周")
                         .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(appActionBlue)
+                        .foregroundStyle(colorStyle.resolve(appActionBlue))
                     Text(selectedWeekday)
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.secondary)
@@ -132,7 +133,7 @@ struct BottomClassroomButtonView: View
 
                 DatePicker("", selection: $selectedDate, displayedComponents: .date)
                     .labelsHidden()
-                    .tint(appActionBlue)
+                    .tint(colorStyle.resolve(appActionBlue))
                     .frame(width: 96)
                     .scaleEffect(0.8)
 

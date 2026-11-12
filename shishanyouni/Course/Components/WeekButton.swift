@@ -17,7 +17,7 @@ struct WeekButton: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .nativeGlassButtonStyle(prominent: isSelected, shape: .circle, fillsWidth: true)
-        .tint(appActionBlue)
+        .tint(.accentColor)
         .controlSize(.mini)
         .frame(width: 35, height: 35)
     }

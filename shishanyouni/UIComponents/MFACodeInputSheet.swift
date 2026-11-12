@@ -66,7 +66,7 @@ struct MFACodeInputSheet: View {
                         .contentShape(Rectangle())
                     }
                     .nativeGlassButtonStyle(prominent: true)
-                    .tint(appActionBlue)
+                    .tint(.accentColor)
                     .frame(width: 118)
                     .disabled(isSendingCode || countdown > 0)
                 }

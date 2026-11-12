@@ -3,6 +3,7 @@ import SwiftUI
 /// 一张介绍某个 Widget 的卡片；`preview` 是缩小后的静态示意图，不读取真实课程或日程。
 struct WidgetShowcaseCard<Preview: View>: View
 {
+    @Environment(\.colorStyle) private var colorStyle
     let title: String
     let subtitle: String
     let family: String
@@ -46,7 +47,7 @@ struct WidgetShowcaseCard<Preview: View>: View
 
                 Text(family)
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.indigo)
+                    .foregroundStyle(colorStyle.resolve(.indigo))
             }
 
             Spacer(minLength: 0)
@@ -58,6 +59,7 @@ struct WidgetShowcaseCard<Preview: View>: View
 /// 大号“课表”组件的缩小示意。
 struct CurriculumWidgetThumbnail: View
 {
+    @Environment(\.colorStyle) private var colorStyle
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 5)
 
     var body: some View
@@ -103,7 +105,7 @@ struct CurriculumWidgetThumbnail: View
 
     private func courseColor(for index: Int) -> Color
     {
-        [Color.blue, .orange, .purple, .green, .pink][index % 5]
+        colorStyle.courseColor(for: index) ?? [Color.blue, .orange, .purple, .green, .pink][index % 5]
     }
 }
 
@@ -159,6 +161,7 @@ struct PersonalScheduleWidgetThumbnail: View
 /// 小号“下节课”组件的缩小示意。
 struct NextCourseWidgetThumbnail: View
 {
+    @Environment(\.colorStyle) private var colorStyle
     var body: some View
     {
         // 缩略图只展示能够完整读出的示例信息；不把长文案硬塞成省略号。
@@ -172,7 +175,7 @@ struct NextCourseWidgetThumbnail: View
                 Spacer()
                 Text("1小时20分后")
                     .font(.system(size: 7, weight: .semibold))
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(colorStyle.resolve(.blue))
                     .fixedSize()
             }
 
@@ -215,7 +218,7 @@ struct NextCourseWidgetThumbnail: View
 
             Text("第 3-4 节")
                 .font(.system(size: 8, weight: .medium))
-                .foregroundStyle(.blue)
+                .foregroundStyle(colorStyle.resolve(.blue))
                 .fixedSize()
 
             Spacer(minLength: 0)

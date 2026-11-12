@@ -29,7 +29,7 @@ struct AllCurriculumSetting: View
     @State private var navigateToAdvancedStats = false
     @AppStorage("scheduleBackgroundImageFilename") private var backgroundImageFilename: String = ""
     @AppStorage("scheduleBackgroundOpacity") private var backgroundOpacity: Double = 0.2
-    @AppStorage("enableLiquidGlassEffect") private var enableLiquidGlassEffect: Bool = false
+    @Environment(\.colorStyle) private var colorStyle
     @AppStorage(PreferenceKey.showCampusPassFeatures) private var showCampusPassFeatures = true
 
     @EnvironmentObject var iapStore: IAPStore
@@ -51,11 +51,17 @@ struct AllCurriculumSetting: View
         {
             if let backgroundImage
             {
-                Image(uiImage: backgroundImage)
-                    .resizable()
-                    .scaledToFill()
-                    .ignoresSafeArea()
-                    .opacity(backgroundOpacity)
+                // 背景图必须限制在屏幕尺寸内再裁切；直接 scaledToFill 会把
+                // ZStack 撑得比屏幕更宽，导致列表卡片左右溢出、文字被裁掉。
+                GeometryReader { proxy in
+                    Image(uiImage: backgroundImage)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                        .clipped()
+                        .opacity(backgroundOpacity)
+                }
+                .ignoresSafeArea()
             }
 
             List
@@ -80,7 +86,7 @@ struct AllCurriculumSetting: View
                                 .font(.title2)
                                 .foregroundColor(.white)
                                 .frame(width: 40, height: 40)
-                                .background { Color.blue.opacity(0.25).componentBackgroundOpacity() }
+                                .background { Color.white.opacity(0.18).componentBackgroundOpacity() }
                                 .clipShape(RoundedRectangle(cornerRadius: 12))
 
                             VStack(alignment: .leading, spacing: 4)
@@ -106,7 +112,7 @@ struct AllCurriculumSetting: View
                         .padding(12)
                     }
                     .nativeGlassButtonStyle(prominent: true, shape: .roundedRectangle(radius: 24), fillsWidth: true)
-                    .tint(.blue)
+                    .tint(.accentColor)
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
@@ -146,7 +152,7 @@ struct AllCurriculumSetting: View
                                 {
                                     Label("编辑课程", systemImage: "pencil")
                                 }
-                                .tint(.blue)
+                                .tint(.accentColor)
                             }
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
@@ -329,6 +335,7 @@ struct AllCurriculumSetting: View
     @ViewBuilder
     private func courseGroupCard(_ group: CourseGroup) -> some View
     {
+        let color = courseColor(for: group)
         VStack(alignment: .leading, spacing: 10)
         {
             let shortName = group.shortName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -346,7 +353,7 @@ struct AllCurriculumSetting: View
                 {
                     Text(group.name)
                         .font(.caption)
-                        .foregroundColor(.white.opacity(0.65))
+                        .foregroundColor(.white.opacity(0.75))
                         .lineLimit(1)
                         .appTextOpacity()
                 }
@@ -390,7 +397,7 @@ struct AllCurriculumSetting: View
             {
                 Text("无固定上课时段")
                     .font(.footnote)
-                    .foregroundStyle(.white.opacity(0.75))
+                    .foregroundStyle(.white.opacity(0.8))
                     .appTextOpacity()
             }
 
@@ -403,13 +410,15 @@ struct AllCurriculumSetting: View
                 )
             }
         }
+        // 课程卡片始终是彩色深底，整张卡片统一白字，避免任何一行退回系统黑字。
+        .foregroundColor(.white)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .optionalLiquidGlass(
-            enabled: enableLiquidGlassEffect,
-            cornerRadius: 24,
-            tint: courseColor(for: group.courses[0]),
-            fallback: courseColor(for: group.courses[0])
+        // 课程卡片固定使用纯色底：玻璃和“组件不透明度”都会把颜色洗淡，
+        // 导致不同课程看起来几乎一样。课程色不参与组件透明度。
+        .background(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(color)
         )
     }
 
@@ -433,7 +442,7 @@ struct AllCurriculumSetting: View
                 .multilineTextAlignment(.leading)
                 .appTextOpacity()
         }
-        .foregroundColor(.white.opacity(0.8))
+        .foregroundColor(.white.opacity(0.9))
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -508,7 +517,7 @@ struct AllCurriculumSetting: View
                     "周\(toWeekday(course.day)) \(CurriculumClassSchedule.periodText(start: course.start, end: course.endPeriod))"
                 )
                 .font(.subheadline)
-                .foregroundColor(.white.opacity(0.8))
+                .foregroundColor(.white.opacity(0.9))
                 .appTextOpacity()
             }
 
@@ -551,12 +560,19 @@ struct AllCurriculumSetting: View
         }
     }
 
-    private func courseColor(for course: Course) -> Color
+    private func courseColor(for group: CourseGroup) -> Color
     {
         // 和 CurriculumView 保持一致：优先用户自定义颜色
-        if let hex = course.customColorHex, let custom = Color(hex: hex)
+        if let hex = group.courses.first?.customColorHex, let custom = Color(hex: hex)
         {
             return custom
+        }
+
+        // 用课程名固定 hash 取色：同一门课无论列表顺序怎么变都保持同色。
+        if let course = group.courses.first,
+           let color = colorStyle.courseColor(for: course.colorRandom)
+        {
+            return color
         }
 
         // 和 CurriculumView 同一套调色板
@@ -585,7 +601,7 @@ struct AllCurriculumSetting: View
             Color.adaptive(light: Color(red: 0.4, green: 0.2, blue: 0.5), dark: Color(red: 0.58, green: 0.38, blue: 0.65)),
             Color.adaptive(light: Color(red: 0.6, green: 0.2, blue: 0.3), dark: Color(red: 0.75, green: 0.38, blue: 0.48)),
         ]
-        return colors[course.colorRandom % colors.count]
+        return colors[(group.courses.first?.colorRandom ?? 0) % colors.count]
     }
 
     private func loadSavedCourses()

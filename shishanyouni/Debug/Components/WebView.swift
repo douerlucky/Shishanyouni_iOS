@@ -34,20 +34,15 @@ struct WebView: UIViewRepresentable
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!)
         {
-            let current = webView.url?.absoluteString ?? "(nil)"
-            print("WKWebView didFinish:", current)
-
-            // 1) 识别“登录成功后进了 portal 主页面”
-            //    你日志里就是 https://portal-paas.hzau.edu.cn/main.html
+            // 登录成功后只打开一次教务系统页面以建立会话。
             if !didOpenJWGL,
                let host = webView.url?.host,
                host.contains(SchoolDirectAPI.portalHost),
-               current.contains("/main.html")
+               webView.url?.absoluteString.contains("/main.html") == true
             {
                 didOpenJWGL = true
                 print("✅ Portal main loaded. Now open jwgl once to get JSESSIONID...")
 
-                // 2) 打开一次 jwgl（让 jwgl 下发 JSESSIONID）
                 webView.load(URLRequest(url: gradePage))
             }
         }

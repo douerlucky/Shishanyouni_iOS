@@ -157,34 +157,6 @@ struct DebugRoom: View
                     }
                 }
 
-                // MARK: - 考试接口测试（lion API，无需 CAS）
-
-                Button("测试考试查询接口")
-                {
-//                    Task
-//                    {
-//                        do
-//                        {
-//                            print("🚀 开始测试考试接口...")
-//                            let exams = try await ExamService.fetchExams(
-//                                username: userinfo.username,
-//                                password: userinfo.plainPassword,
-//                                year:     "2025",
-//                                term:     "2"
-//                            )
-//                            print("✅ 成功获取 \(exams.count) 条考试安排")
-//                            for exam in exams
-//                            {
-//                                print("  • \(exam.kcmc)  \(exam.examDate) \(exam.examTime)  \(exam.cdmc ?? "无场地")")
-//                            }
-//                        }
-//                        catch
-//                        {
-//                            debugPrintError(error)
-//                        }
-//                    }
-                }
-
                 // MARK: - 南湖跑接口测试（保持原有逻辑）
 
                 Button("测试\(SchoolServiceName.unifiedIdentity)登录接口（MFA）")
@@ -228,7 +200,7 @@ struct DebugRoom: View
                             )
                             print("✅ 成功获取南湖跑会话 Cookie")
                             let circles = try await nanhurunquery.fetchRunScores(cookie: cookie)
-                            print(circles)
+                            print("✅ 成功获取 \(circles.count) 条环湖跑记录")
                         }
                         catch
                         {
@@ -305,7 +277,6 @@ struct DebugRoom: View
         let nsErr = error as NSError
         print("❌ 失败！错误域: \(nsErr.domain)  代码: \(nsErr.code)")
         print("   描述: \(nsErr.localizedDescription)")
-        for (k, v) in nsErr.userInfo { print("   \(k): \(v)") }
     }
 
     @MainActor

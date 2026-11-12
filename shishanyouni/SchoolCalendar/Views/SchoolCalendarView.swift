@@ -7,6 +7,7 @@ import WebKit
 struct SchoolCalendarView: View
 {
     @EnvironmentObject var userinfo: userInfo
+    @Environment(\.colorStyle) private var colorStyle
     @AppStorage("enableLiquidGlassEffect") private var enableLiquidGlassEffect: Bool = false
 
     @State private var currentMonth: Date
@@ -73,6 +74,7 @@ struct SchoolCalendarView: View
                     schoolCalendarWebSection
                 }
                 .padding(.top, 8)
+                .padding(.bottom, 24)
             }
         }
         .background(Color.clear)
@@ -135,12 +137,12 @@ struct SchoolCalendarView: View
                 ZStack
                 {
                     RoundedRectangle(cornerRadius: 14)
-                        .fill(Color.orange.opacity(0.12))
+                        .fill(colorStyle.resolve(.orange).opacity(0.12))
                         .componentBackgroundOpacity()
                         .frame(width: 44, height: 44)
                     Image(systemName: "doc.text.magnifyingglass")
                         .font(.system(size: 20, weight: .semibold))
-                        .foregroundColor(.orange)
+                        .foregroundColor(colorStyle.resolve(.orange))
                 }
 
                 VStack(alignment: .leading, spacing: 4)

@@ -22,6 +22,7 @@ struct SimpleEntry: TimelineEntry
     let backgroundFilename: String
     let backgroundOpacity: Double
     let isCampusPassActive: Bool
+    let imageColorPalette: String
 }
 
 //告诉系统什么时候生成数据
@@ -39,7 +40,8 @@ struct Provider: TimelineProvider
             weeklyCourses: [],
             backgroundFilename: "",
             backgroundOpacity: 0.2,
-            isCampusPassActive: false
+            isCampusPassActive: false,
+            imageColorPalette: ""
         )
     }
 
@@ -90,7 +92,12 @@ struct Provider: TimelineProvider
             weeklyCourses: weeklyCourses,
             backgroundFilename: bgName,
             backgroundOpacity: bgOpacity,
-            isCampusPassActive: isCampusPassActive
+            isCampusPassActive: isCampusPassActive,
+            imageColorPalette: PaletteTheme.effectiveValue(
+                WidgetAppGroup.defaults?.string(forKey: PaletteTheme.storageKey) ?? "",
+                selectionID: WidgetAppGroup.defaults?.string(forKey: PaletteTheme.selectionKey) ?? "",
+                hasCampusPass: isCampusPassActive
+            )
         )
     }
 
@@ -518,6 +525,11 @@ struct ScheduleWidgetEntryView: View
         {
             return custom
         }
+        if let hex = PaletteTheme.colorHex(for: course.colorRandom, in: entry.imageColorPalette),
+           let color = Color(hex: hex)
+        {
+            return color
+        }
         let colors: [Color] = [
             .blue, .green, .orange, .purple, .pink, .red, .yellow, .gray,
             .teal, .indigo, .cyan, .mint, .brown,
@@ -663,6 +675,7 @@ private extension Array
         ],
         backgroundFilename: "",
         backgroundOpacity: 0.2,
-        isCampusPassActive: true
+        isCampusPassActive: true,
+        imageColorPalette: ""
     )
 }

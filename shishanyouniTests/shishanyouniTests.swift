@@ -67,16 +67,16 @@ struct shishanyouniTests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let homeLayer = HomeLayer(defaults: defaults)
-        #expect(homeLayer.preferredKeys == [.classroom, .physicalCalculator, .bus, .strategy, .club])
+        #expect(homeLayer.preferredKeys == [.classroom, .physicalCalculator, .bus, .strategy, .club, .chargingStation])
 
         homeLayer.applyFirstLoginDefaultsIfNeeded(for: "2023307210124")
-        #expect(homeLayer.preferredKeys == [.grades, .exams, .classroom, .nanhuRun, .bus, .strategy, .club])
+        #expect(homeLayer.preferredKeys == [.grades, .exams, .classroom, .nanhuRun, .bus, .strategy, .club, .chargingStation])
 
-        // 已保存的排序属于用户选择；之后再次登录不能恢复成默认七项。
+        // 已保存的排序属于用户选择；之后再次登录不能恢复默认项。
         homeLayer.remove(.bus)
         let restoredLayer = HomeLayer(defaults: defaults)
         restoredLayer.applyFirstLoginDefaultsIfNeeded(for: "2023307210124")
-        #expect(restoredLayer.preferredKeys == [.grades, .exams, .classroom, .nanhuRun, .strategy, .club])
+        #expect(restoredLayer.preferredKeys == [.grades, .exams, .classroom, .nanhuRun, .strategy, .club, .chargingStation])
     }
 
 }

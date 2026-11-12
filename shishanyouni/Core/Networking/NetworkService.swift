@@ -13,7 +13,13 @@ enum NetworkService
 
     private static func isRetryable(_ error: Error) -> Bool
     {
-        let code = (error as NSError).code
+        let nsError = error as NSError
+        guard nsError.domain == NSURLErrorDomain else
+        {
+            return false
+        }
+
+        let code = nsError.code
         switch code
         {
         case NSURLErrorTimedOut,

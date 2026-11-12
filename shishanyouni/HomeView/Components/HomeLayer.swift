@@ -24,6 +24,7 @@ enum HomeFeatureKey: String, CaseIterable, Codable, Identifiable
     case libraryCatalog
     case electricity
     case bus
+    case chargingStation
     case strategy
     case club
     case aiAssistant
@@ -57,13 +58,15 @@ final class HomeLayer: ObservableObject
     /// 只存用户选择；所有功能详情仍以 HomeView.allFeatures 为唯一来源。
     private static let storageKey = "home_preferred_feature_keys"
     private static let catalogStorageKey = "home_catalog_feature_keys"
+    private static let chargingStationMigrationKey = "home_added_charging_station"
     /// 首次安装、尚无本地配置时显示的默认常用功能。
     private static let guestDefaultKeys: [HomeFeatureKey] = [
         .classroom,
         .physicalCalculator,
         .bus,
         .strategy,
-        .club
+        .club,
+        .chargingStation
     ]
     /// 学生首次登录后展示的常用入口，按首页从左到右、从上到下的顺序排列。
     private static let firstLoginDefaultKeys: [HomeFeatureKey] = [
@@ -73,7 +76,8 @@ final class HomeLayer: ObservableObject
         .nanhuRun,
         .bus,
         .strategy,
-        .club
+        .club,
+        .chargingStation
     ]
 
     private let defaults: UserDefaults
@@ -92,11 +96,21 @@ final class HomeLayer: ObservableObject
         {
             preferredKeys = decoded
             hasSavedPreference = true
+
+            // 给已有用户追加一次新入口，保留原顺序和主动清空的列表。
+            if !defaults.bool(forKey: Self.chargingStationMigrationKey),
+               !preferredKeys.isEmpty,
+               !preferredKeys.contains(.chargingStation)
+            {
+                preferredKeys.append(.chargingStation)
+                save()
+            }
         }
         else
         {
             preferredKeys = Self.guestDefaultKeys
         }
+        defaults.set(true, forKey: Self.chargingStationMigrationKey)
     }
 
     /// 登录成功后，为尚未配置过首页的用户设置登录版默认入口。

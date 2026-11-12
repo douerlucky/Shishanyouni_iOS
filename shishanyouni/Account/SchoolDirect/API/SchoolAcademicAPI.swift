@@ -12,7 +12,6 @@ class SchoolAcademicAPI: NSObject, URLSessionTaskDelegate
     private let sessionConfiguration: URLSessionConfiguration
     private let mfaDetectURL = "https://cas-paas.hzau.edu.cn/cas/mfa/detect"
     private let mfaInitSecurePhoneURL = "https://cas-paas.hzau.edu.cn/cas/mfa/initByType/securephone"
-    private let courseQueryURL = "http://byjxyt.hzau.edu.cn/kbcx/xskbcx_cxXsKb.html?gnmkdm=N2151"
     
     // 按 Domain + Path + Name 保存，避免 CAS 的 SESSION 被误发给 jwgl。
     private var cookieJar: [String: HTTPCookie] = [:]
@@ -148,7 +147,7 @@ class SchoolAcademicAPI: NSObject, URLSessionTaskDelegate
                     throw NSError(domain: "TooManyServiceRedirects", code: 310)
                 }
                 currentURL = redirectURL
-                print("🔐 跟随教务跳转: \(redirectURL.absoluteString)")
+                print("🔐 跟随教务系统跳转。")
                 continue
             }
 
@@ -438,132 +437,4 @@ class SchoolAcademicAPI: NSObject, URLSessionTaskDelegate
         return try await finishLoginWithTicketLocation(location3)
     }
     
-    // MARK: - 查询课表
-    
-//    func fetchCourses(cookie: String, xnm: String, xqm: String) async throws -> [Course]
-//    {
-//        print("📚 开始查询课表...")
-//        print("   学年: \(xnm), 学期: \(xqm)")
-//        
-//        var request = URLRequest(url: URL(string: courseQueryURL)!)
-//        request.httpMethod = "POST"
-//        
-//        // 设置请求头
-//        request.setValue("application/x-www-form-urlencoded;charset=UTF-8", forHTTPHeaderField: "Content-Type")
-//        request.setValue("*/*", forHTTPHeaderField: "Accept")
-//        request.setValue("zh-CN,zh;q=0.9,en;q=0.8", forHTTPHeaderField: "Accept-Language")
-//        request.setValue("http://byjxyt.hzau.edu.cn/kbcx/xskbcx_cxXskbcxIndex.html?gnmkdm=N2151&layout=default", forHTTPHeaderField: "Referer")
-//        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36", forHTTPHeaderField: "User-Agent")
-//        request.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
-//        request.setValue(cookie, forHTTPHeaderField: "Cookie")
-//        
-//        // 构建请求体 - 添加更多必要参数
-//        let params: [String: String] = [
-//            "xnm": xnm,
-//            "xqm": xqm,
-//            "_search": "false",
-//            "nd": String(Int(Date().timeIntervalSince1970 * 1000)),
-//            "queryModel.showCount": "100",
-//            "queryModel.currentPage": "1",
-//            "queryModel.sortName": "",
-//            "queryModel.sortOrder": "asc",
-//            "time": "0"
-//        ]
-//        
-//        let bodyString = params
-//            .map { "\($0.key)=\($0.value)" }
-//            .joined(separator: "&")
-//        
-//        print("📤 请求参数: \(bodyString)")
-//        request.httpBody = bodyString.data(using: .utf8)
-//        
-//        do
-//        {
-//            let (data, response) = try await session.data(for: request)
-//            
-//            // 打印原始响应数据用于调试
-//            if let jsonString = String(data: data, encoding: .utf8) {
-//                print("📥 原始响应: \(jsonString)")
-//            }
-//            
-//            guard let httpResponse = response as? HTTPURLResponse else {
-//                throw NSError(domain: "InvalidResponse", code: 500, userInfo: [NSLocalizedDescriptionKey: "无效的响应类型"])
-//            }
-//            
-//            print("📥 响应状态码: \(httpResponse.statusCode)")
-//            
-//            // 检查响应状态码
-//            guard httpResponse.statusCode == 200 else {
-//                throw NSError(domain: "HTTPError", code: httpResponse.statusCode, userInfo: [NSLocalizedDescriptionKey: "HTTP错误: \(httpResponse.statusCode)"])
-//            }
-//            
-//            // 解析 JSON
-//            let decoder = JSONDecoder()
-//            
-//            do {
-//                let response = try decoder.decode(ScheduleResponse.self, from: data)
-//                print("✅ 课表查询成功，共 \(response.kbList.count) 门课程")
-//                
-//                // 打印课程信息（调试用）
-//                for course in response.kbList.prefix(3)
-//                {
-//                    print("   📖 \(course.kcmc) | \(course.xqjmc ?? "周\(course.xqj)") \(course.formattedJcs) | \(course.cdmc ?? "无教室")")
-//                }
-//                if response.kbList.count > 3
-//                {
-//                    print("   ... 还有 \(response.kbList.count - 3) 门课程")
-//                }
-//                
-//                return response.kbList
-//            } catch let decodingError as DecodingError {
-//                // 详细打印解码错误
-//                print("❌ JSON解析失败: \(decodingError)")
-//                
-//                // 根据解码错误类型提供更详细的信息
-//                switch decodingError {
-//                case .keyNotFound(let key, let context):
-//                    print("   缺失键: \(key.stringValue)")
-//                    print("   路径: \(context.codingPath)")
-//                    throw NSError(domain: "JSONDecodingFailed", code: 500, userInfo: [
-//                        NSLocalizedDescriptionKey: "JSON解析失败：缺少字段 '\(key.stringValue)'"
-//                    ])
-//                    
-//                case .valueNotFound(let type, let context):
-//                    print("   值缺失: \(type)")
-//                    print("   路径: \(context.codingPath)")
-//                    throw NSError(domain: "JSONDecodingFailed", code: 500, userInfo: [
-//                        NSLocalizedDescriptionKey: "JSON解析失败：缺少值，期望类型 \(type)"
-//                    ])
-//                    
-//                case .typeMismatch(let type, let context):
-//                    print("   类型不匹配: 期望 \(type)")
-//                    print("   路径: \(context.codingPath)")
-//                    throw NSError(domain: "JSONDecodingFailed", code: 500, userInfo: [
-//                        NSLocalizedDescriptionKey: "JSON解析失败：类型不匹配，期望 \(type)"
-//                    ])
-//                    
-//                case .dataCorrupted(let context):
-//                    print("   数据损坏: \(context.debugDescription)")
-//                    throw NSError(domain: "JSONDecodingFailed", code: 500, userInfo: [
-//                        NSLocalizedDescriptionKey: "JSON解析失败：数据损坏 - \(context.debugDescription)"
-//                    ])
-//                    
-//                @unknown default:
-//                    throw NSError(domain: "JSONDecodingFailed", code: 500, userInfo: [
-//                        NSLocalizedDescriptionKey: "JSON解析失败：未知错误"
-//                    ])
-//                }
-//            }
-//        }
-//        catch let error as DecodingError
-//        {
-//            print("❌ JSON解析失败: \(error)")
-//            throw NSError(domain: "JSONDecodingFailed", code: 500, userInfo: ["error": error.localizedDescription])
-//        }
-//        catch
-//        {
-//            print("❌ 请求失败: \(error.localizedDescription)")
-//            throw error
-//        }
-//    }
 }

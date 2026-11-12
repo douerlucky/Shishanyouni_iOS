@@ -4,6 +4,7 @@ import SwiftUI
 
 struct AllCourseCardRow: View
 {
+    @Environment(\.colorStyle) private var colorStyle
     let course: CourseInfo
 
     var body: some View
@@ -33,7 +34,7 @@ struct AllCourseCardRow: View
                 HStack(spacing: 5)
                 {
                     Image(systemName: "graduationcap.circle.fill")
-                        .foregroundColor(.blue)
+                        .foregroundColor(colorStyle.resolve(.blue))
                     Text(course.kkbmmc ?? course.teacherName ?? "未知信息")
                         .font(.system(size: 15))
                         .foregroundColor(.secondary)
@@ -46,7 +47,7 @@ struct AllCourseCardRow: View
                         HStack(spacing: 5)
                         {
                             Image(systemName: "mappin.circle.fill")
-                                .foregroundColor(.orange)
+                                .foregroundColor(colorStyle.resolve(.orange))
                             Text(siteName)
                                 .font(.system(size: 15))
                                 .foregroundColor(.secondary)

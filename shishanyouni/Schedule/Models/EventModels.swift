@@ -1,9 +1,6 @@
 import Foundation
 import SwiftUI
 
-// 日程、重复规则及日程颜色。
-
-
 // MARK: - 事项分类
 enum EventCategory: String, Codable, CaseIterable, Equatable {
     case trip = "行程"
@@ -45,19 +42,6 @@ struct EventColorPalette {
     static func color(for index: Int) -> Color {
         colors[index % colors.count]
     }
-
-    static func hexString(for color: Color) -> String? {
-        #if canImport(UIKit)
-        let uiColor = UIColor(color)
-        guard let components = uiColor.cgColor.components, components.count >= 3 else { return nil }
-        let r = Int(components[0] * 255)
-        let g = Int(components[1] * 255)
-        let b = Int(components[2] * 255)
-        return String(format: "#%02X%02X%02X", r, g, b)
-        #else
-        return nil
-        #endif
-    }
 }
 
 // MARK: - 重复规则
@@ -87,17 +71,17 @@ struct RepeatRule: Codable, Equatable {
     }
 }
 
-//用户自己创建的一条日程
+/// 用户创建的日程；重复日程的每次发生由重复规则生成。
 struct Event: Identifiable, Codable, Equatable {
     let id: UUID
-    var title: String //标题
-    var date: Date //日期
+    var title: String
+    var date: Date
     var isAllDay: Bool
-    var startTime: Date? //开始时间
-    var endTime: Date? //结束时间
+    var startTime: Date?
+    var endTime: Date?
     var note: String?
-    var location: String? //地点
-    var category: EventCategory //分类
+    var location: String?
+    var category: EventCategory
     var colorIndex: Int?
     var isCompleted: Bool
     var repeatRule: RepeatRule?
@@ -115,10 +99,6 @@ struct Event: Identifiable, Codable, Equatable {
         self.colorIndex = colorIndex
         self.isCompleted = isCompleted
         self.repeatRule = repeatRule
-    }
-
-    var isOverdue: Bool {
-        false
     }
 
     init(from decoder: Decoder) throws {

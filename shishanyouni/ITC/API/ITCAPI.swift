@@ -441,18 +441,7 @@ class ITCAPI: NSObject, URLSessionTaskDelegate
 
                 if let q = parseOneQuestion(from: rowHTML, sectionType: sectionType)
                 {
-                    print("[ITC解析] 区块\(bi+1)(\(sectionType)) 题\(qi+1): \(q.name) | 已提交:\(q.hasSubmitted) | 最后提交:\(q.lastUpdate) | 得分:\(q.grade)")
                     questions.append(q)
-                }
-                else
-                {
-                    // 详细调试：逐步输出每种提取方式的结果
-                    let d1 = firstMatch(pattern: #"openAILeftFrame[^>]*>\s*([^<]+)"#, in: rowHTML, group: 1)
-                    let d2 = firstMatch(pattern: #"<a\s+href="[^"]*"[^>]*>\s*([^<]+)</a>"#, in: rowHTML, group: 1)
-                    let d3 = firstMatch(pattern: #"<p[^>]*>\s*([^<\n\r]{2,})"#, in: rowHTML, group: 1)
-                    let d4 = firstMatch(pattern: #"<p[^>]*>([\s\S]+?)</p>"#, in: rowHTML, group: 1)
-                    print("[ITC解析失败] 区块\(bi+1)(\(sectionType)) 题\(qi+1) | 方式1:\(d1 ?? "nil") | 方式2:\(d2 ?? "nil") | 方式3:\(d3?.prefix(30) ?? "nil") | 方式4:\(d4?.prefix(30) ?? "nil")")
-                    print("[ITC解析失败] rowHTML前300字符: \(rowHTML.prefix(300))")
                 }
             }
         }
