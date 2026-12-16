@@ -41,7 +41,7 @@ struct AIAPIKeySheet: View
                     Text("大模型 API")
                 } footer:
                 {
-                    Text("Key 仅保存在本机钥匙串中，用于直接调用模型 API，不会上传到任何服务器。可在 DeepSeek / 通义千问 / 智谱等平台申请。")
+                    Text("请使用 DeepSeek 开放平台申请的 API Key。Key 保存在本机钥匙串中，调用时发送给 DeepSeek 验证。")
                 }
 
                 if let testResult

@@ -19,10 +19,10 @@ struct AllFunctionView: View
 
     /// 分类只保存稳定的功能 key；标题、图标和 action 仍由 HomeView.allFeatures 统一提供。
     private let categoryDefinitions: [(title: String, keys: [HomeFeatureKey])] = [
-        ("学习教务", [.grades, .exams, .allCourses, .chooseCourse, .itc]),
+        ("学习教务", [.grades, .exams, .teachingEvaluation, .allCourses, .chooseCourse, .itc]),
         ("图书与自习", [.libraryCatalog, .library, .classroom]),
         ("运动健康", [.nanhuRun, .physicalTest, .physicalCalculator]),
-        ("校园生活", [.electricity, .bus, .chargingStation, .strategy, .club]),
+        ("校园生活", [.leave, .electricity, .bus, .vehicleReserve, .chargingStation, .strategy, .club]),
     ]
 
     /// 未被分类的新功能会落到“其他”，避免新增入口后在首页目录中消失。

@@ -59,10 +59,13 @@ struct AccountView: View
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
+            }
 
-                // 连接状态放在“绑定账号”入口下面，和绑定页的顺序保持一致。
-                bindingRow("狮山有你后端连接", isBound: userinfo.isShishanyouniBound)
-                bindingRow("统一身份认证连接", isBound: userinfo.isCASBound)
+            Section {
+                AccountBindingStatusCards(backgroundColor: Color(uiColor: .secondarySystemGroupedBackground))
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
             }
         }
         .navigationTitle("账号设置")
@@ -89,16 +92,6 @@ struct AccountView: View
             Button("好", role: .cancel) {}
         } message: {
             Text("请重试，或检查设备存储空间。")
-        }
-    }
-
-    private func bindingRow(_ title: String, isBound: Bool) -> some View
-    {
-        HStack {
-            Text(title)
-            Spacer()
-            Text(isBound ? "已绑定" : "未绑定")
-                .foregroundStyle(.secondary)
         }
     }
 }

@@ -16,6 +16,13 @@ enum AIKeyStore
 
     static var apiKey: String
     {
+        // 模型可以回退到 DeepSeek，但旧厂商的 Key 不能跟着回退。保留旧配置，等用户主动换 Key。
+        if let savedModelID = UserDefaults.standard.string(forKey: modelKey),
+           AIAPI.modelConfig(for: savedModelID) == nil
+        {
+            return ""
+        }
+
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrAccount as String: keychainAccount,

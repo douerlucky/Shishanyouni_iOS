@@ -1,6 +1,8 @@
 // 学校直连接口、固定请求头地址及公开网页入口。
 // 本文件只维护地址，不保存账号、Cookie、Token，也不负责发送请求。
 
+import Foundation
+
 /// 保留现有协议、固定查询参数和 CAS service 编码，避免地址整理改变认证行为。
 enum SchoolDirectAPI
 {
@@ -37,9 +39,32 @@ enum SchoolDirectAPI
 
     static let teachingSystemOrigin = "http://jwgl.hzau.edu.cn"
     static let teachingSystemSSOURL = teachingSystemOrigin + "/sso/hnyyxyiotlogin"
+    static let teachingSystemLoginURL = teachingSystemOrigin + "/xtgl/login_slogin.html"
     static let gradeListURL = teachingSystemOrigin + "/cjcx/cjcx_cxXsgrcj.html?doType=query&gnmkdm=N305005"
     static let gradeDetailURL = teachingSystemOrigin + "/cjcx/cjcx_cxCjxqGjh.html"
     static let gradeReferer = teachingSystemOrigin + "/cjcx/cjcx_cxDgXscj.html?gnmkdm=N305005&layout=default"
+    static let transcriptReferer = teachingSystemOrigin + "/bysxxcx/xscjzbdy_cxXscjzbdyIndex.html?gnmkdm=N558020&layout=default"
+    static let transcriptEligibilityURL = teachingSystemOrigin + "/bysxxcx/xscjzbdy_cxXsCount.html?gnmkdm=N558020"
+    static let transcriptFileTypeURL = teachingSystemOrigin + "/bysxxcx/xscjzbdy_cxGswjlx.html?gnmkdm=N558020"
+    static let transcriptGenerateURL = teachingSystemOrigin + "/bysxxcx/xscjzbdy_dyList.html?gnmkdm=N558020"
+
+    // MARK: - 教务系统：学生评教
+
+    static let teachingEvaluationPageURL = teachingSystemOrigin + "/xspjgl/xspj_cxXspjIndex.html?gnmkdm=N401605&layout=default"
+    static let teachingEvaluationListURL = teachingSystemOrigin + "/xspjgl/xspj_cxXspjIndex.html?doType=query&gnmkdm=N401605"
+    static let teachingEvaluationSummaryURL = teachingSystemOrigin + "/xspjgl/xspj_cxXspjqk.html?gnmkdm=N401605"
+
+    // MARK: - 学工系统：请假
+
+    static let studentAffairsOrigin = "https://bkxgxt.hzau.edu.cn"
+    static let studentAffairsAPIOrigin = studentAffairsOrigin + "/zftal-xgxt-web"
+    static let studentAffairsCheckURL = studentAffairsAPIOrigin + "/teacher/xtgl/index/check.zf"
+    static var studentAffairsCASLoginURL: String
+    {
+        var components = URLComponents(string: casOrigin + "/cas/login")!
+        components.queryItems = [URLQueryItem(name: "service", value: studentAffairsCheckURL)]
+        return components.url!.absoluteString
+    }
 
     // MARK: - 选课与退课
 

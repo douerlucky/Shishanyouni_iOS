@@ -9,14 +9,26 @@ struct AIModelConfig
     let apiEndpoint: String
     let description: String
     let isAnthropic: Bool
+    let requestModelID: String
+    let thinkingEnabled: Bool?
 
-    init(id: String, displayName: String, apiEndpoint: String, description: String, isAnthropic: Bool = false)
+    init(
+        id: String,
+        displayName: String,
+        apiEndpoint: String,
+        description: String,
+        isAnthropic: Bool = false,
+        requestModelID: String? = nil,
+        thinkingEnabled: Bool? = nil
+    )
     {
         self.id = id
         self.displayName = displayName
         self.apiEndpoint = apiEndpoint
         self.description = description
         self.isAnthropic = isAnthropic
+        self.requestModelID = requestModelID ?? id
+        self.thinkingEnabled = thinkingEnabled
     }
 }
 

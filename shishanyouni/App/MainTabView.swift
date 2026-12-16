@@ -113,13 +113,14 @@ struct MainTabView: View
         { _ in
             keepSelectionAvailableInCurrentMode()
         }
-        .sheet(isPresented: $showWhatsNew)
+        // 无论点「开始使用」还是下滑关闭，都记为已展示。
+        .sheet(isPresented: $showWhatsNew, onDismiss: markWhatsNewShown)
         {
             if #available(iOS 17.0, *)
             {
                 WhatsNewView
                 {
-                    lastShownWhatsNewVersion = currentWhatsNewVersion
+                    markWhatsNewShown()
                     showWhatsNew = false
                 }
                 .presentationDetents([.large])
@@ -157,7 +158,14 @@ struct MainTabView: View
         guard #available(iOS 17.0, *) else { return }
         guard lastShownWhatsNewVersion != currentWhatsNewVersion else { return }
 
+        // 弹出时立即记录：即使 Sheet 还开着时 App 被划掉，下次启动也不会再弹。
+        markWhatsNewShown()
         showWhatsNew = true
+    }
+
+    private func markWhatsNewShown()
+    {
+        lastShownWhatsNewVersion = currentWhatsNewVersion
     }
 
     private func keepSelectionAvailableInCurrentMode()

@@ -9,12 +9,15 @@ struct HomeView: View
     @State private var navigateToGrades = false
     @State private var navigateDebugRoom = false
     @State private var navigateToExams = false
+    @State private var navigateToTeachingEvaluation = false
+    @State private var navigateToLeave = false
     @State private var navigateToNanhuRun = false
     @State private var navigateToPhysicalTest = false
     @State private var navigateToPhysicalTestCalculator = false
     @State private var navigateToAllCoueseSearch = false
     @State private var navigateToChooseCourse = false
     @State private var navigateToBus = false
+    @State private var showVehicleReserveSheet = false
     @State private var navigateToChargingStation = false
     @State private var navigateElectricity = false
     @State private var navigateToClassroom = false
@@ -31,6 +34,8 @@ struct HomeView: View
     @State private var showSubscriptionSheet = false
     @State private var authorizationApproved = false
     @State private var backgroundImage: UIImage?
+    // 只保存引用，由两个局部视图订阅，避免上拉时每帧重建首页内容。
+    @State private var stackAppearance = HomeStackAppearance()
     /// 常用入口的选择/排序状态。必须由 @StateObject 持有，避免首页重绘时丢失编辑状态。
     @StateObject private var homeLayer = HomeLayer()
 
@@ -93,6 +98,12 @@ struct HomeView: View
             items.append(HomeFeatureItem(key: .exams, title: "考试查询", icon: "pencil.line", color: HomeMenuColor.orange1) {
                 openFeature(.exams)
             })
+            items.append(HomeFeatureItem(key: .teachingEvaluation, title: "学生评教", icon: "text.bubble.fill", color: HomeMenuColor.blue1) {
+                openFeature(.teachingEvaluation)
+            })
+            items.append(HomeFeatureItem(key: .leave, title: "请假申请", icon: "envelope.badge.fill", color: HomeMenuColor.orange2) {
+                openFeature(.leave)
+            })
             items.append(HomeFeatureItem(key: .allCourses, title: "全校课程查询", icon: "mail.and.text.magnifyingglass", color: HomeMenuColor.yellow1) {
                 openFeature(.allCourses)
             })
@@ -147,6 +158,9 @@ struct HomeView: View
 
         items.append(HomeFeatureItem(key: .bus, title: "校车查询", icon: "bus", color: HomeMenuColor.red2) {
             openFeature(.bus)
+        })
+        items.append(HomeFeatureItem(key: .vehicleReserve, title: "入校车辆预约", icon: "car.fill", color: HomeMenuColor.blue2) {
+            openFeature(.vehicleReserve)
         })
         items.append(HomeFeatureItem(key: .chargingStation, title: "充电桩在哪儿", icon: "bolt.fill", color: HomeMenuColor.green2) {
             openFeature(.chargingStation)
@@ -276,12 +290,15 @@ struct HomeView: View
         {
         case .grades: navigateToGrades = true
         case .exams: navigateToExams = true
+        case .teachingEvaluation: navigateToTeachingEvaluation = true
+        case .leave: navigateToLeave = true
         case .nanhuRun: navigateToNanhuRun = true
         case .physicalTest: navigateToPhysicalTest = true
         case .physicalCalculator: navigateToPhysicalTestCalculator = true
         case .allCourses: navigateToAllCoueseSearch = true
         case .chooseCourse: navigateToChooseCourse = true
         case .bus: navigateToBus = true
+        case .vehicleReserve: showVehicleReserveSheet = true
         case .chargingStation: navigateToChargingStation = true
         case .electricity: navigateElectricity = true
         case .classroom: navigateToClassroom = true
@@ -301,16 +318,21 @@ struct HomeView: View
         // MainTabView 已经为每个 Tab 提供 NavigationStack，这里直接使用它的安全区。
         ZStack
         {
-            // 两个页面在同一个滚动容器内，第二层会从下方平滑接入。
+            // 两个页面常驻，全部功能面板从下方接入，不重建首页滚动内容。
             homeOverviewPage
         }
         .background
         {
-            PageBackgroundView(
-                image: backgroundImage,
-                isEnabled: homeBackgroundEnabled,
-                opacity: backgroundOpacity
-            )
+            HomeStackBlurredContent(appearance: stackAppearance)
+            {
+                PageBackgroundView(
+                    image: backgroundImage,
+                    isEnabled: homeBackgroundEnabled,
+                    opacity: backgroundOpacity
+                )
+            }
+            // 模糊和壁纸一起覆盖顶部、Tab 栏后方，不改变前景的安全区布局。
+            .ignoresSafeArea()
         }
         .navigationTitle("首页")
         .navigationBarTitleDisplayMode(.inline)
@@ -329,6 +351,8 @@ struct HomeView: View
             // LoginView 登录成功后会更新 username，此处立即切换首次登录的默认入口。
             homeLayer.applyFirstLoginDefaultsIfNeeded(for: username)
         }
+        .sheet(isPresented: $showVehicleReserveSheet)
+        { VehicleReserveSheet() }
         .sheet(isPresented: $showSubscriptionSheet, onDismiss: handleSubscriptionDismissal)
         {
             NavigationStack
@@ -377,6 +401,10 @@ struct HomeView: View
         .navigationDestination(isPresented: $navigateDebugRoom) { DebugRoom() }
         .navigationDestination(isPresented: $navigateToExams)
         { ExamView() }
+        .navigationDestination(isPresented: $navigateToTeachingEvaluation)
+        { TeachingEvaluationView() }
+        .navigationDestination(isPresented: $navigateToLeave)
+        { LeaveView() }
         .navigationDestination(isPresented: $navigateToNanhuRun)
         { NanhuRunView() }
         .navigationDestination(isPresented: $navigateToPhysicalTest)
@@ -412,7 +440,7 @@ struct HomeView: View
 
     private var homeOverviewPage: some View
     {
-        HomeStackContainer
+        HomeStackContainer(appearance: stackAppearance)
         {
                 // 第一层：收藏内容默认完整占据当前屏幕，第二层不会提前露出。
                 VStack(alignment: .leading, spacing: 0)

@@ -5,12 +5,20 @@ import Foundation
 enum AIAPI
 {
     static let availableModels: [AIModelConfig] = [
-        AIModelConfig(id: "deepseek-chat", displayName: "DeepSeek Chat", apiEndpoint: "https://api.deepseek.com/v1/chat/completions", description: "DeepSeek 经典版 · 稳定便宜"),
-        AIModelConfig(id: "deepseek-reasoner", displayName: "DeepSeek Reasoner", apiEndpoint: "https://api.deepseek.com/v1/chat/completions", description: "深度思考 · 适合复杂分析"),
-        AIModelConfig(id: "qwen-turbo", displayName: "通义千问 Qwen Turbo", apiEndpoint: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", description: "阿里系 · 国内稳定"),
-        AIModelConfig(id: "glm-4-flash", displayName: "智谱 GLM-4-Flash", apiEndpoint: "https://open.bigmodel.cn/api/paas/v4/chat/completions", description: "免费额度 · 性价比高"),
-        AIModelConfig(id: "gpt-4o-mini", displayName: "GPT-4o mini", apiEndpoint: "https://api.openai.com/v1/chat/completions", description: "国际主流 · 轻量"),
-        AIModelConfig(id: "claude-3-5-sonnet-20241022", displayName: "Claude 3.5 Sonnet", apiEndpoint: "https://api.anthropic.com/v1/messages", description: "长上下文优势", isAnthropic: true),
+        // 保留旧的本地选择 ID；请求统一使用 DeepSeek 现行模型，由 thinking 参数区分模式。
+        AIModelConfig(
+            id: "deepseek-chat", displayName: "DeepSeek 普通", apiEndpoint: "https://api.deepseek.com/chat/completions",
+            description: "V4.1 Flash · 适合日常问答", requestModelID: "deepseek-flash", thinkingEnabled: false
+        ),
+        AIModelConfig(
+            id: "deepseek-reasoner", displayName: "DeepSeek 深度思考", apiEndpoint: "https://api.deepseek.com/chat/completions",
+            description: "V4.1 Flash · 适合复杂分析", requestModelID: "deepseek-flash", thinkingEnabled: true
+        ),
+        // 暂停其他厂商；保留配置，待需要时再重新接入。
+        // AIModelConfig(id: "qwen-turbo", displayName: "通义千问 Qwen Turbo", apiEndpoint: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", description: "阿里系 · 国内稳定"),
+        // AIModelConfig(id: "glm-4-flash", displayName: "智谱 GLM-4-Flash", apiEndpoint: "https://open.bigmodel.cn/api/paas/v4/chat/completions", description: "免费额度 · 性价比高"),
+        // AIModelConfig(id: "gpt-4o-mini", displayName: "GPT-4o mini", apiEndpoint: "https://api.openai.com/v1/chat/completions", description: "国际主流 · 轻量"),
+        // AIModelConfig(id: "claude-3-5-sonnet-20241022", displayName: "Claude 3.5 Sonnet", apiEndpoint: "https://api.anthropic.com/v1/messages", description: "长上下文优势", isAnthropic: true),
     ]
 
     static func modelConfig(for id: String) -> AIModelConfig?
@@ -35,6 +43,7 @@ enum AIAPI
         {
             throw AIError.invalidModel
         }
+        guard !apiKey.isEmpty else { throw AIError.noAPIKey }
 
         var request = URLRequest(url: URL(string: config.apiEndpoint)!)
         request.httpMethod = "POST"
@@ -42,7 +51,7 @@ enum AIAPI
 
         if config.isAnthropic
         {
-            let body = buildAnthropicBody(modelId: modelId, messages: messages, systemPrompt: systemPrompt, stream: true)
+            let body = buildAnthropicBody(modelId: config.requestModelID, messages: messages, systemPrompt: systemPrompt, stream: true)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
             request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
@@ -50,7 +59,7 @@ enum AIAPI
         }
         else
         {
-            let body = buildOpenAIBody(modelId: modelId, messages: messages, systemPrompt: systemPrompt, stream: true)
+            let body = buildOpenAIBody(config: config, messages: messages, systemPrompt: systemPrompt, stream: true)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -130,6 +139,7 @@ enum AIAPI
         {
             throw AIError.invalidModel
         }
+        guard !apiKey.isEmpty else { throw AIError.noAPIKey }
 
         var request = URLRequest(url: URL(string: config.apiEndpoint)!)
         request.httpMethod = "POST"
@@ -137,7 +147,7 @@ enum AIAPI
 
         if config.isAnthropic
         {
-            let body = buildAnthropicBody(modelId: modelId, messages: messages, systemPrompt: systemPrompt, stream: false)
+            let body = buildAnthropicBody(modelId: config.requestModelID, messages: messages, systemPrompt: systemPrompt, stream: false)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
             request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
@@ -145,7 +155,7 @@ enum AIAPI
         }
         else
         {
-            let body = buildOpenAIBody(modelId: modelId, messages: messages, systemPrompt: systemPrompt, stream: false)
+            let body = buildOpenAIBody(config: config, messages: messages, systemPrompt: systemPrompt, stream: false)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -173,7 +183,7 @@ enum AIAPI
 
     // MARK: - 请求体构建
 
-    private static func buildOpenAIBody(modelId: String, messages: [ChatAPIMessage], systemPrompt: String?, stream: Bool) -> [String: Any]
+    static func buildOpenAIBody(config: AIModelConfig, messages: [ChatAPIMessage], systemPrompt: String?, stream: Bool) -> [String: Any]
     {
         var apiMessages: [[String: String]] = []
         if let system = systemPrompt, !system.isEmpty
@@ -189,13 +199,18 @@ enum AIAPI
         {
             apiMessages.append(["role": "user", "content": "你好"])
         }
-        return [
-            "model": modelId,
+        var body: [String: Any] = [
+            "model": config.requestModelID,
             "messages": apiMessages,
             "stream": stream,
             "temperature": 0.7,
             "max_tokens": 4096
         ]
+        if let thinkingEnabled = config.thinkingEnabled
+        {
+            body["thinking"] = ["type": thinkingEnabled ? "enabled" : "disabled"]
+        }
+        return body
     }
 
     private static func buildAnthropicBody(modelId: String, messages: [ChatAPIMessage], systemPrompt: String?, stream: Bool) -> [String: Any]

@@ -29,12 +29,15 @@ enum HomeFeatureDestination
 {
     case grades
     case exams
+    case teachingEvaluation
+    case leave
     case nanhuRun
     case physicalTest
     case physicalCalculator
     case allCourses
     case chooseCourse
     case bus
+    case vehicleReserve
     case chargingStation
     case electricity
     case classroom
@@ -53,6 +56,8 @@ enum HomeFeatureDestination
         {
         case .grades: return .grades
         case .exams: return .exams
+        case .teachingEvaluation: return .teachingEvaluation
+        case .leave: return .leave
         case .nanhuRun: return .nanhuRun
         case .physicalTest: return .physicalTest
         case .allCourses: return .allCourses

@@ -13,6 +13,8 @@ enum HomeFeatureKey: String, CaseIterable, Codable, Identifiable
 {
     case grades
     case exams
+    case teachingEvaluation
+    case leave
     case allCourses
     case chooseCourse
     case classroom
@@ -24,6 +26,7 @@ enum HomeFeatureKey: String, CaseIterable, Codable, Identifiable
     case libraryCatalog
     case electricity
     case bus
+    case vehicleReserve
     case chargingStation
     case strategy
     case club

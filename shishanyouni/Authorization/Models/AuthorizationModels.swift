@@ -9,6 +9,8 @@ enum FeatureAuthorizationScope: String, CaseIterable, Identifiable
 {
     case grades
     case exams
+    case teachingEvaluation
+    case leave
     case nanhuRun
     case chooseCourse
     case itc
@@ -25,6 +27,8 @@ enum FeatureAuthorizationScope: String, CaseIterable, Identifiable
         {
         case .grades: return "成绩查询"
         case .exams: return "考试查询"
+        case .teachingEvaluation: return "学生评教"
+        case .leave: return "请假申请"
         case .nanhuRun: return "环湖跑查询"
         case .chooseCourse: return "选课"
         case .itc: return "ITC平台"
@@ -41,6 +45,8 @@ enum FeatureAuthorizationScope: String, CaseIterable, Identifiable
         {
         case .grades: return "graduationcap.fill"
         case .exams: return "pencil.line"
+        case .teachingEvaluation: return "text.bubble.fill"
+        case .leave: return "envelope.badge.fill"
         case .nanhuRun: return "figure.run"
         case .chooseCourse: return "checklist"
         case .itc: return "chevron.left.forwardslash.chevron.right"
@@ -57,6 +63,8 @@ enum FeatureAuthorizationScope: String, CaseIterable, Identifiable
         {
         case .grades: return .red
         case .exams: return .orange
+        case .teachingEvaluation: return .blue
+        case .leave: return .orange
         case .nanhuRun: return .teal
         case .chooseCourse: return .yellow
         case .itc: return .green
@@ -80,7 +88,9 @@ enum FeatureAuthorizationScope: String, CaseIterable, Identifiable
             return "默认直接访问“\(SchoolServiceName.academicPlatform)”查询；进入后可切换为“狮山有你”接口。"
         case .nanhuRun:
             return "默认直接访问“\(SchoolServiceName.sportsCloud)”查询；进入后可切换为“狮山有你”接口。"
-        case .chooseCourse, .physicalTest, .itc, .electricity, .libraryReservation:
+        case .leave:
+            return "本功能直接访问学校学工系统，查询并提交你的请假申请。"
+        case .teachingEvaluation, .chooseCourse, .physicalTest, .itc, .electricity, .libraryReservation:
             return "本功能会直接访问学校相关系统查询或办理，不经过狮山有你接口代查。"
         }
     }

@@ -14,8 +14,6 @@ struct LoginView: View
     @State private var alertTitle = ""
     @State private var alertMessage: String = ""
     @State private var showLogoutConfirm: Bool = false
-    @State private var casStatusMessage = "未绑定"
-    @State private var backendStatusMessage = "未绑定"
     @State private var showMFASheet = false
     @State private var mfaMaskedPhone = ""
     @State private var mfaCode = ""
@@ -232,7 +230,6 @@ struct LoginView: View
                                         userinfo.updateBindingStatus(casBound: true, shishanyouniBound: userinfo.isShishanyouniBound)
                                     }
                                 }
-                                refreshBindingStatusText()
 
                                 if isBound
                                 {
@@ -264,12 +261,8 @@ struct LoginView: View
                 .padding()
                 .disabled(isLoading)
 
-                VStack(spacing: 12)
-                {
-                    bindingIndicator(title: "狮山有你后端连接", isBound: userinfo.isShishanyouniBound, message: backendStatusMessage)
-                    bindingIndicator(title: "\(SchoolServiceName.unifiedIdentity)连接", isBound: userinfo.isCASBound, message: casStatusMessage)
-                }
-                .padding(.horizontal, 20)
+                AccountBindingStatusCards()
+                    .padding(.horizontal, 20)
 
                 if !userinfo.username.isEmpty
                 {
@@ -295,7 +288,6 @@ struct LoginView: View
                                 await userinfo.clearUserInfo()
                                 username = ""
                                 password = ""
-                                refreshBindingStatusText()
                             }
                         }
                         Button("取消", role: .cancel) { }
@@ -336,7 +328,6 @@ struct LoginView: View
                 password = userinfo.plainPassword
                 rememberPassword = userinfo.remembersPassword
             }
-            refreshBindingStatusText()
         }
         .alert(alertTitle, isPresented: $showAlert)
         {
@@ -412,7 +403,6 @@ extension LoginView {
     private func completeTestAccountBinding()
     {
         TestAccount.apply(to: userinfo)
-        refreshBindingStatusText()
 
         userinfo.saveUserInfo(rememberPassword: rememberPassword)
         let alert = buildSingleBindingAlert(source: .cas, isBound: true, message: nil)
@@ -470,38 +460,6 @@ extension LoginView {
             return ("绑定成功", "\(source.title) 已绑定成功。")
         }
         return ("绑定失败", "绑定 \(source.title) 有问题：\(message ?? "请稍后重试。")")
-    }
-
-    @MainActor
-    private func refreshBindingStatusText() {
-        casStatusMessage = userinfo.isCASBound ? "已绑定" : "未绑定"
-        backendStatusMessage = userinfo.isShishanyouniBound ? "已绑定" : "未绑定"
-    }
-
-    @ViewBuilder
-    private func bindingIndicator(title: String, isBound: Bool, message: String) -> some View {
-        HStack(spacing: 12)
-        {
-            Circle()
-                .fill(isBound ? Color.green : Color.red)
-                .frame(width: 12, height: 12)
-
-            VStack(alignment: .leading, spacing: 2)
-            {
-                Text(title)
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                Text(message)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-
-            Spacer()
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Color(.systemGray6))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     @MainActor
