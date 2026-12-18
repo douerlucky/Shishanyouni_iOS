@@ -212,17 +212,13 @@ private struct PaletteRow: View
 /// AI-Chibi 头像的署名与授权说明，固定放在预设列表最下面。
 private struct AICreditFooter: View
 {
-    private let sourceURL = URL(
-        string: "https://github.com/Apprentice-Geo/AI-Fanworks/tree/main/ApprenTice/AI-Girls-and-Chibis"
-    )!
-
     var body: some View
     {
         VStack(alignment: .leading, spacing: 6) {
             Text("色板预览使用头像主色；课程卡片会自动换成同色系深色，保证白字可读。")
             Text("AI-Chibi 头像：Apprentice-Geo（AI-Fanworks）")
             Text("原作参考：ZipZipPipe《大 AI 与小 AI 们》；DeepSeek 鲸鱼娘原案：上善无形。")
-            Link("原作与授权（CC BY-NC-SA 4.0）", destination: sourceURL)
+            Link("原作与授权（CC BY-NC-SA 4.0）", destination: ExternalURLs.avatarCredits)
         }
         .font(.caption2)
         .foregroundStyle(.secondary)

@@ -7,11 +7,11 @@ enum AIAPI
     static let availableModels: [AIModelConfig] = [
         // 保留旧的本地选择 ID；请求统一使用 DeepSeek 现行模型，由 thinking 参数区分模式。
         AIModelConfig(
-            id: "deepseek-chat", displayName: "DeepSeek 普通", apiEndpoint: "https://api.deepseek.com/chat/completions",
+            id: "deepseek-chat", displayName: "DeepSeek 普通", apiEndpoint: ExternalURLs.deepSeekChat,
             description: "V4.1 Flash · 适合日常问答", requestModelID: "deepseek-flash", thinkingEnabled: false
         ),
         AIModelConfig(
-            id: "deepseek-reasoner", displayName: "DeepSeek 深度思考", apiEndpoint: "https://api.deepseek.com/chat/completions",
+            id: "deepseek-reasoner", displayName: "DeepSeek 深度思考", apiEndpoint: ExternalURLs.deepSeekChat,
             description: "V4.1 Flash · 适合复杂分析", requestModelID: "deepseek-flash", thinkingEnabled: true
         ),
         // 暂停其他厂商；保留配置，待需要时再重新接入。

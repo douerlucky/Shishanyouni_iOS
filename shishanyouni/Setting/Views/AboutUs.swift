@@ -59,7 +59,7 @@ struct AboutUs: View
                 {
                     Button
                     {
-                        if let url = URL(string: "https://shishanyouni-ios.douerlucky.cn/")
+                        if let url = URL(string: ExternalURLs.website)
                         {
                             UIApplication.shared.open(url)
                         }
@@ -72,7 +72,7 @@ struct AboutUs: View
 
                     Button
                     {
-                        if let url = URL(string: "https://shishanyouni-ios.douerlucky.cn/privacy.html")
+                        if let url = URL(string: ExternalURLs.privacy)
                         {
                             UIApplication.shared.open(url)
                         }

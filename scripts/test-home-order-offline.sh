@@ -5,6 +5,6 @@ cd "${0:A:h:h}"
 binary="$(mktemp -t shishanyouni-home-order)"
 trap 'rm -f "$binary"' EXIT
 xcrun swiftc -parse-as-library -swift-version 5 -D HOME_ORDER_OFFLINE_TESTS \
-  shishanyouni/HomeView/Components/HomeLayer.swift \
+  shishanyouni/App/HomeView/Components/HomeLayer.swift \
   shishanyouniTests/HomeFeatureOrderTests.swift -o "$binary"
 "$binary"

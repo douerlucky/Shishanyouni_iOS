@@ -5,6 +5,6 @@ cd "${0:A:h:h}"
 binary="$(mktemp -t shishanyouni-home-stack)"
 trap 'rm -f "$binary"' EXIT
 xcrun swiftc -parse-as-library -swift-version 5 -D HOME_STACK_OFFLINE_TESTS \
-  shishanyouni/HomeView/Components/HomeStackGeometry.swift \
+  shishanyouni/App/HomeView/Components/HomeStackGeometry.swift \
   shishanyouniTests/HomeStackGeometryTests.swift -o "$binary"
 "$binary"

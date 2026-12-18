@@ -5,11 +5,11 @@ cd "${0:A:h:h}"
 binary="$(mktemp -t shishanyouni-v3-tests)"
 trap 'rm -f "$binary"' EXIT
 xcrun swiftc -parse-as-library -swift-version 5 -D V3_OFFLINE_TESTS \
-  shishanyouni/Account/ShishanyouniBackend/Models/ShishanyouniV3Models.swift \
-  shishanyouni/Account/ShishanyouniBackend/API/ShishanyouniAPI.swift \
-  shishanyouni/Account/ShishanyouniBackend/API/ShishanyouniV3API.swift \
-  shishanyouni/Account/ShishanyouniBackend/Service/ShishanyouniV3CredentialStore.swift \
-  shishanyouni/Account/ShishanyouniBackend/Service/ShishanyouniV3Session.swift \
+  shishanyouni/User/Account/ShishanyouniBackend/Models/ShishanyouniV3Models.swift \
+  shishanyouni/Core/Configuration/ShishanyouniAPI.swift \
+  shishanyouni/User/Account/ShishanyouniBackend/API/ShishanyouniV3API.swift \
+  shishanyouni/User/Account/ShishanyouniBackend/Service/ShishanyouniV3CredentialStore.swift \
+  shishanyouni/User/Account/ShishanyouniBackend/Service/ShishanyouniV3Session.swift \
   shishanyouni/Core/Networking/NetworkService.swift \
   shishanyouni/Core/Storage/KeychainHelper.swift \
   shishanyouni/Curriculum/Models/CurriculumAPIModels.swift \

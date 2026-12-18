@@ -46,11 +46,14 @@
 
 ## 目录速览
 
-主 App 按功能组织，具体职责见[代码目录与维护规则](docs/code-organization.md)。
+主 App 从 [App](shishanyouni/App/) 启动。考试和成绩位于[学习教务](shishanyouni/Education/)下的[学业](shishanyouni/Education/Academic/)目录，[个人课表](shishanyouni/Curriculum/)和[日程与校历](shishanyouni/Schedule/)各有独立目录。环湖跑和体测位于[运动健康](shishanyouni/Health/)，其余校园服务见[校园生活](shishanyouni/Life/)。
+
+[用户](shishanyouni/User/)、[设置](shishanyouni/Setting/)和[智学助手](shishanyouni/AI/)分别维护。固定地址、公钥和通用组件在 [Core](shishanyouni/Core/)。具体职责见[代码目录与维护规则](docs/code-organization.md)。
 
 ```text
 shishanyouni/          主 App
-ScheduleWidget/        课表桌面小组件
+ShishanyouniWidgets/   小组件扩展
+SharedWidget/          主 App 与小组件共用模型
 shishanyouniTests/     单元测试
 shishanyouniUITests/   UI 测试
 SwiftyRSA_Src/         RSA 相关源码

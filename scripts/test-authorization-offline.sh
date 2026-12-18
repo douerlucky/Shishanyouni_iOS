@@ -6,7 +6,7 @@ binary="$(mktemp -t shishanyouni-authorization)"
 trap 'rm -f "$binary"' EXIT
 xcrun swiftc -parse-as-library -swift-version 5 -D AUTHORIZATION_STORE_OFFLINE_TESTS \
   shishanyouni/Core/Configuration/SchoolServiceName.swift \
-  shishanyouni/Authorization/Models/AuthorizationModels.swift \
-  shishanyouni/Authorization/Service/AuthorizationStore.swift \
+  shishanyouni/User/Authorization/Models/AuthorizationModels.swift \
+  shishanyouni/User/Authorization/Service/AuthorizationStore.swift \
   shishanyouniTests/FeatureAuthorizationStoreTests.swift -o "$binary"
 "$binary"

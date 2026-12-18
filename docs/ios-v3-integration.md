@@ -4,11 +4,12 @@
 
 ## 范围与职责
 
-- `Account/ShishanyouniBackend/API/ShishanyouniV3API.swift`：HTTP 字段白名单、传输与包装层解码。POST 不自动重发。
-- `Account/ShishanyouniBackend/Service/ShishanyouniV3Session.swift`：按账号管理门户/子系统会话、单飞续期、验证码和退出失效。
-- `Account/ShishanyouniBackend/Service/ShishanyouniV3CredentialStore.swift`：独立 V3 Keychain 记录。
-- `ShishanyouniMFAPresenter` 与 `UIComponents/ShishanyouniMFASheet.swift`：统一验证码输入，等待 Sheet 完成收起后恢复业务。
-- `Grade/API`、`Exam/API`、`GymCloud/API`、`Curriculum/importCurriculum/API`：各自业务解码，不再自行处理登录/续期。
+- [ShishanyouniAPI](../shishanyouni/Core/Configuration/ShishanyouniAPI.swift) 统一维护域名和 V3 接口地址，例如 `examURL` 和 `gradeURL`。[PublicKeys](../shishanyouni/Core/Configuration/PublicKeys.swift) 分别保存后端和学校的登录公钥。
+- `User/Account/ShishanyouniBackend/API/ShishanyouniV3API.swift`：HTTP 字段白名单、传输与包装层解码。POST 不自动重发。
+- `User/Account/ShishanyouniBackend/Service/ShishanyouniV3Session.swift`：按账号管理门户/子系统会话、单飞续期、验证码和退出失效。
+- `User/Account/ShishanyouniBackend/Service/ShishanyouniV3CredentialStore.swift`：独立 V3 Keychain 记录。
+- `ShishanyouniMFAPresenter` 与 `User/Account/Components/ShishanyouniMFASheet.swift`：统一验证码输入，等待 Sheet 完成收起后恢复业务。
+- `Education/Academic/Grade/API`、`Education/Academic/Exam/API`、`Health/API`、`Curriculum/importCurriculum/API`：各自业务解码，不再自行处理登录/续期。
 
 学校直连登录和查询保持独立。空教室、全校课程、馆藏、攻略、社团等公开接口没有 V3 替代地址，保留原路径。
 

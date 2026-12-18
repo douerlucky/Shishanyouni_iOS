@@ -16,6 +16,8 @@ struct APIEndpointTests
             (SchoolDirectAPI.casElectricityLoginURL, "https://cas-paas.hzau.edu.cn/cas/login?service=https%3A%2F%2Fsdgl.hzau.edu.cn%2Fapi%2Fsso%2Fmobile%2Fcallback%3FtargetUrl%3Dhttps%3A%2F%2Fsdgl.hzau.edu.cn%2Fapi%2Fsso%2Fmobile%2Fcallback"),
             (SchoolDirectAPI.casGymLoginURL, "https://cas-paas.hzau.edu.cn/cas/login?service=https://tygl.hzau.edu.cn/"),
             (SchoolDirectAPI.casITCLoginURL, "https://cas-paas.hzau.edu.cn/cas/login?service=https%3A%2F%2Fitc.hzau.edu.cn%2F"),
+            (SchoolDirectAPI.byjxytLoginServiceURL, "https://cas-paas.hzau.edu.cn/cas/login?service=http%3A%2F%2Fbyjxyt.hzau.edu.cn%2Fswlogin"),
+            (SchoolDirectAPI.jwglLoginServiceURL, "https://cas-paas.hzau.edu.cn/cas/login?service=http%3A%2F%2Fjwgl.hzau.edu.cn%2Fsso%2Fhnyyxyiotlogin%3FtargetUrl%3D%7Bbase64%7DaHR0cDovL2p3Z2wuaHphdS5lZHUuY24vc3NvL3Nzby9pbmRleC5qc3A%3D"),
             (SchoolDirectAPI.mfaDetectURL, "https://cas-paas.hzau.edu.cn/cas/mfa/detect"),
             (SchoolDirectAPI.mfaInitSecurePhoneURL, "https://cas-paas.hzau.edu.cn/cas/mfa/initByType/securephone"),
             (SchoolDirectAPI.academicOrigin, "http://byjxyt.hzau.edu.cn"),
@@ -28,6 +30,8 @@ struct APIEndpointTests
             (SchoolDirectAPI.schoolCalendarURL, "http://byjxyt.hzau.edu.cn/pkgl/xlglMobile_cxXlIndexForxs.html"),
             (SchoolDirectAPI.teachingSystemOrigin, "http://jwgl.hzau.edu.cn"),
             (SchoolDirectAPI.teachingSystemSSOURL, "http://jwgl.hzau.edu.cn/sso/hnyyxyiotlogin"),
+            (SchoolDirectAPI.teachingSystemLoginURL, "http://jwgl.hzau.edu.cn/xtgl/login_slogin.html"),
+            (SchoolDirectAPI.studentAffairsAPIOrigin, "https://bkxgxt.hzau.edu.cn/zftal-xgxt-web"),
             (SchoolDirectAPI.gradeListURL, "http://jwgl.hzau.edu.cn/cjcx/cjcx_cxXsgrcj.html?doType=query&gnmkdm=N305005"),
             (SchoolDirectAPI.gradeDetailURL, "http://jwgl.hzau.edu.cn/cjcx/cjcx_cxCjxqGjh.html"),
             (SchoolDirectAPI.gradeReferer, "http://jwgl.hzau.edu.cn/cjcx/cjcx_cxDgXscj.html?gnmkdm=N305005&layout=default"),
@@ -57,6 +61,17 @@ struct APIEndpointTests
             (SchoolDirectAPI.librarySeatURL, "https://libseat.hzau.edu.cn/self"),
             (SchoolDirectAPI.campusMapURL, "http://gis.hzau.edu.cn/index.shtml"),
             (SchoolDirectAPI.campusBusURL, "https://car.hzau.edu.cn/passenger/pages/map"),
+            (SchoolDirectAPI.vehicleReserveURL, "http://tcsf.hzau.edu.cn/IDKJ-APPLY/qrCode/openId"),
+            (SchoolDirectAPI.chargingStationURL, "https://bus.hzau.edu.cn/cdz/"),
+            (ExternalURLs.deepSeekChat, "https://api.deepseek.com/chat/completions"),
+            (ExternalURLs.website, "https://shishanyouni-ios.douerlucky.cn/"),
+            (ExternalURLs.privacy, "https://shishanyouni-ios.douerlucky.cn/privacy.html"),
+            (ExternalURLs.zhitu, "https://zhitu.douerlucky.cn/"),
+            (SchoolDirectAPI.physicalTestStandard.absoluteString, "http://www.moe.gov.cn/s78/A17/twys_left/moe_938/moe_792/s3273/201407/t20140708_171692.html"),
+            (ExternalURLs.appleStandardEULA.absoluteString, "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"),
+            (ExternalURLs.avatarCredits.absoluteString, "https://github.com/Apprentice-Geo/AI-Fanworks/tree/main/ApprenTice/AI-Girls-and-Chibis"),
+            (ExternalURLs.weChat, "weixin://"),
+            (ExternalURLs.alipayBrowserPrefix, "alipays://platformapi/startapp?appId=20000067&url="),
             (SchoolDirectAPI.schoolCalendarArticleURL, "https://open.work.weixin.qq.com/wwopen/mpnews?mixuin=lu0DCgAABwCtk1udAAAUAA&mfid=WW0330-Z_3nCwAABwA3LVBi1SETCAdPydka6&idx=0&sn=31fb6968b113196aeff1db5776c0fcc2&version=5.0.9.6029&platform=win"),
             (ShishanyouniAPI.origin, "https://lion.hzau.edu.cn"),
             (ShishanyouniAPI.bindURL, "https://lion.hzau.edu.cn/app/ios/v3/bind"),
@@ -88,6 +103,10 @@ struct APIEndpointTests
     @Test("固定路径与动态参数的拼接保持兼容")
     func preservesDynamicURLComposition()
     {
+        #expect(SchoolDirectAPI.studentAffairsBasePath + SchoolDirectAPI.leaveSubmitPath == "/zftal-xgxt-web/bizFlow/apply/qjsq.zf")
+        #expect(SchoolDirectAPI.leaveFormPathPrefix + "xssqck.zf" == "/dynamic/form/group/qjsq/xssqck.zf")
+        #expect(SchoolDirectAPI.transcriptPDFPathPrefix == "/templete/scorePrint/")
+        #expect(SchoolDirectAPI.casLoginResponseMarker == "cas-paas.hzau.edu.cn/cas/login")
         #expect(
             "\(SchoolDirectAPI.electricityFloorListURL)?buildingId=42"
                 == "https://sdgl.hzau.edu.cn/api/base/rooms/getAllFoolNumByBuildId?buildingId=42"

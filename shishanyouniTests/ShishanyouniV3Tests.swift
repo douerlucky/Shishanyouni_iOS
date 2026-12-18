@@ -56,6 +56,7 @@ private extension V3TestScenario
     {
         let fixture = V3Fixture { request, _ in
             try require(request.method == "POST" && request.contentType == "application/json", "必须使用 JSON POST")
+            try require(request.path == "/app/ios/v3/\(request.endpoint)", "V3 请求路径错误")
             try require(request.query == nil, "不能把 sessionId 或密码放进 URL")
             switch request.endpoint
             {
@@ -453,6 +454,7 @@ private struct V3Reply: Sendable
 private struct V3ObservedRequest: Sendable
 {
     let endpoint: String
+    let path: String
     let method: String?
     let contentType: String?
     let query: String?
@@ -462,6 +464,7 @@ private struct V3ObservedRequest: Sendable
     init(_ request: URLRequest) throws
     {
         endpoint = request.url?.lastPathComponent ?? ""
+        path = request.url?.path ?? ""
         method = request.httpMethod
         contentType = request.value(forHTTPHeaderField: "Content-Type")
         query = request.url?.query
