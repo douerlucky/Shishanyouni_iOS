@@ -172,11 +172,10 @@ struct BottomButtonView: View
                     }
                     else
                     {
-                        let teachingTerm = teachingSystemTerms(for: term)[0]
                         result = try await gradeService.fetchGradesFromTeachingSystem(
                             cookie: cookie,
                             xnm: year,
-                            xqm: teachingTerm
+                            term: term
                         )
                     }
                     newTeachingSystemCookie = cookie

@@ -8,7 +8,7 @@ class CourseAPI
 
 
     /// 获取课程列表
-    func fetchAllCourses(cookie: String, xnm: String, xqm: String, kch: String) async throws -> [CourseInfo]
+    func fetchAllCourses(cookie: String, xnm: String, term: String, kch: String) async throws -> [CourseInfo]
     {
         let urlString = SchoolDirectAPI.courseSearchURL
         guard let url = URL(string: urlString) else { throw NSError(domain: "URLError", code: 400) }
@@ -19,7 +19,7 @@ class CourseAPI
 
         let timestamp = String(Int(Date().timeIntervalSince1970 * 1000))
         let params: [String: String] = [
-            "xnm": xnm, "xqm": xqm, "kch": kch,
+            "xnm": xnm, "xqm": try SchoolDirectAPI.academicTermCode(from: term), "kch": kch,
             "_search": "false", "nd": timestamp,
             "queryModel.showCount": "50", "queryModel.currentPage": "1",
             "queryModel.sortOrder": "asc", "time": "4",

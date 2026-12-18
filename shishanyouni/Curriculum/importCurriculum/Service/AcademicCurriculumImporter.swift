@@ -10,17 +10,12 @@ enum AcademicCurriculumImporter
         return calendar.date(from: DateComponents(year: 2026, month: 8, day: 31))!
     }()
 
-    static func academicTermCode(from appTerm: String) -> String
-    {
-        appTerm == "2" ? "12" : "3"
-    }
-
     static func fetchCourses(
         cookie: String, year: String, term: String, session: URLSession = .shared
     ) async throws -> (courses: [Course], startDate: Date?)
     {
         let data = try await AcademicCurriculumAPI.fetchTimetable(
-            cookie: cookie, year: year, academicTerm: academicTermCode(from: term), session: session
+            cookie: cookie, year: year, term: term, session: session
         )
         return (try parseCourses(from: data, year: year, term: term), defaultSemesterStartDate)
     }
@@ -33,7 +28,9 @@ enum AcademicCurriculumImporter
             throw CurriculumError.apiError("\(SchoolServiceName.academicPlatform)未返回课表，请重新登录后重试。")
         }
 
-        let semester = "\(year)-\(academicTermCode(from: term))"
+        let semester = "\(year)-\(term)"
+        // 旧版 ID 中包含学校码。继续使用同样的 ID，保留已有课程提醒等关联。
+        let idSemester = "\(year)-\(try SchoolDirectAPI.academicTermCode(from: term))"
         var courses: [Course] = []
         for item in response.kbList ?? []
         {
@@ -46,7 +43,7 @@ enum AcademicCurriculumImporter
                 throw CurriculumError.apiError("课程“\(name)”的星期、节次或周次无法识别，未覆盖原课表。")
             }
             courses.append(Course(
-                id: stableID(["academic", semester, "regular", item.jxb_id ?? item.kch_id ?? name,
+                id: stableID(["academic", idSemester, "regular", item.jxb_id ?? item.kch_id ?? name,
                               name, String(day), String(periods.lowerBound), String(periods.upperBound),
                               weeks.map(String.init).joined(separator: ","), item.cdmc ?? "", item.xm ?? ""]),
                 name: name, day: day, start: periods.lowerBound,
@@ -74,7 +71,7 @@ enum AcademicCurriculumImporter
                 throw CurriculumError.apiError("教务其他课程的名称或周次无法识别，未覆盖原课表。")
             }
             courses.append(Course(
-                id: stableID(["academic", semester, "other", name, teacher ?? "", weeks.map(String.init).joined(separator: ",")]),
+                id: stableID(["academic", idSemester, "other", name, teacher ?? "", weeks.map(String.init).joined(separator: ",")]),
                 name: name, day: 0, start: 0, step: 0, room: nil, teacher: teacher,
                 weekList: weeks, weeks: weekText, term: semester,
                 colorRandom: colorIndex(for: name), customColorHex: nil, isManual: false,

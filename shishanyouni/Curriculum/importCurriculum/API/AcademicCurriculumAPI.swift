@@ -3,7 +3,7 @@ import Foundation
 /// 本研教学一体化平台的整学期课表请求，不访问狮山有你服务器。
 enum AcademicCurriculumAPI
 {
-    static func makeRequest(cookie: String, year: String, academicTerm: String) -> URLRequest
+    static func makeRequest(cookie: String, year: String, term: String) throws -> URLRequest
     {
         var request = URLRequest(url: URL(string: SchoolDirectAPI.curriculumImportURL)!)
         request.httpMethod = "POST"
@@ -17,7 +17,7 @@ enum AcademicCurriculumAPI
         form.queryItems = [
             URLQueryItem(name: "localeKey", value: "zh_CN"),
             URLQueryItem(name: "xnm", value: year),
-            URLQueryItem(name: "xqm", value: academicTerm),
+            URLQueryItem(name: "xqm", value: try SchoolDirectAPI.academicTermCode(from: term)),
             // 空 zs 读取全部周次，不能把当前周当成整学期导入。
             URLQueryItem(name: "zs", value: ""),
         ]
@@ -26,11 +26,11 @@ enum AcademicCurriculumAPI
     }
 
     static func fetchTimetable(
-        cookie: String, year: String, academicTerm: String, session: URLSession = .shared
+        cookie: String, year: String, term: String, session: URLSession = .shared
     ) async throws -> Data
     {
         let (data, response) = try await NetworkService.perform(
-            with: session, request: makeRequest(cookie: cookie, year: year, academicTerm: academicTerm)
+            with: session, request: makeRequest(cookie: cookie, year: year, term: term)
         )
         guard let http = response as? HTTPURLResponse else { throw CurriculumError.invalidResponse }
         guard http.statusCode == 200 else { throw CurriculumError.httpError(http.statusCode) }

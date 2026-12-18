@@ -316,7 +316,7 @@ struct GradeInquiry: View
                     cookie: teachingSystemCookie,
                     fallbackStudentID: userinfo.username,
                     fallbackYear: selectedYear,
-                    fallbackTerm: grade.xqm ?? teachingSystemTerms(for: selectedTerm).first ?? "3",
+                    fallbackTerm: selectedTerm,
                     gradeService: gradeService
                 )
             }

@@ -93,7 +93,7 @@ extension Course
         priority = try values.decodeIfPresent(Int.self, forKey: .priority)
     }
 
-    init(from model: TimetableModel)
+    init(from model: TimetableModel, semester: String? = nil)
     {
         // ID 包含时间和周次指纹，避免同名课程在不同时间相互覆盖。
         let sortedWeeks = model.weekList.sorted()
@@ -118,7 +118,7 @@ extension Course
             teacher: model.teacher.flatMap { $0.isEmpty ? nil : $0 },
             weekList: model.weekList,
             weeks: weeksText,
-            term: model.term,
+            term: semester ?? model.term,
             colorRandom: model.colorRandom,
             customColorHex: nil,
             isManual: false,
@@ -196,8 +196,20 @@ struct CourseGroupKey: Hashable
         name = Self.normalized(course.name)
         room = Self.normalized(course.room)
         teacher = Self.normalized(course.teacher)
-        term = Self.normalized(course.term)
         courseType = course.courseType
+
+        // 旧课表可能是 2025-12，新导入是 2025-2。仅统一分组依据，保留原始 ID。
+        let raw = Self.normalized(course.term)
+        let parts = raw.split(separator: "-", omittingEmptySubsequences: false)
+        if parts.count == 2, parts[0].count == 4, Int(parts[0]) != nil,
+           let localTerm = SchoolDirectAPI.localTerm(from: String(parts[1]))
+        {
+            term = "\(parts[0])-\(localTerm)"
+        }
+        else
+        {
+            term = raw
+        }
     }
 
     private static func normalized(_ value: String?) -> String

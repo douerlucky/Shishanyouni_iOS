@@ -18,11 +18,11 @@ struct AllCourseView: View
     // MARK: - Filter States
 
     @State var selectedYear = "2025"
-    @State var selectedTerm = "12"
+    @State var selectedTerm = "2"
     @State private var showPicker = false
 
     let years = ["2023", "2024", "2025", "2026"]
-    let terms = [("秋季学期", "3"), ("春季学期", "12")]
+    let terms = [("秋季学期", "1"), ("春季学期", "2")]
 
     private let scheduleQuery = SchoolAcademicAPI()
 
@@ -246,7 +246,7 @@ struct AllCourseView: View
                     result = try await CourseAPI.shared.fetchAllCourses(
                         cookie: cookie,
                         xnm: year,
-                        xqm: term,
+                        term: term,
                         kch: keyword
                     )
                 case .shishanyouni:
@@ -288,8 +288,8 @@ struct AllCourseView: View
     {
         switch term
         {
-        case "3": return "秋季"
-        case "12": return "春季"
+        case "1": return "秋季"
+        case "2": return "春季"
         default: return "未知"
         }
     }

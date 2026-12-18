@@ -45,7 +45,7 @@ struct Grade: Identifiable, Codable
     let detail: String?
     let bfzcj: String?     // 百分制成绩
 
-    // 下面三个字段只由教务系统成绩接口提供；旧缓存没有这些字段时会自动解码为 nil。
+    // 学号标识供直连明细使用。新查询的 xqm 统一为 1/2，旧缓存可能缺失或保留学校码。
     let xh_id: String?
     var xnm: String?
     var xqm: String?

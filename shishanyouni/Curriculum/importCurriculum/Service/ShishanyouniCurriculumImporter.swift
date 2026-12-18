@@ -28,6 +28,8 @@ enum ShishanyouniCurriculumImporter
 
     static func parseCourses(from payload: TimetableData, year: String, term: String) throws -> [Course]
     {
+        guard ["1", "2"].contains(term) else { throw ShishanyouniV3Error.invalidParameters }
+        let semester = "\(year)-\(term)"
         var colorMap: [String: Int] = [:]
         var courses: [Course] = try payload.timetableModels.map { model in
             guard !model.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -38,7 +40,7 @@ enum ShishanyouniCurriculumImporter
                 throw CurriculumError.apiError("课程“\(model.name)”的星期、节次或周次无法识别，未覆盖原课表。")
             }
             if colorMap[model.name] == nil { colorMap[model.name] = model.colorRandom }
-            var c = Course(from: model)
+            var c = Course(from: model, semester: semester)
             c.colorRandom = colorMap[model.name]!
             return c
         }
@@ -57,7 +59,6 @@ enum ShishanyouniCurriculumImporter
             {
                 throw CurriculumError.apiError("狮山有你其他课程的名称或周次无法识别，未覆盖原课表。")
             }
-            let semester = "\(year)-\(term)"
             let id = ["backend", semester, "other", name, teacher, weeks.map(String.init).joined(separator: ",")]
                 .map { "\($0.utf8.count):\($0)" }.joined(separator: "|")
             if colorMap[name] == nil { colorMap[name] = name.utf8.reduce(0) { ($0 * 31 + Int($1)) % 32 } }

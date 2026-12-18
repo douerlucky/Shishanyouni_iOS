@@ -1,18 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// 教务系统使用的学期值与 UI 不同：第一学期为 3，第二学期为 12。
-/// “全学年”不能传 0，必须分别查询两个学期再合并。
-func teachingSystemTerms(for selectedTerm: String) -> [String]
-{
-    switch selectedTerm
-    {
-    case "1": return ["3"]
-    case "2": return ["12"]
-    default: return ["3", "12"]
-    }
-}
-
 // MARK: - GPA 计算 & 颜色
 
 /// 将数字或等级成绩转换为展示用绩点。

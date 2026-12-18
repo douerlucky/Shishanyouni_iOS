@@ -28,9 +28,7 @@ struct CurriculumImportTests
     {
         for (term, academicCode) in [("1", "3"), ("2", "12")]
         {
-            let mappedTerm = AcademicCurriculumImporter.academicTermCode(from: term)
-            #expect(mappedTerm == academicCode)
-            let request = AcademicCurriculumAPI.makeRequest(cookie: "JSESSIONID=test", year: "2026", academicTerm: mappedTerm)
+            let request = try AcademicCurriculumAPI.makeRequest(cookie: "JSESSIONID=test", year: "2026", term: term)
             #expect(request.url?.absoluteString == "http://byjxyt.hzau.edu.cn/kbcx/xskbcx_cxXsKb.html?gnmkdm=index")
             #expect(request.httpMethod == "POST")
             #expect(request.value(forHTTPHeaderField: "Cookie") == "JSESSIONID=test")
@@ -55,7 +53,7 @@ struct CurriculumImportTests
         #expect(course.room == "三教A101")
         #expect(course.teacher == "测试教师")
         #expect(course.assessmentMethod == "考查")
-        #expect(course.term == "2026-3")
+        #expect(course.term == "2026-1")
         #expect(courses[1].start == 3)
         #expect(courses[1].step == 2)
         #expect(courses[1].weekList == [2, 3, 4, 5, 7, 8, 9])

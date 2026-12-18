@@ -6,6 +6,7 @@ binary="$(mktemp -t shishanyouni-v3-tests)"
 trap 'rm -f "$binary"' EXIT
 xcrun swiftc -parse-as-library -swift-version 5 -D V3_OFFLINE_TESTS \
   shishanyouni/User/Account/ShishanyouniBackend/Models/ShishanyouniV3Models.swift \
+  shishanyouni/Core/Configuration/SchoolDirectAPI.swift \
   shishanyouni/Core/Configuration/ShishanyouniAPI.swift \
   shishanyouni/User/Account/ShishanyouniBackend/API/ShishanyouniV3API.swift \
   shishanyouni/User/Account/ShishanyouniBackend/Service/ShishanyouniV3CredentialStore.swift \

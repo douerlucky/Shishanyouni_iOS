@@ -12,15 +12,6 @@ import Testing
 
 struct CurriculumAssessmentTests
 {
-    @Test("App 学期码能映射到教务课表学期码")
-    func mapsAcademicTermCodes() {
-        // 狮山接口使用 1/2，教务课表接口使用 3/12。
-        #expect(CurriculumAssessmentService.academicTermCode(from: "1") == "3")
-        #expect(CurriculumAssessmentService.academicTermCode(from: "2") == "12")
-        // 未知值按秋季学期处理，保持与线上兼容逻辑一致。
-        #expect(CurriculumAssessmentService.academicTermCode(from: "") == "3")
-    }
-
     @Test("解析考试考查并忽略未安排")
     func parsesAssessmentMethods() throws {
         let json = """

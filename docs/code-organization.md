@@ -119,7 +119,8 @@ shishanyouni/
 
 - `AcademicCurriculumAPI` + `AcademicCurriculumImporter`：学校直连，不访问狮山有你服务器。
 - `ShishanyouniCurriculumAPI` + `ShishanyouniCurriculumImporter`：狮山有你后端导入。
-- 两种来源保持独立选择，原有学期码、课程替换规则和默认开学日期不变。
+- App 使用 `1` 表示上学期，`2` 表示下学期。`0` 仅表示查询范围。狮山有你请求直接使用 `1/2`，学校直连在组包时调用 `SchoolDirectAPI.academicTermCode(from:)` 转成 `3/12`。从学校响应或旧缓存读取学期时，`localTerm(from:)` 可识别两套编码。选课系统下发的轮次参数仍按原值提交。
+- 新导入的课表沿用现有 `Course.term` 字符串格式，例如 `2025-2`。生成课程 ID 时保持旧算法，避免已有课程提醒失去关联。课程替换规则和默认开学日期保持不变。
 
 后端个人业务已接入 V3：成绩、考试、课表和环湖跑共用门户凭据及按需续期；公开查询仍使用原路径。
 课表 V3 的 `others` 转成没有固定节次的“其他课程”；两种来源仅共享纯文本周次解析，不共享登录或网络请求。

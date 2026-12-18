@@ -3,13 +3,6 @@ import Foundation
 /// 通过当前账号的教务 Cookie 查询整学期考核方式。
 enum CurriculumAssessmentService
 {
-
-    /// 导入选择器使用统一学期码 1/2；教务课表接口使用 3/12。
-    static func academicTermCode(from appTerm: String) -> String
-    {
-        AcademicCurriculumImporter.academicTermCode(from: appTerm)
-    }
-
     /// 返回“课程名称 -> 考核方式”的映射，只保留考试/考查。
     /// “未安排”通常是实验或上机附加教学班，不在课程卡片上显示。
     static func fetchAssessmentMethods(
@@ -19,7 +12,7 @@ enum CurriculumAssessmentService
     ) async throws -> [String: String]
     {
         let data = try await CurriculumAssessmentAPI.fetchTimetable(
-            cookie: cookie, year: year, academicTerm: academicTermCode(from: appTerm)
+            cookie: cookie, year: year, term: appTerm
         )
 
         do

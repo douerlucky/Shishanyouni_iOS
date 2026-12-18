@@ -169,7 +169,7 @@ struct ExamBottomControlBar: View
                     result = try await examQuery.fetchExams(
                         cookie: cookie,
                         xnm: year,
-                        xqm: term == "1" ? "3" : "12"
+                        term: term
                     )
                 // 数据源是狮山有你
                 case .shishanyouni:

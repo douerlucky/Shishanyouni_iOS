@@ -347,6 +347,7 @@ private extension V3TestScenario
         let payload = try JSONDecoder().decode(TimetableData.self, from: Data(json.utf8))
         let courses = try ShishanyouniCurriculumImporter.parseCourses(from: payload, year: "2026", term: "1")
         try require(courses.count == 3 && courses[0].weeks == "4周,8-9周", "V3 weeks 字段或课程数量错误")
+        try require(courses.allSatisfy { $0.term == "2026-1" }, "普通和其他课程都按查询学期归档")
         let others = Array(courses.dropFirst())
         try require(others.map(\.name) == ["综合实践", "毕业论文"] && others.map(\.teacher) == ["测试教师", "另一教师"], "其他课程名称、教师解析错误")
         try require(others.map(\.weekList) == [[18], [2, 3, 4]] && others.allSatisfy { $0.courseType == .other && !$0.hasScheduledTime }, "其他课程不能虚构节次")

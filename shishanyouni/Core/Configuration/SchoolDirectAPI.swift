@@ -1,5 +1,5 @@
 // 学校直连接口、固定请求头地址及公开网页入口。
-// 本文件只维护地址，不保存账号、Cookie、Token，也不负责发送请求。
+// 维护固定地址和教务学期码，不保存账号、Cookie、Token，也不发送请求。
 
 import Foundation
 
@@ -29,6 +29,29 @@ struct SchoolDirectAPI
     static let securePhoneVerifyPath = "/api/guard/securephone/valid"
     static let casLoginResponseMarker = casHost + casLoginPath
     static let portalHost = "portal-paas.hzau.edu.cn"
+
+    // MARK: - 教务学期码
+
+    private static let academicTermCodes = ["1": "3", "2": "12"]
+
+    /// 只接受 App 的单学期选项。全年查询由调用方拆成两个学期。
+    static func academicTermCode(from term: String) throws -> String
+    {
+        guard let code = academicTermCodes[term] else
+        {
+            throw NSError(domain: "SchoolDirectAPI", code: 400, userInfo: [
+                NSLocalizedDescriptionKey: "学期无效，请选择上学期或下学期。"
+            ])
+        }
+        return code
+    }
+
+    /// 兼容学校原始字段与旧缓存。未知值不能推断为上学期。
+    static func localTerm(from code: String) -> String?
+    {
+        if academicTermCodes[code] != nil { return code }
+        return academicTermCodes.first { $0.value == code }?.key
+    }
 
     // MARK: - 教务一体化：课表、课程、考试与校历
 

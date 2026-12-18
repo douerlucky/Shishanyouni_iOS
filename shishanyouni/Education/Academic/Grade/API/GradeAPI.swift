@@ -26,13 +26,13 @@ class GradeAPI
             var value = grade
             value.querySource = .shishanyouni
             if value.xnm?.isEmpty != false { value.xnm = xnm }
-            if value.xqm?.isEmpty != false { value.xqm = xqm }
+            value.xqm = xqm
             return value
         }
     }
 
     /// 从教务系统查询成绩。这个接口保留成绩明细所需的查询上下文。
-    func fetchGradesFromTeachingSystem(cookie: String, xnm: String, xqm: String) async throws -> [Grade]
+    func fetchGradesFromTeachingSystem(cookie: String, xnm: String, term: String) async throws -> [Grade]
     {
         guard let url = URL(string: SchoolDirectAPI.gradeListURL) else
         {
@@ -48,7 +48,7 @@ class GradeAPI
         )
         request.httpBody = formBody([
             ("xnm", xnm),
-            ("xqm", xqm),
+            ("xqm", try SchoolDirectAPI.academicTermCode(from: term)),
             ("_kb", String(Int64(Date().timeIntervalSince1970 * 1000))),
             ("queryModel.showCount", "300"),
             ("queryModel.currentPage", "1"),
@@ -71,10 +71,9 @@ class GradeAPI
             { grade in
                 var teachingGrade = grade
                 teachingGrade.querySource = .teachingSystem
-                // 有些教务响应不回传学年/学期；补上本次请求上下文，
-                // 后续点“成绩明细”时才能准确回到对应学期。
+                // 单学期结果按本次选择归档，避免把学校码写入本地成绩。
                 if teachingGrade.xnm?.isEmpty != false { teachingGrade.xnm = xnm }
-                if teachingGrade.xqm?.isEmpty != false { teachingGrade.xqm = xqm }
+                teachingGrade.xqm = term
                 return teachingGrade
             }
         }
@@ -92,8 +91,8 @@ class GradeAPI
     /// 两次请求串行执行，避免同一 JSESSIONID 的并发请求被旧教务系统互相干扰。
     func fetchAllYearGradesFromTeachingSystem(cookie: String, xnm: String) async throws -> [Grade]
     {
-        let firstTerm = try await fetchGradesFromTeachingSystem(cookie: cookie, xnm: xnm, xqm: "3")
-        let secondTerm = try await fetchGradesFromTeachingSystem(cookie: cookie, xnm: xnm, xqm: "12")
+        let firstTerm = try await fetchGradesFromTeachingSystem(cookie: cookie, xnm: xnm, term: "1")
+        let secondTerm = try await fetchGradesFromTeachingSystem(cookie: cookie, xnm: xnm, term: "2")
 
         var seen = Set<String>()
         return (firstTerm + secondTerm).filter
@@ -101,6 +100,14 @@ class GradeAPI
             let key = "\(grade.jxb_id)|\(grade.xnm ?? xnm)|\(grade.xqm ?? "")"
             return seen.insert(key).inserted
         }
+    }
+
+    /// 优先使用单条成绩的学期。旧缓存可能带学校码，全年列表的 0 不能当作具体学期。
+    static func detailTermCode(recordTerm: String?, fallbackTerm: String) throws -> String
+    {
+        let raw = recordTerm.flatMap { $0.isEmpty ? nil : $0 } ?? fallbackTerm
+        guard let term = SchoolDirectAPI.localTerm(from: raw) else { throw GradeQueryError.invalidDetailContext }
+        return try SchoolDirectAPI.academicTermCode(from: term)
     }
 
     /// 请求单门课程的成绩组成明细。明细 HTML 只在点击课程后按需加载。
@@ -144,7 +151,7 @@ class GradeAPI
         request.httpBody = formBody([
             ("jxb_id", grade.jxb_id),
             ("xnm", grade.xnm ?? fallbackYear),
-            ("xqm", grade.xqm ?? fallbackTerm),
+            ("xqm", try Self.detailTermCode(recordTerm: grade.xqm, fallbackTerm: fallbackTerm)),
             ("xh_id", studentID),
             ("kcmc", grade.kcmc),
         ])

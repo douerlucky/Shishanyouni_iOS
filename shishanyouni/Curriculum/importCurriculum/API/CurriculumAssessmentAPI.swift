@@ -3,7 +3,7 @@ import Foundation
 /// 考核方式的 HTTP 请求；课程匹配规则位于 CurriculumAssessmentService。
 enum CurriculumAssessmentAPI
 {
-    static func fetchTimetable(cookie: String, year: String, academicTerm: String) async throws -> Data
+    static func fetchTimetable(cookie: String, year: String, term: String) async throws -> Data
     {
         guard let url = URL(string: SchoolDirectAPI.timetableURL) else
         {
@@ -22,7 +22,7 @@ enum CurriculumAssessmentAPI
 
         // 不传 `zs`，本研教学一体化平台才会返回整学期，而不是只返回某一周。
         let encodedYear = formEncode(year)
-        let encodedTerm = formEncode(academicTerm)
+        let encodedTerm = formEncode(try SchoolDirectAPI.academicTermCode(from: term))
         request.httpBody = "xnm=\(encodedYear)&xqm=\(encodedTerm)&doType=app&kblx="
             .data(using: .utf8)
 

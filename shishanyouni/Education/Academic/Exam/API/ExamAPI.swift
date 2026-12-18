@@ -7,7 +7,7 @@ class ExamAPI
 
     init(backendSession: ShishanyouniV3Session = .shared) { self.backendSession = backendSession }
 
-    func fetchExams(cookie: String, xnm: String, xqm: String) async throws -> [Exam]
+    func fetchExams(cookie: String, xnm: String, term: String) async throws -> [Exam]
     {
         let urlString = SchoolDirectAPI.examURL
         guard let url = URL(string: urlString) else { throw NSError(domain: "URLError", code: 400) }
@@ -24,7 +24,7 @@ class ExamAPI
 
         let params = [
             "xnm": xnm,
-            "xqm": xqm,
+            "xqm": try SchoolDirectAPI.academicTermCode(from: term),
             "queryModel.showCount": "100",
             "queryModel.currentPage": "1",
         ]

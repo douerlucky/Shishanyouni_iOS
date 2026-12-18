@@ -233,7 +233,7 @@ struct CourseDetailView: View
             teacher: normalizedOptional(info.xm ?? course.teacherName),
             weekList: weekList,
             weeks: normalizedOptional(info.zcd) ?? weekText(from: weekList),
-            term: "\(course.xnm)-\(course.xqm)",
+            term: SchoolDirectAPI.localTerm(from: course.xqm).map { "\(course.xnm)-\($0)" },
             colorRandom: stableColorIndex(for: course.kcmc),
             customColorHex: nil,
             isManual: true,
