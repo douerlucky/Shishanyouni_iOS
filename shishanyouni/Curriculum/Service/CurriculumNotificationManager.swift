@@ -9,113 +9,213 @@ import Foundation
 import UserNotifications
 import UIKit
 
-class CurriculumNotificationManager: NSObject, UNUserNotificationCenterDelegate {
-
+class CurriculumNotificationManager: NSObject, UNUserNotificationCenterDelegate
+{
     static let shared = CurriculumNotificationManager()
 
-    private let reminderEnabledKey = "schedule_reminder_enabled_courses"
+    private let reminderMigrationKey = "schedule_reminder_semesters_migrated_v1"
+    private let scheduledClassIdentifiersKey = "curriculum_scheduled_class_notification_ids"
 
-    private override init() {
+    private override init()
+    {
         super.init()
         UNUserNotificationCenter.current().delegate = self
     }
 
-    var reminderMinutesBefore: Int {
-        get { UserDefaults.standard.integer(forKey: "scheduleNotificationMinutes").nonZero ?? 10 }
-        set { UserDefaults.standard.set(newValue, forKey: "scheduleNotificationMinutes") }
+    var reminderMinutesBefore: Int
+    {
+        get { UserDefaults.standard.integer(forKey: PreferenceKey.scheduleNotificationMinutes).nonZero ?? 10 }
+        set { UserDefaults.standard.set(newValue, forKey: PreferenceKey.scheduleNotificationMinutes) }
     }
 
-    private var enabledCourseIDs: Set<String> {
-        get {
-            let arr = UserDefaults.standard.stringArray(forKey: reminderEnabledKey) ?? []
-            return Set(arr)
+    // MARK: - 按学期的提醒选择
+
+    /// 把旧版全局提醒选择分配到已迁移的各学期。只对旧数据执行一次。
+    func migrateLegacySelectionIfNeeded(
+        timetables: [SemesterTimetable],
+        defaults: UserDefaults = .standard
+    )
+    {
+        guard !defaults.bool(forKey: reminderMigrationKey) else { return }
+
+        let legacyIDs = Set(defaults.stringArray(forKey: PreferenceKey.scheduleReminderEnabledCourses) ?? [])
+        if !legacyIDs.isEmpty
+        {
+            var selection = loadSelection(defaults: defaults)
+            var legacyIdentifiers: [String] = []
+            for timetable in timetables
+            {
+                let matching = legacyIDs.intersection(Set(timetable.courses.map(\.id)))
+                guard !matching.isEmpty else { continue }
+                selection[timetable.semester.storageString, default: []].formUnion(matching)
+                legacyIdentifiers.append(contentsOf: notificationIdentifiers(
+                    for: timetable.courses.filter { matching.contains($0.id) }
+                ))
+            }
+            saveSelection(selection, defaults: defaults)
+            // 旧版本没有记录过已排通知的 ID；用迁移出的课程直接清掉旧通知。
+            if !legacyIdentifiers.isEmpty
+            {
+                UNUserNotificationCenter.current().removePendingNotificationRequests(
+                    withIdentifiers: Array(Set(legacyIdentifiers))
+                )
+            }
         }
-        set {
-            UserDefaults.standard.set(Array(newValue), forKey: reminderEnabledKey)
-        }
+        defaults.set(true, forKey: reminderMigrationKey)
     }
 
-    func isReminderEnabled(for courseID: String) -> Bool {
-        enabledCourseIDs.contains(courseID)
+    func isReminderEnabled(
+        for courseID: String,
+        in semester: CurriculumSemester,
+        defaults: UserDefaults = .standard
+    ) -> Bool
+    {
+        enabledCourseIDs(for: semester, defaults: defaults).contains(courseID)
     }
 
-    func toggleReminder(for courseID: String, enabled: Bool) {
-        if enabled {
-            var ids = enabledCourseIDs
+    func toggleReminder(
+        for courseID: String,
+        in semester: CurriculumSemester,
+        enabled: Bool,
+        defaults: UserDefaults = .standard
+    )
+    {
+        var selection = loadSelection(defaults: defaults)
+        var ids = selection[semester.storageString] ?? []
+        if enabled
+        {
             ids.insert(courseID)
-            enabledCourseIDs = ids
-        } else {
-            var ids = enabledCourseIDs
-            ids.remove(courseID)
-            enabledCourseIDs = ids
         }
-        rescheduleAllNotifications()
+        else
+        {
+            ids.remove(courseID)
+        }
+        if ids.isEmpty
+        {
+            selection.removeValue(forKey: semester.storageString)
+        }
+        else
+        {
+            selection[semester.storageString] = ids
+        }
+        saveSelection(selection, defaults: defaults)
     }
 
     /// 删除课程或时间段前，移除它们保存的提醒偏好。
     ///
-    /// 这里故意不立即重排通知：调用方会先更新并保存课表，再统一调用
-    /// `rescheduleAllNotifications()`，避免根据即将删除的旧课表重新创建通知。
-    func removeReminderPreferences(for courseIDs: Set<String>) {
+    /// 这里故意不立即重排通知：调用方会先更新并保存课表，再统一刷新当前学期提醒，
+    /// 避免根据即将删除的旧课表重新创建通知。
+    func removeReminderPreferences(
+        for courseIDs: Set<String>,
+        in semester: CurriculumSemester,
+        defaults: UserDefaults = .standard
+    )
+    {
         guard !courseIDs.isEmpty else { return }
 
-        var ids = enabledCourseIDs
+        var selection = loadSelection(defaults: defaults)
+        guard var ids = selection[semester.storageString] else { return }
         ids.subtract(courseIDs)
-        enabledCourseIDs = ids
+        if ids.isEmpty
+        {
+            selection.removeValue(forKey: semester.storageString)
+        }
+        else
+        {
+            selection[semester.storageString] = ids
+        }
+        saveSelection(selection, defaults: defaults)
     }
 
-    func requestPermission() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
+    /// 清除所有学期的提醒选择，配合“清除所有上课提醒”使用。
+    func clearAllReminderPreferences(defaults: UserDefaults = .standard)
+    {
+        saveSelection([:], defaults: defaults)
+    }
+
+    private func enabledCourseIDs(for semester: CurriculumSemester, defaults: UserDefaults = .standard) -> Set<String>
+    {
+        loadSelection(defaults: defaults)[semester.storageString] ?? []
+    }
+
+    private func loadSelection(defaults: UserDefaults = .standard) -> [String: Set<String>]
+    {
+        guard let data = defaults.data(forKey: PreferenceKey.scheduleReminderEnabledCoursesBySemester),
+              let decoded = try? JSONDecoder().decode([String: [String]].self, from: data)
+        else { return [:] }
+        return decoded.mapValues(Set.init)
+    }
+
+    private func saveSelection(_ selection: [String: Set<String>], defaults: UserDefaults = .standard)
+    {
+        let encodable = selection.compactMapValues { $0.isEmpty ? nil : Array($0).sorted() }
+        guard let data = try? JSONEncoder().encode(encodable) else { return }
+        defaults.set(data, forKey: PreferenceKey.scheduleReminderEnabledCoursesBySemester)
+    }
+
+    // MARK: - 通知权限与调度
+
+    func requestPermission()
+    {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+        { granted, error in
             if let error = error { print("❌ 通知权限请求失败: \(error)") }
             print(granted ? "✅ 通知权限已授权" : "⚠️ 通知权限被拒绝")
         }
     }
 
-    func rescheduleAllNotifications() {
-        let enabledIDs = enabledCourseIDs
-        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
-        if enabledIDs.isEmpty {
-            print("📭 无已开启提醒的课程，已清除所有提醒")
+    /// 只安排当前学期的提醒；切到空学期时不再保留上一学期的通知。
+    func rescheduleAllNotifications(
+        courses: [Course],
+        semesterStart: Date?,
+        semester: CurriculumSemester
+    )
+    {
+        let previouslyScheduledIdentifiers = UserDefaults.standard
+            .stringArray(forKey: scheduledClassIdentifiersKey) ?? []
+        removePendingClassNotifications(previouslyScheduledIdentifiers)
+
+        let enabledIDs = enabledCourseIDs(for: semester)
+        guard !enabledIDs.isEmpty,
+              let semesterStart,
+              !courses.isEmpty
+        else
+        {
+            saveScheduledClassIdentifiers([])
+            print("📭 当前学期没有可安排的上课提醒")
             return
         }
-        let courses = CurriculumStore.shared.loadCourses()
-        let semesterStart = semesterStartDate()
+
         var scheduledCount = 0
-        for course in courses {
+        var scheduledIdentifiers: [String] = []
+        for course in courses
+        {
             guard enabledIDs.contains(course.id) else { continue }
-            scheduledCount += scheduleReminders(for: course, semesterStart: semesterStart)
+            let result = scheduleReminders(for: course, semesterStart: semesterStart)
+            scheduledCount += result.count
+            scheduledIdentifiers.append(contentsOf: result.identifiers)
         }
-        print("🔔 提醒调度完成：为 \(enabledIDs.count) 门课程安排了 \(scheduledCount) 条提醒")
+        saveScheduledClassIdentifiers(scheduledIdentifiers)
+        print("🔔 提醒调度完成：为 \(enabledIDs.count) 门当前学期课程安排了 \(scheduledCount) 条提醒")
     }
 
-    private func semesterStartDate() -> Date {
-        if let date = CurriculumStore.shared.loadSemesterStartDate() {
-            return date
-        }
-        let ts = UserDefaults.standard.double(forKey: "semesterStartDateTimestamp")
-        if ts > 0 {
-            return Date(timeIntervalSince1970: ts)
-        }
-        var components = DateComponents()
-        components.year = 2026; components.month = 3; components.day = 2
-        return Calendar.current.date(from: components) ?? Date()
-    }
-
-    private func scheduleReminders(for course: Course, semesterStart: Date) -> Int {
-        guard course.hasScheduledTime else { return 0 }
+    private func scheduleReminders(for course: Course, semesterStart: Date) -> (count: Int, identifiers: [String])
+    {
+        guard course.hasScheduledTime else { return (0, []) }
         var cal = Calendar.current
         cal.firstWeekday = 2
 
         let startComps = cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: semesterStart)
-        guard let firstMonday = cal.date(from: startComps) else { return 0 }
+        guard let firstMonday = cal.date(from: startComps) else { return (0, []) }
 
         var count = 0
+        var identifiers: [String] = []
 
-        for week in course.weekList {
+        for week in course.weekList
+        {
             guard week >= 1 else { continue }
             let offsetDays = (week - 1) * 7 + (course.day - 1)
             guard let classDate = cal.date(byAdding: .day, value: offsetDays, to: firstMonday) else { continue }
-
             if classDate < Date() { continue }
 
             // 和系统日历导入共用同一份节次时间表，避免提醒时间与日历时间不一致。
@@ -143,42 +243,90 @@ class CurriculumNotificationManager: NSObject, UNUserNotificationCenterDelegate 
             let triggerDate = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: notifyDate)
             let trigger = UNCalendarNotificationTrigger(dateMatching: triggerDate, repeats: false)
 
-            let identifier = "class_\(course.id)_w\(week)"
+            let identifier = notificationIdentifier(courseID: course.id, week: week)
             let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
 
-            UNUserNotificationCenter.current().add(request) { error in
-                if let error = error {
+            UNUserNotificationCenter.current().add(request)
+            { error in
+                if let error = error
+                {
                     print("❌ 添加通知失败 [\(course.name) 第\(week)周]: \(error)")
                 }
             }
             count += 1
+            identifiers.append(identifier)
         }
-        return count
+        return (count, identifiers)
     }
 
-    func pendingNotificationCount(completion: @escaping (Int) -> Void) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            UNUserNotificationCenter.current().getPendingNotificationRequests { requests in
+    private func notificationIdentifier(courseID: String, week: Int) -> String
+    {
+        "class_\(courseID)_w\(week)"
+    }
+
+    private func notificationIdentifiers(for courses: [Course]) -> [String]
+    {
+        courses.flatMap { course in
+            course.weekList.map { notificationIdentifier(courseID: course.id, week: $0) }
+        }
+    }
+
+    private func removePendingClassNotifications(_ identifiers: [String])
+    {
+        guard !identifiers.isEmpty else { return }
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: identifiers)
+    }
+
+    private func saveScheduledClassIdentifiers(_ identifiers: [String])
+    {
+        if identifiers.isEmpty
+        {
+            UserDefaults.standard.removeObject(forKey: scheduledClassIdentifiersKey)
+        }
+        else
+        {
+            UserDefaults.standard.set(identifiers, forKey: scheduledClassIdentifiersKey)
+        }
+    }
+
+    func pendingNotificationCount(completion: @escaping (Int) -> Void)
+    {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5)
+        {
+            UNUserNotificationCenter.current().getPendingNotificationRequests
+            { requests in
                 let count = requests.filter { $0.identifier.hasPrefix("class_") }.count
                 completion(count)
             }
         }
     }
 
-    func cancelAllClassReminders() {
-        UNUserNotificationCenter.current().getPendingNotificationRequests { requests in
-            let ids = requests.filter { $0.identifier.hasPrefix("class_") }.map { $0.identifier }
+    func cancelAllClassReminders()
+    {
+        let scheduled = UserDefaults.standard.stringArray(forKey: scheduledClassIdentifiersKey) ?? []
+        removePendingClassNotifications(scheduled)
+        saveScheduledClassIdentifiers([])
+
+        // 兜底清理由旧版本创建、尚未记录 ID 的课程通知。
+        UNUserNotificationCenter.current().getPendingNotificationRequests
+        { requests in
+            let ids = requests.filter { $0.identifier.hasPrefix("class_") }.map(\.identifier)
+            guard !ids.isEmpty else { return }
             UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
         }
     }
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter,
-                                willPresent notification: UNNotification,
-                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    )
+    {
         completionHandler([.banner, .sound])
     }
 }
 
-private extension Int {
+private extension Int
+{
     var nonZero: Int? { self == 0 ? nil : self }
 }

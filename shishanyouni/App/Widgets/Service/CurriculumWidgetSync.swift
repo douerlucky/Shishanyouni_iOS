@@ -17,99 +17,49 @@ enum CurriculumWidgetSync
 {
     private static let widgetKind = WidgetAppGroup.Kind.curriculum
 
-    //保存课表
+    /// 只把当前学期的精简课表写入 App Group，供 Widget Extension 展示。
+    ///
+    /// 完整业务数据以主 App 的 CurriculumStore 为准；旧版本存在
+    /// `UserDefaults.standard["saved_courses"]` 的完整课表保留给迁移逻辑读取，
+    /// 这里不再写回，避免迁移失败时覆盖旧数据。
     static func saveCourses(_ courses: [Course])
     {
-        do
-        {
-            // 主 App 保留完整模型，避免 Widget 的精简 DTO 丢失编辑所需字段。
-            let data = try JSONEncoder().encode(courses)
-            UserDefaults.standard.set(data, forKey: WidgetAppGroup.Key.savedCourses)
-
-            // App Group 只存 Widget 所需字段，Extension 不依赖 App 的 Course 模型。
-            CurriculumWidgetShared.saveCourses(courses.filter(\.hasScheduledTime).map(widgetCourse(from:)))
-            reloadWidget() //刷新课表 Widget
-        }
-        catch
-        {
-            print("❌ 课表保存失败: \(error)")
-        }
-    }
-
-    //读取课表
-    static func loadCourses() -> [Course]
-    {
-        // 主 App 的完整 Course 才是真源。Widget DTO 故意省略 assessmentMethod 等
-        // App 专属字段，因此绝不能反过来覆盖主 App 的完整课程数据。
-        if let localData = UserDefaults.standard.data(forKey: WidgetAppGroup.Key.savedCourses),
-           let courses = try? JSONDecoder().decode([Course].self, from: localData)
-        {
-            return courses
-        }
-
-        // 仅在升级后主 App 还没有本地完整课表时，才从 App Group 数据兜底迁移。
-        if let sharedData = WidgetAppGroup.defaults?.data(forKey: WidgetAppGroup.Key.savedCourses),
-           let courses = decodeCoursesFromSharedData(sharedData)
-        {
-            // 无论读到的是历史完整 Course，还是当前的 WidgetCourse，
-            // 都重新编码成主 App 的完整 Course，避免 Widget 展示模型反向污染业务存储。
-            if let localData = try? JSONEncoder().encode(courses)
-            {
-                UserDefaults.standard.set(localData, forKey: WidgetAppGroup.Key.savedCourses)
-            }
-            CurriculumWidgetShared.saveCourses(courses.filter(\.hasScheduledTime).map(widgetCourse(from:)))
-            return courses
-        }
-
-        return []
-    }
-
-    /// 兼容历史 App Group 中可能保存的完整 `Course` 或 `WidgetCourse`。
-    private static func decodeCoursesFromSharedData(_ data: Data) -> [Course]?
-    {
-        if let courses = try? JSONDecoder().decode([Course].self, from: data)
-        {
-            return courses
-        }
-
-        guard let widgetCourses = try? JSONDecoder().decode([WidgetCourse].self, from: data) else
-        {
-            return nil
-        }
-
-        return widgetCourses.map
-        {
-            Course(
-                id: $0.id,
-                name: $0.name,
-                day: $0.day,
-                start: $0.start,
-                step: $0.step,
-                room: $0.room,
-                teacher: nil,
-                weekList: $0.weekList,
-                weeks: nil,
-                term: nil,
-                colorRandom: $0.colorRandom,
-                customColorHex: $0.customColorHex,
-                isManual: $0.isManual,
-                assessmentMethod: nil,
-                priority: $0.priority
-            )
-        }
-    }
-
-    static func clearCourses()
-    {
-        UserDefaults.standard.removeObject(forKey: WidgetAppGroup.Key.savedCourses)
-        CurriculumWidgetShared.clearCourses()
-        reloadWidget()
+        CurriculumWidgetShared.saveCourses(courses.filter(\.hasScheduledTime).map(widgetCourse(from:)))
+        reloadWidget() //刷新课表 Widget
     }
 
     static func saveSemesterStartTimestamp(_ timestamp: Double)
     {
         UserDefaults.standard.set(timestamp, forKey: WidgetAppGroup.Key.semesterStartTimestamp)
         CurriculumWidgetShared.saveSemesterStartTimestamp(timestamp)
+        reloadWidget()
+    }
+
+    static func clearSemesterStartTimestamp()
+    {
+        UserDefaults.standard.removeObject(forKey: WidgetAppGroup.Key.semesterStartTimestamp)
+        CurriculumWidgetShared.clearSemesterStartTimestamp()
+        reloadWidget()
+    }
+
+    static func saveSemesterLabel(_ label: String)
+    {
+        UserDefaults.standard.set(label, forKey: WidgetAppGroup.Key.semesterLabel)
+        CurriculumWidgetShared.saveSemesterLabel(label)
+        reloadWidget()
+    }
+
+    static func saveTotalWeeks(_ weeks: Int)
+    {
+        if weeks > 0
+        {
+            UserDefaults.standard.set(weeks, forKey: WidgetAppGroup.Key.totalWeeks)
+        }
+        else
+        {
+            UserDefaults.standard.removeObject(forKey: WidgetAppGroup.Key.totalWeeks)
+        }
+        CurriculumWidgetShared.saveTotalWeeks(weeks)
         reloadWidget()
     }
 

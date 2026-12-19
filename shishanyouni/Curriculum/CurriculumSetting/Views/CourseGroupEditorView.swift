@@ -7,6 +7,8 @@ struct CourseGroupEditorView: View
     @Binding var courses: [Course]
 
     let mode: CourseGroupEditorMode
+    /// 本次编辑属于哪个学期的课表；用于写入存储与按学期处理提醒。
+    let semester: CurriculumSemester
 
     @State private var courseName = ""
     @State private var courseShortName = ""
@@ -26,10 +28,11 @@ struct CourseGroupEditorView: View
     /// 与课表网格共用同一顺序：1–4 节后显示中午，5–8 节后显示晚上。
     private let periods = CurriculumClassSchedule.displayOrder
 
-    init(courses: Binding<[Course]>, mode: CourseGroupEditorMode)
+    init(courses: Binding<[Course]>, mode: CourseGroupEditorMode, semester: CurriculumSemester)
     {
         _courses = courses
         self.mode = mode
+        self.semester = semester
 
         switch mode
         {
@@ -505,7 +508,7 @@ struct CourseGroupEditorView: View
         guard let group = existingGroup else { return }
 
         let reminderIDs = Set(group.courses.map(\.id))
-        CurriculumNotificationManager.shared.removeReminderPreferences(for: reminderIDs)
+        CurriculumNotificationManager.shared.removeReminderPreferences(for: reminderIDs, in: semester)
         courses.removeAll { CourseGroupKey(course: $0) == group.id }
         persistCourses()
         dismiss()
@@ -534,7 +537,7 @@ struct CourseGroupEditorView: View
                 }
                 .map(\.id)
         )
-        CurriculumNotificationManager.shared.removeReminderPreferences(for: removedReminderIDs)
+        CurriculumNotificationManager.shared.removeReminderPreferences(for: removedReminderIDs, in: semester)
 
         // 先删掉原组的扁平记录，再把每个时间段重新写回。
         // 保留的时间段沿用原 id，因此它的提醒开关、优先级都不会串到别的时间段。
@@ -591,8 +594,8 @@ struct CourseGroupEditorView: View
 
     private func persistCourses()
     {
-        CurriculumStore.shared.saveCourses(courses, semesterStart: nil)
-        CurriculumNotificationManager.shared.rescheduleAllNotifications()
+        // 当前学期会在保存后由 store 统一刷新 Widget、提醒与首页；历史学期只更新存储。
+        CurriculumStore.shared.saveCourses(courses, for: semester)
     }
 }
 

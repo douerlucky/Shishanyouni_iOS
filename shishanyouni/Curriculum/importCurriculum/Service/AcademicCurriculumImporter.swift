@@ -3,13 +3,6 @@ import Foundation
 /// 直接读取教务整学期课表；认证由调用方复用 SchoolAcademicAPI 完成。
 enum AcademicCurriculumImporter
 {
-    /// 教务接口不提供开学日期，暂固定为 2026-08-31；不向狮山有你查询补全。
-    static let defaultSemesterStartDate: Date = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
-        return calendar.date(from: DateComponents(year: 2026, month: 8, day: 31))!
-    }()
-
     static func fetchCourses(
         cookie: String, year: String, term: String, session: URLSession = .shared
     ) async throws -> (courses: [Course], startDate: Date?)
@@ -17,7 +10,8 @@ enum AcademicCurriculumImporter
         let data = try await AcademicCurriculumAPI.fetchTimetable(
             cookie: cookie, year: year, term: term, session: session
         )
-        return (try parseCourses(from: data, year: year, term: term), defaultSemesterStartDate)
+        // 教务接口不提供开学日期，由用户在各学期课表中确认。
+        return (try parseCourses(from: data, year: year, term: term), nil)
     }
 
     static func parseCourses(from data: Data, year: String, term: String) throws -> [Course]

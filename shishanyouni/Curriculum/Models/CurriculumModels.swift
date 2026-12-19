@@ -25,7 +25,7 @@ enum CurriculumCourseType: String, Codable, CaseIterable, Identifiable
 ///
 /// `Course` 是课程在本地存储中的稳定格式。新增可选字段时应保留默认值，
 /// 从而让已保存的旧课表仍可解码。
-struct Course: Identifiable, Codable
+struct Course: Identifiable, Codable, Equatable
 {
     let id: String
     /// 教务系统的完整课程名；用于分组、统计和数据匹配，不会被简称替换。

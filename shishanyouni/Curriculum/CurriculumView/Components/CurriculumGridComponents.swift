@@ -84,6 +84,8 @@ struct WeekHeaderView: View
     let weekDays = ["一", "二", "三", "四", "五", "六", "日"]
     @Binding var weekDatesCurWeek: [Date]
     @Binding var datesCurWeek: [Int]
+    /// 未设置开学日期时仍可浏览周次，但日期列显示占位符。
+    var hasDates: Bool = true
 
     var body: some View
     {
@@ -91,7 +93,7 @@ struct WeekHeaderView: View
         {
             ForEach(0 ..< 7, id: \.self)
             { index in
-                let isToday = Calendar.current.isDateInToday(weekDatesCurWeek[index])
+                let isToday = hasDates && Calendar.current.isDateInToday(weekDatesCurWeek[index])
                 VStack(spacing: 4)
                 {
                     Text(weekDays[index])
@@ -99,7 +101,7 @@ struct WeekHeaderView: View
                         .foregroundColor(isToday ? .white : .secondary)
                         .appTextOpacity()
                         .frame(maxWidth: .infinity)
-                    Text("\(datesCurWeek[index])")
+                    Text(hasDates ? "\(datesCurWeek[index])" : "—")
                         .font(.system(size: 10, weight: isToday ? .bold : .regular, design: .rounded))
                         .foregroundColor(isToday ? .white : .secondary)
                         .appTextOpacity()

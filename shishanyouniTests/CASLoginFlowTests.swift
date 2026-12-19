@@ -35,7 +35,7 @@ struct CASLoginFlowTests
         #expect(CASLoginURLProtocol.requests.count == 4)
     }
 
-    @Test("教务独立导入只访问学校接口，开学日期固定为 2026-08-31")
+    @Test("教务独立导入只访问学校接口，不再写入固定开学日期")
     func academicImportRemainsSchoolOnly() async throws
     {
         let configuration = installMock()
@@ -48,14 +48,7 @@ struct CASLoginFlowTests
         )
 
         #expect(result.courses.count == 1)
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = try #require(TimeZone(identifier: "Asia/Shanghai"))
-        let startDate = try #require(result.startDate)
-        let components = calendar.dateComponents([.year, .month, .day, .hour], from: startDate)
-        #expect(components.year == 2026)
-        #expect(components.month == 8)
-        #expect(components.day == 31)
-        #expect(components.hour == 0)
+        #expect(result.startDate == nil)
 
         let requests = CASLoginURLProtocol.requests
         #expect(requests.map { $0.request.url?.host } == [

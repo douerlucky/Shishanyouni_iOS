@@ -15,7 +15,7 @@ import Foundation
 enum WidgetAppGroup
 {
     /// App 与 Widget 必须使用相同的 App Group，才能访问同一份 UserDefaults。
-    static let identifier = "group.cn.edu.hzau.shishanyouni"
+    static let identifier = "group.com.lancang.shishanyouni"
 
     /// 每次访问时再取，避免把可选的 App Group 容器缓存成错误状态。
     static var defaults: UserDefaults?
@@ -34,6 +34,12 @@ enum WidgetAppGroup
 
         /// App 当前选择的教学周；课表 Widget 在无法现场计算时使用。
         static let currentWeek = "schedule_current_week"
+
+        /// 当前学期的紧凑标题，例如 `25-26上`，让课表 Widget 明确当前展示哪个学期。
+        static let semesterLabel = "curriculum_semester_label"
+
+        /// 当前学期的可浏览教学周数；用于判断今天是否处于教学周内。
+        static let totalWeeks = "curriculum_total_weeks"
 
         /// App Group 容器里背景图片文件的文件名。
         static let backgroundImageFilename = "scheduleBackgroundImageFilename"

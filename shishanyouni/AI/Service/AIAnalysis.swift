@@ -72,10 +72,11 @@ enum AIAnalysis
         return results.sorted { a, b in a.semesterLabel < b.semesterLabel }
     }
 
-    /// 从课表缓存读取课程
+    /// 读取当前学期的课表课程
+    @MainActor
     static func collectCourseData() -> [Course]
     {
-        CurriculumStore.shared.loadCourses()
+        CurriculumStore.shared.currentTimetable?.courses ?? []
     }
 
     // MARK: - 绩点分析提示词

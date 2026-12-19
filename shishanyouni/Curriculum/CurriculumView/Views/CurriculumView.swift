@@ -8,13 +8,20 @@ struct CurriculumView: View
 {
     @EnvironmentObject var userinfo: userInfo
     @EnvironmentObject private var iapStore: IAPStore
+    @EnvironmentObject private var curriculumStore: CurriculumStore
     @Environment(\.colorStyle) private var colorStyle
     @State private var showSettings = false
+    @State private var showSemesterSetting = false
     @State var nowDisplayMonth: Int = -1
     @State private var courses: [Course] = []
     @State var datesCurWeek: [Int] = [-1, -1, -1, -1, -1, -1, -1]
     @State var weekDatesCurWeek: [Date] = Array(repeating: Date(), count: 7)
     @State var nowDisplayWeek: Int = -1
+    /// 为空表示跟随当前学期；手选其他学期仅浏览，不改当前学期。
+    @State private var displaySemester: CurriculumSemester?
+    @State private var lastSeenEffectiveSemester: CurriculumSemester?
+    @State private var hasDisplayDate = false
+    @State private var pendingCurrentSemesterSync = false
 
     @State private var inputWeek: String = ""
     @FocusState private var isWeekFieldFocused: Bool
@@ -33,15 +40,6 @@ struct CurriculumView: View
     // 用户手动关闭后，AppStorage 中保存的 false 仍会优先于这个默认值。
     @AppStorage(PreferenceKey.curriculumBackgroundEnabled) private var curriculumBackgroundEnabled: Bool = true
 
-    @State var semesterStartDate: Date = {
-        var components = DateComponents()
-        components.year = 2026
-        components.month = 3
-        components.day = 2
-        return Calendar.current.date(from: components) ?? Date()
-    }()
-
-    @AppStorage(PreferenceKey.semesterStartDateTimestamp) private var savedTimestamp: Double = 0
     @AppStorage(PreferenceKey.showBottomControls) private var showBottomControls: Bool = true
     // Key 名称不变，只是集中在 PreferenceKey 管理；已保存的设置会继续生效。
     @AppStorage(PreferenceKey.scheduleBackgroundImageFilename) private var backgroundImageFilename: String = ""
@@ -52,7 +50,57 @@ struct CurriculumView: View
 
     let calendar = Calendar.current
     let minWeek = -9
-    let maxWeek = 30
+
+    private var activeDisplaySemester: CurriculumSemester
+    {
+        displaySemester ?? curriculumStore.currentSemester
+    }
+
+    private var maxWeek: Int
+    {
+        max(curriculumStore.timetable(for: activeDisplaySemester)?.effectiveTotalWeeks
+            ?? SemesterTimetable.defaultTotalWeeks, 1)
+    }
+
+    private var currentWeekNumber: Int?
+    {
+        curriculumStore.currentTimetable?.currentWeek()
+    }
+
+    private var isCurrentSemesterDisplayed: Bool
+    {
+        activeDisplaySemester == curriculumStore.currentSemester
+    }
+
+    private var isDisplayingCurrentWeek: Bool
+    {
+        isCurrentSemesterDisplayed && currentWeekNumber == nowDisplayWeek
+    }
+
+    private var canReturnToCurrentWeek: Bool
+    {
+        guard isCurrentSemesterDisplayed else { return true }
+        return nowDisplayWeek != defaultDisplayWeek(for: curriculumStore.currentSemester)
+    }
+
+    private var enrollmentYear: Int?
+    {
+        guard userinfo.username.count >= 4,
+              let year = Int(userinfo.username.prefix(4)),
+              (2000 ... 2100).contains(year)
+        else { return nil }
+        return year
+    }
+
+    /// 可浏览的学期：随日期推算的候选、已保存的学期以及当前学期。
+    private var displaySemesterCandidates: [CurriculumSemester]
+    {
+        var result = Set(CurriculumSemester.candidates(enrollmentYear: enrollmentYear))
+        result.formUnion(curriculumStore.semesters.map(\.semester))
+        result.insert(curriculumStore.currentSemester)
+        result.insert(activeDisplaySemester)
+        return result.sorted(by: >)
+    }
 
     /// 关闭开关或校园通行证失效时只隐藏行，不会删除已经创建的课程。
     private var visiblePeriods: [Int]
@@ -83,8 +131,7 @@ struct CurriculumView: View
 
     private func saveCourses()
     {
-        CurriculumStore.shared.saveCourses(courses, semesterStart: nil)
-        CurriculumNotificationManager.shared.rescheduleAllNotifications()
+        curriculumStore.saveCourses(courses, for: activeDisplaySemester)
     }
 
     /// 课表格按单个时间段渲染；长按其中一段时，编辑器需要拿到整门课。
@@ -118,7 +165,7 @@ struct CurriculumView: View
             // 顶部月份 + 星期头
             HStack(spacing: 0)
             {
-                Text("\(nowDisplayMonth)月")
+                Text(nowDisplayMonth > 0 ? "\(nowDisplayMonth)月" : "——")
                     .font(.system(size: 13, weight: .medium))
                     .appTextOpacity()
                     .frame(width: 60)
@@ -126,7 +173,8 @@ struct CurriculumView: View
 
                 WeekHeaderView(
                     weekDatesCurWeek: $weekDatesCurWeek,
-                    datesCurWeek: $datesCurWeek
+                    datesCurWeek: $datesCurWeek,
+                    hasDates: hasDisplayDate
                 )
             }
             .curriculumGlassPanel(in: Capsule(), enabled: enableLiquidGlassEffect)
@@ -149,10 +197,21 @@ struct CurriculumView: View
         { _ in
             loadBackgroundImage()
         }
-        .onChange(of: savedTimestamp)
+        .onChange(of: curriculumStore.currentSemester)
         { _ in
-            loadSavedData()
-            updateDatesForDisplayWeek()
+            if showSettings
+            {
+                // 设置页内切换当前学期时，等它关闭后再切换正在编辑的查看目标。
+                pendingCurrentSemesterSync = true
+            }
+            else
+            {
+                followCurrentSemester()
+            }
+        }
+        .onChange(of: curriculumStore.semesters)
+        { _ in
+            reloadDisplayedTimetable()
         }
         .toolbar
         {
@@ -163,6 +222,57 @@ struct CurriculumView: View
             }
             ToolbarItemGroup(placement: .navigationBarTrailing)
             {
+                Menu
+                {
+                    Section("浏览学期（不改当前学期）")
+                    {
+                        ForEach(displaySemesterCandidates)
+                        { semester in
+                            Button
+                            {
+                                selectDisplaySemester(semester)
+                            }
+                            label:
+                            {
+                                if semester == activeDisplaySemester
+                                {
+                                    Label(semester.title, systemImage: "checkmark")
+                                }
+                                else
+                                {
+                                    Text(semester.title)
+                                }
+                            }
+                        }
+                    }
+
+                    Section("当前学期：\(curriculumStore.currentSemester.shortTitle)")
+                    {
+                        if activeDisplaySemester != curriculumStore.currentSemester
+                        {
+                            Button(action: followCurrentSemester)
+                            {
+                                Label("回到当前学期", systemImage: "arrow.uturn.backward")
+                            }
+                        }
+
+                        Button
+                        {
+                            showSemesterSetting = true
+                        }
+                        label:
+                        {
+                            Label("切换当前学期…", systemImage: "calendar.badge.clock")
+                        }
+                    }
+                }
+                label:
+                {
+                    Text(activeDisplaySemester.shortTitle)
+                        .font(.caption.weight(.medium))
+                }
+                .accessibilityLabel("浏览学期或切换当前学期")
+
                 Button(action: {
                     exportCurriculumAsImage(
                         courses: courses,
@@ -184,32 +294,50 @@ struct CurriculumView: View
                 }
             }
         }
-        .sheet(isPresented: $showSettings)
+        .sheet(isPresented: $showSettings, onDismiss: {
+            if pendingCurrentSemesterSync
+            {
+                pendingCurrentSemesterSync = false
+                followCurrentSemester()
+            }
+            else
+            {
+                reloadDisplayedTimetable()
+            }
+        })
         {
-            CurriculumSettingView(semesterStartDate: $semesterStartDate, courses: $courses)
+            CurriculumSettingView(semester: activeDisplaySemester)
                 .environmentObject(userinfo)
-                // 课表设置只能通过左上角叉号退出，避免下滑时绕过导入后的保存确认。
+                // 课表设置统一通过左上角叉号关闭，避免下滑误触。
                 .interactiveDismissDisabled()
+        }
+        .sheet(isPresented: $showSemesterSetting)
+        {
+            NavigationStack
+            {
+                SemesterSettingView()
+            }
+            .presentationDetents([.medium, .large])
         }
         .sheet(item: $editCourseContext)
         { course in
             CourseGroupEditorView(
                 courses: $courses,
-                mode: .edit(courseGroup(for: course))
+                mode: .edit(courseGroup(for: course)),
+                semester: activeDisplaySemester
             )
         }
         .sheet(item: $addCourseContext)
         { context in
             CourseGroupEditorView(
                 courses: $courses,
-                mode: .add(prefillWeekday: context.day, prefillPeriod: context.period)
+                mode: .add(prefillWeekday: context.day, prefillPeriod: context.period),
+                semester: activeDisplaySemester
             )
         }
         .onAppear
         {
-            loadSavedData()
-            self.nowDisplayWeek = calculateCurrentWeek()
-            updateDatesForDisplayWeek()
+            handleAppearance()
             CurriculumNotificationManager.shared.requestPermission()
         }
         .alert("保存成功", isPresented: $showSaveSuccess)
@@ -229,6 +357,48 @@ struct CurriculumView: View
         {
             VStack
             {
+                if curriculumStore.pendingLegacyTimetable != nil
+                {
+                    Button
+                    {
+                        showSemesterSetting = true
+                    }
+                    label:
+                    {
+                        Label("检测到旧课表，点击确认所属学期", systemImage: "tray.and.arrow.down")
+                            .font(.caption.weight(.medium))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .padding(.horizontal, 12)
+                            .curriculumGlassPanel(in: Capsule(), enabled: enableLiquidGlassEffect)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 10)
+                    .padding(.top, 8)
+                }
+
+                if let timetable = curriculumStore.timetable(for: activeDisplaySemester),
+                   timetable.startDate == nil,
+                   !courses.isEmpty
+                {
+                    Button
+                    {
+                        showSettings = true
+                    }
+                    label:
+                    {
+                        Label("未设置开学日期，点击补录", systemImage: "calendar.badge.exclamationmark")
+                            .font(.caption.weight(.medium))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .padding(.horizontal, 12)
+                            .curriculumGlassPanel(in: Capsule(), enabled: enableLiquidGlassEffect)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 10)
+                    .padding(.top, 8)
+                }
+
                 ScrollView
                 {
                     HStack(alignment: .top, spacing: 0)
@@ -375,7 +545,7 @@ struct CurriculumView: View
                                 .font(.system(size: 12, weight: .bold, design: .rounded))
                         }
 
-                        if nowDisplayWeek == calculateCurrentWeek()
+                        if isDisplayingCurrentWeek
                         {
                             Text("本周")
                                 .font(.caption2)
@@ -411,15 +581,14 @@ struct CurriculumView: View
                 // 右侧的小尾巴：“本周” & “开学周”
                 VStack(spacing: 6)
                 {
-                    if nowDisplayWeek != calculateCurrentWeek()
+                    if canReturnToCurrentWeek
                     {
                         Button(action: {
-                            nowDisplayWeek = calculateCurrentWeek()
-                            updateDatesForDisplayWeek()
+                            followCurrentSemester()
                             UINotificationFeedbackGenerator().notificationOccurred(.success)
                         })
                         {
-                            Text("本周")
+                            Text(isCurrentSemesterDisplayed ? "本周" : "回到本学期")
                                 .font(.system(size: 12, weight: .medium, design: .rounded))
                         }
                         .nativeGlassButtonStyle(prominent: true)
@@ -482,35 +651,85 @@ struct CurriculumView: View
     private func handleWeekJump()
     {
         let target = Int(inputWeek) ?? nowDisplayWeek
-        nowDisplayWeek = min(max(target, 1), 30)
+        nowDisplayWeek = min(max(target, 1), maxWeek)
         updateDatesForDisplayWeek()
         inputWeek = ""
     }
 
-    func loadSavedData()
+    private func defaultDisplayWeek(for semester: CurriculumSemester) -> Int
     {
-        if savedTimestamp > 0
-        {
-            semesterStartDate = Date(timeIntervalSince1970: savedTimestamp)
-        }
-        else if let sharedDate = CurriculumStore.shared.loadSemesterStartDate()
-        {
-            savedTimestamp = sharedDate.timeIntervalSince1970
-            semesterStartDate = sharedDate
-        }
+        curriculumStore.timetable(for: semester)?.currentWeek() ?? 1
+    }
 
-        courses = CurriculumStore.shared.loadCourses()
+    /// 页面首次出现，或从其他页面返回时，跟随当前学期并重新读取课表。
+    private func handleAppearance()
+    {
+        let effective = curriculumStore.currentSemester
+        if lastSeenEffectiveSemester != effective
+        {
+            lastSeenEffectiveSemester = effective
+            displaySemester = nil
+            nowDisplayWeek = defaultDisplayWeek(for: effective)
+        }
+        else if nowDisplayWeek < 0
+        {
+            nowDisplayWeek = defaultDisplayWeek(for: activeDisplaySemester)
+        }
+        loadTimetableForDisplay()
+        updateDatesForDisplayWeek()
+    }
+
+    private func followCurrentSemester()
+    {
+        let effective = curriculumStore.currentSemester
+        lastSeenEffectiveSemester = effective
+        displaySemester = nil
+        nowDisplayWeek = defaultDisplayWeek(for: effective)
+        loadTimetableForDisplay()
+        updateDatesForDisplayWeek()
+    }
+
+    private func selectDisplaySemester(_ semester: CurriculumSemester)
+    {
+        displaySemester = semester == curriculumStore.currentSemester ? nil : semester
+        nowDisplayWeek = defaultDisplayWeek(for: semester)
+        loadTimetableForDisplay()
+        updateDatesForDisplayWeek()
+    }
+
+    private func reloadDisplayedTimetable()
+    {
+        loadTimetableForDisplay()
+        nowDisplayWeek = min(max(nowDisplayWeek, minWeek), maxWeek)
+        updateDatesForDisplayWeek()
+    }
+
+    private func loadTimetableForDisplay()
+    {
+        courses = curriculumStore.timetable(for: activeDisplaySemester)?.courses ?? []
         loadBackgroundImage()
     }
 
     func updateDatesForDisplayWeek()
     {
-        var cal = Calendar.current
-        cal.firstWeekday = 2
-        let startComps = cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: semesterStartDate)
-        guard let firstMonday = cal.date(from: startComps) else { return }
-        let offsetDays = (nowDisplayWeek - 1) * 7
-        guard let targetMonday = cal.date(byAdding: .day, value: offsetDays, to: firstMonday) else { return }
+        let semester = activeDisplaySemester
+        guard let targetMonday = curriculumStore
+            .timetable(for: semester)?
+            .weekStartDate(for: nowDisplayWeek)
+        else
+        {
+            nowDisplayMonth = 0
+            datesCurWeek = Array(repeating: 0, count: 7)
+            weekDatesCurWeek = Array(repeating: Date(), count: 7)
+            hasDisplayDate = false
+            if semester == curriculumStore.currentSemester
+            {
+                CurriculumWidgetSync.saveCurrentWeek(nowDisplayWeek)
+            }
+            return
+        }
+
+        let cal = Calendar.current
         nowDisplayMonth = cal.component(.month, from: targetMonday)
         var newDates: [Int] = []
         var newWeekDates: [Date] = []
@@ -524,19 +743,12 @@ struct CurriculumView: View
         }
         datesCurWeek = newDates
         weekDatesCurWeek = newWeekDates
-        CurriculumWidgetSync.saveCurrentWeek(nowDisplayWeek)
-    }
+        hasDisplayDate = true
 
-    func calculateCurrentWeek() -> Int
-    {
-        var cal = Calendar.current
-        cal.firstWeekday = 2
-        let startComps = cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: semesterStartDate)
-        guard let startMonday = cal.date(from: startComps) else { return 1 }
-        let nowComps = cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: Date())
-        guard let currentMonday = cal.date(from: nowComps) else { return 1 }
-        let diff = cal.dateComponents([.weekOfYear], from: startMonday, to: currentMonday)
-        return (diff.weekOfYear ?? 0) + 1
+        if semester == curriculumStore.currentSemester
+        {
+            CurriculumWidgetSync.saveCurrentWeek(nowDisplayWeek)
+        }
     }
 
     /// 仅删除当前显示周的一次课程出现：

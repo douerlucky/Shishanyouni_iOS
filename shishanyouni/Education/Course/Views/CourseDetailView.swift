@@ -4,6 +4,7 @@ struct CourseDetailView: View
 {
     let course: CourseInfo
     @EnvironmentObject var userinfo: userInfo
+    @EnvironmentObject private var curriculumStore: CurriculumStore
     @State private var groupedClasses: [String: [CourseClassInfo]] = [:]
     @State private var isLoading = true
     @State private var showAddAlert = false
@@ -193,7 +194,8 @@ struct CourseDetailView: View
             return
         }
 
-        var savedCourses = CurriculumStore.shared.loadCourses()
+        let semester = curriculumStore.currentSemester
+        var savedCourses = curriculumStore.timetable(for: semester)?.courses ?? []
         let coursesToAdd = parsedCourses.filter
         { newCourse in
             !savedCourses.contains(where: { isSameScheduleCourse($0, newCourse) })
@@ -207,9 +209,9 @@ struct CourseDetailView: View
         }
 
         savedCourses.append(contentsOf: coursesToAdd)
-        CurriculumStore.shared.saveCourses(savedCourses, semesterStart: nil)
+        curriculumStore.saveCourses(savedCourses, for: semester)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        addAlertMessage = "已添加「\(course.kcmc)」的 \(coursesToAdd.count) 条上课安排到课表。"
+        addAlertMessage = "已添加「\(course.kcmc)」的 \(coursesToAdd.count) 条上课安排到 \(semester.title) 课表。"
         showAddAlert = true
     }
 

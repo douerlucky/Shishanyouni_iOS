@@ -44,6 +44,10 @@ enum PreferenceKey
     static let loginBindingSource = "login_binding_source"
 
     // ========== 课表相关 ==========
+    /// 课表手选的当前学年起始年份（Int）；和 curriculumCurrentTerm 成对保存。
+    static let curriculumCurrentYear = "curriculum_current_year"
+    /// 课表手选的当前学期（Int，1/2）；两项都未设置时按日期推算。
+    static let curriculumCurrentTerm = "curriculum_current_term"
     /// 学期开始日期时间戳（Double） - CurriculumView / CurriculumSettingView / Widget
     static let semesterStartDateTimestamp = "semesterStartDateTimestamp"
     /// 课表背景图片文件名 - CurriculumView / CurriculumSettingView / AllCurriculumSetting / Widget
@@ -72,8 +76,10 @@ enum PreferenceKey
     static let profileBackgroundEnabled = "profileBackgroundEnabled"
     /// 上课提前提醒分钟数（Int，默认 10 分钟） - CurriculumSettingView / CurriculumNotificationManager
     static let scheduleNotificationMinutes = "scheduleNotificationMinutes"
-    /// 已开启提醒的课程 ID 数组 - CurriculumNotificationManager
+    /// 已开启提醒的课程 ID 数组（旧版全局存储，仅用于迁移） - CurriculumNotificationManager
     static let scheduleReminderEnabledCourses = "schedule_reminder_enabled_courses"
+    /// 按学期保存的已开启提醒课程 ID（JSON：`[学期: [课程 ID]]`） - CurriculumNotificationManager
+    static let scheduleReminderEnabledCoursesBySemester = "schedule_reminder_enabled_courses_by_semester"
     /// 课表底部控制条显隐 - CurriculumView
     static let showBottomControls = "showBottomControls"
     /// 当前显示周数 - CurriculumView / Widget

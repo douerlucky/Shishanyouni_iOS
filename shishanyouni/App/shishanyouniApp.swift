@@ -80,8 +80,9 @@ struct shishanyouniApp: App
                         {
                             // 先完成声明确认，再请求系统权限，避免首次启动弹窗互相抢占。
                             requestNotificationPermission()
+                            CurriculumStore.shared.bootstrap()
                             PersonalScheduleWidgetSync.sync()
-                            NextCourseSync.sync()
+                            NextCourseSync.syncCurrent()
                         }
                 }
                 else
@@ -94,6 +95,7 @@ struct shishanyouniApp: App
             }
             .environmentObject(userinfo)
             .environmentObject(iapStore)
+            .environmentObject(CurriculumStore.shared)
             .environment(\.colorStyle, colorStyle)
             .tint(colorStyle.accentColor)
             .task(id: "\(backgroundFilename)|\(paletteImageSource)|\(paletteSelection)|\(iapStore.hasActiveSubscription)") {
@@ -104,7 +106,8 @@ struct shishanyouniApp: App
                 guard newPhase == .active,
                       acceptedDisclaimerRevision == AppUsageDisclaimer.revision else { return }
                 PersonalScheduleWidgetSync.sync()
-                NextCourseSync.sync()
+                CurriculumStore.shared.refreshIfAutomaticSemesterChanged()
+                NextCourseSync.syncCurrent()
             }
         }
     }

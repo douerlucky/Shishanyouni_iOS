@@ -19,28 +19,33 @@ enum NextCourseSync
 
     /// 课表导入、编辑、删除，以及 App 回到前台时调用。
     static func sync(
-        courses: [Course]? = nil,
-        semesterStart: Date? = nil,
+        courses: [Course],
+        semesterStart: Date?,
         now: Date = .now
     )
     {
-        let currentCourses = courses ?? CurriculumStore.shared.loadCourses()
-        let currentSemesterStart = semesterStart ?? CurriculumStore.shared.loadSemesterStartDate()
-
-        guard let currentSemesterStart else
+        guard let semesterStart else
         {
             clear()
             return
         }
 
         let items = makeItems(
-            courses: currentCourses,
-            semesterStart: currentSemesterStart,
+            courses: courses,
+            semesterStart: semesterStart,
             now: now
         )
         NextCourseWidgetShared.save(items)
         WidgetCenter.shared.reloadTimelines(ofKind: WidgetAppGroup.Kind.nextCourse)
         WidgetCenter.shared.reloadTimelines(ofKind: WidgetAppGroup.Kind.screenlockNextCourse)
+    }
+
+    /// App 回到前台时按当前学期刷新“下节课”组件。
+    @MainActor
+    static func syncCurrent()
+    {
+        let timetable = CurriculumStore.shared.currentTimetable
+        sync(courses: timetable?.courses ?? [], semesterStart: timetable?.startDate)
     }
 
     static func clear()

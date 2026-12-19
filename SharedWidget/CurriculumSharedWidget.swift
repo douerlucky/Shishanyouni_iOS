@@ -124,11 +124,52 @@ enum CurriculumWidgetShared
         max(WidgetAppGroup.defaults?.integer(forKey: WidgetAppGroup.Key.currentWeek) ?? 1, 1)
     }
 
-    /// 按课表的周一作为每周第一天，计算某个日期属于第几教学周。
-    static func calculatedWeek(at date: Date) -> Int?
+    static func saveSemesterLabel(_ label: String)
+    {
+        WidgetAppGroup.defaults?.set(label, forKey: WidgetAppGroup.Key.semesterLabel)
+    }
+
+    static func semesterLabel() -> String
+    {
+        (WidgetAppGroup.defaults?.string(forKey: WidgetAppGroup.Key.semesterLabel) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func saveTotalWeeks(_ weeks: Int)
+    {
+        guard weeks > 0
+        else
+        {
+            WidgetAppGroup.defaults?.removeObject(forKey: WidgetAppGroup.Key.totalWeeks)
+            return
+        }
+        WidgetAppGroup.defaults?.set(weeks, forKey: WidgetAppGroup.Key.totalWeeks)
+    }
+
+    static func totalWeeks() -> Int?
+    {
+        let weeks = WidgetAppGroup.defaults?.integer(forKey: WidgetAppGroup.Key.totalWeeks) ?? 0
+        return weeks > 0 ? weeks : nil
+    }
+
+    static func semesterStartDate() -> Date?
     {
         guard let timestamp = WidgetAppGroup.defaults?.object(forKey: WidgetAppGroup.Key.semesterStartTimestamp) as? Double,
               timestamp > 0
+        else { return nil }
+        return Date(timeIntervalSince1970: timestamp)
+    }
+
+    static func clearSemesterStartTimestamp()
+    {
+        WidgetAppGroup.defaults?.removeObject(forKey: WidgetAppGroup.Key.semesterStartTimestamp)
+    }
+
+    /// 按课表的周一作为每周第一天，计算某个日期属于第几教学周。
+    /// 缺开学日期或超出当前学期教学周范围时返回 nil，Widget 会使用已保存的教学周兜底。
+    static func calculatedWeek(at date: Date) -> Int?
+    {
+        guard let semesterStart = semesterStartDate()
         else
         {
             return nil
@@ -136,7 +177,6 @@ enum CurriculumWidgetShared
 
         var calendar = Calendar.current
         calendar.firstWeekday = 2
-        let semesterStart = Date(timeIntervalSince1970: timestamp)
         let startComponents = calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: semesterStart)
         let currentComponents = calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: date)
 
@@ -148,7 +188,22 @@ enum CurriculumWidgetShared
         }
 
         let difference = calendar.dateComponents([.weekOfYear], from: startMonday, to: currentMonday)
-        return max((difference.weekOfYear ?? 0) + 1, 1)
+        let week = (difference.weekOfYear ?? 0) + 1
+        if let totalWeeks = totalWeeks()
+        {
+            return (1 ... totalWeeks).contains(week) ? week : nil
+        }
+        return max(week, 1)
+    }
+
+    static func weekStartDate(for week: Int) -> Date?
+    {
+        guard let semesterStart = semesterStartDate() else { return nil }
+        var calendar = Calendar.current
+        calendar.firstWeekday = 2
+        let startComponents = calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: semesterStart)
+        guard let firstMonday = calendar.date(from: startComponents) else { return nil }
+        return calendar.date(byAdding: .weekOfYear, value: week - 1, to: firstMonday)
     }
 
     static func backgroundMetadata() -> (filename: String, opacity: Double)

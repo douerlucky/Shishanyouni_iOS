@@ -14,6 +14,7 @@ struct SimpleEntry: TimelineEntry
 {
     let date: Date
     let currentWeek: Int
+    let semesterLabel: String
     let currentMonth: Int
     let weekDates: [Int] // 周一到周日日期
     let todayIndex: Int // 周一=1 ... 周日=7
@@ -33,6 +34,7 @@ struct Provider: TimelineProvider
         SimpleEntry(
             date: Date(),
             currentWeek: 1,
+            semesterLabel: "",
             currentMonth: 1,
             weekDates: [1, 2, 3, 4, 5, 6, 7],
             todayIndex: 1,
@@ -67,10 +69,16 @@ struct Provider: TimelineProvider
     private func buildEntry(at date: Date) -> SimpleEntry
     {
         let courses = loadSharedCourses()
-        let week = calculateCurrentWeek(at: date) ?? loadCurrentWeek()
-        let (month, dates) = computeWeekDates(from: date)
-        let today = weekdayIndex(from: date)
-        let period = currentPeriodNumber(for: date)
+        let semesterStartDate = CurriculumWidgetShared.semesterStartDate()
+        let calculatedWeek = calculateCurrentWeek(at: date)
+        let week = calculatedWeek ?? loadCurrentWeek()
+        let isCurrentTeachingWeek = calculatedWeek != nil || semesterStartDate == nil
+        let (month, dates): (Int, [Int]) = isCurrentTeachingWeek
+            ? computeWeekDates(from: date)
+            : computeWeekDates(forWeek: week)
+        let today = isCurrentTeachingWeek ? weekdayIndex(from: date) : 0
+        let period = isCurrentTeachingWeek ? currentPeriodNumber(for: date) : nil
+        let semesterLabel = CurriculumWidgetShared.semesterLabel()
         let (bgName, bgOpacity) = loadBackgroundMeta()
         let isCampusPassActive = loadCampusPassActive()
 
@@ -85,6 +93,7 @@ struct Provider: TimelineProvider
         return SimpleEntry(
             date: date,
             currentWeek: week,
+            semesterLabel: semesterLabel,
             currentMonth: month,
             weekDates: dates,
             todayIndex: today,
@@ -144,6 +153,27 @@ struct Provider: TimelineProvider
         }
         let month = cal.component(.month, from: monday)
         return (month, days)
+    }
+
+    /// 当前日期不在该学期教学周内时，用已保存的教学周定位到该学期的实际周日期。
+    private func computeWeekDates(forWeek week: Int) -> (Int, [Int])
+    {
+        var cal = Calendar.current
+        cal.firstWeekday = 2
+        guard let monday = CurriculumWidgetShared.weekStartDate(for: week) else
+        {
+            return computeWeekDates(from: Date())
+        }
+
+        var days: [Int] = []
+        for i in 0 ..< 7
+        {
+            if let d = cal.date(byAdding: .day, value: i, to: monday)
+            {
+                days.append(cal.component(.day, from: d))
+            }
+        }
+        return (cal.component(.month, from: monday), days)
     }
 
     private func weekdayIndex(from date: Date) -> Int
@@ -253,8 +283,12 @@ struct ScheduleWidgetEntryView: View
                     HStack
                     {
                         Spacer()
-                        Text("第 \(entry.currentWeek) 周")
+                        Text(entry.semesterLabel.isEmpty
+                             ? "第 \(entry.currentWeek) 周"
+                             : "\(entry.semesterLabel) · 第 \(entry.currentWeek) 周")
                             .font(.system(size: 12, weight: .bold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                         Spacer()
                     }
                     .frame(height: topBarHeight)
@@ -665,6 +699,7 @@ private extension Array
     SimpleEntry(
         date: .now,
         currentWeek: 8,
+        semesterLabel: "25-26上",
         currentMonth: 4,
         weekDates: [21, 22, 23, 24, 25, 26, 27],
         todayIndex: 4,

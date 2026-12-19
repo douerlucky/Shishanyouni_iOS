@@ -57,7 +57,7 @@ struct BottomClassroomButtonView: View
 
     private var semesterStartDate: Date
     {
-        CurriculumStore.shared.loadSemesterStartDate() ?? Date()
+        CurriculumStore.shared.currentTimetable?.startDate ?? Date()
     }
 
     private var selectedWeek: Int

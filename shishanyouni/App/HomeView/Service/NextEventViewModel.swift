@@ -29,10 +29,17 @@ class NextEventViewModel: ObservableObject
         var items: [NextEventItem] = []
 
         // 每个来源先独立转换，最后统一排序，避免 UI 层知道各业务模型的细节。
-        // ——— 1. 课表事件 ———
-        let courses = CurriculumStore.shared.loadCourses()
-        let semesterStart = loadSemesterStart()
-        items += courseEvents(from: courses, semesterStart: semesterStart, now: now, limit: threeDaysLater)
+        // ——— 1. 课表事件（只跟随当前学期） ———
+        if let timetable = CurriculumStore.shared.currentTimetable,
+           let semesterStart = timetable.startDate
+        {
+            items += courseEvents(
+                from: timetable.courses,
+                semesterStart: semesterStart,
+                now: now,
+                limit: threeDaysLater
+            )
+        }
 
         // ——— 2. 个人日程 ———
         let events = EventStore.shared.loadEvents()
@@ -184,17 +191,6 @@ class NextEventViewModel: ObservableObject
     }
 
     // MARK: - 辅助
-
-    private func loadSemesterStart() -> Date
-    {
-        if let semesterStart = CurriculumStore.shared.loadSemesterStartDate()
-        {
-            return semesterStart
-        }
-        var comps = DateComponents()
-        comps.year = 2026; comps.month = 3; comps.day = 2
-        return Calendar.current.date(from: comps) ?? Date()
-    }
 
     private func academicWeek(for date: Date, semesterStart: Date) -> Int
     {

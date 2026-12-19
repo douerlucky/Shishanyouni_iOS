@@ -7,9 +7,11 @@ struct CurriculumSettingView: View {
     @Environment(\.colorStyle) private var colorStyle
     @EnvironmentObject var userinfo: userInfo
     @EnvironmentObject private var iapStore: IAPStore
+    @EnvironmentObject private var curriculumStore: CurriculumStore
 
-    @Binding var semesterStartDate: Date
-    @Binding var courses: [Course]
+    /// 当前设置页正在编辑的学期。
+    let semester: CurriculumSemester
+    @State private var courses: [Course] = []
     
     @AppStorage("scheduleBackgroundImageFilename") private var backgroundImageFilename: String = ""
     @AppStorage(PreferenceKey.curriculumBackgroundEnabled) private var curriculumBackgroundEnabled = true
@@ -25,8 +27,6 @@ struct CurriculumSettingView: View {
 
     @State private var hasUserSelectedDate   = false
     @State private var showSaveConfirmation  = false
-    @State private var hasPendingImportedSchedule = false
-    @State private var showImportExitConfirmation = false
     @State private var showImportPicker      = false
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var showSubscription = false
@@ -46,11 +46,10 @@ struct CurriculumSettingView: View {
     @AppStorage("scheduleNotificationMinutes") private var notificationMinutes: Int = 10
     @State private var pendingNotificationCount: Int = 0
 
-    @AppStorage("semesterStartDateTimestamp") private var savedTimestamp: Double = 0
-
     var body: some View {
         NavigationStack {
             Form {
+                currentSemesterSection
                 dateSection
                 importSection
                 clearSection
@@ -62,18 +61,16 @@ struct CurriculumSettingView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button(action: requestDismissal) { Image(systemName: "xmark") }
+                    Button(action: { dismiss() }) { Image(systemName: "xmark") }
                 }
             }
         }
         // 导入相关的 presenter 必须挂在稳定的页面根节点，而不是 Form/Section 内。
         // 否则 Form 刷新时会让正在显示的选择器被 SwiftUI 自动取消。
         .sheet(isPresented: $showImportPicker) {
-            CurriculumImportView(courses: $courses) { importedStartDate in
-                hasPendingImportedSchedule = true
-                if let importedStartDate {
-                    tempStartDate = importedStartDate
-                    hasUserSelectedDate = true
+            CurriculumImportView(initialSemester: semester) { importedSemester, _ in
+                if importedSemester == semester {
+                    loadTimetable()
                 }
             }
         }
@@ -83,24 +80,6 @@ struct CurriculumSettingView: View {
         .sheet(isPresented: $showSubscription) {
             SubscriptionView()
         }
-        .alert(
-            "是否保存该课表？",
-            isPresented: $showImportExitConfirmation,
-            actions: {
-                Button("保存课表") {
-                    // 与页面底部的“保存设置”按钮共用同一条保存路径。
-                    saveSettings()
-                }
-                .disabled(!canSaveSettings)
-
-                Button("直接退出", role: .destructive) {
-                    dismiss()
-                }
-            },
-            message: {
-                Text("已导入的课表尚未确认保存。")
-            }
-        )
         .fullScreenCover(isPresented: $showCropper) {
             if let photo = photoToCrop {
                 ImageCropperView(image: photo) { cropped in
@@ -109,10 +88,30 @@ struct CurriculumSettingView: View {
                 }
             }
         }
-        .onAppear(perform: loadSemesterStartDateIfNeeded)
+        .onAppear(perform: loadTimetableIfNeeded)
     }
 
     // MARK: - 拆分后的 Section (解决编译器超时问题)
+
+    private var currentSemesterSection: some View {
+        Section {
+            NavigationLink {
+                SemesterSettingView()
+            } label: {
+                HStack {
+                    Text("当前学期")
+                    Spacer()
+                    Text(curriculumStore.currentSemester.title)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text("学期")
+        } footer: {
+            Text("切换当前学期后，课表组件、课程提醒和首页会立即跟随；正在编辑的此学期课表数据保持不变。")
+                .font(.caption)
+        }
+    }
 
     private var dateSection: some View {
         Section {
@@ -122,7 +121,7 @@ struct CurriculumSettingView: View {
                     showSemesterStartDatePicker = true
                 } label: {
                     HStack {
-                        Text("本学期开学日期")
+                        Text("开学日期")
                         Spacer()
                         Text("未设置")
                             .foregroundStyle(.secondary)
@@ -131,7 +130,7 @@ struct CurriculumSettingView: View {
                 .listRowSeparator(.hidden) // 消除分隔线
             } else {
                 DatePicker(
-                    "本学期开学日期",
+                    "开学日期",
                     selection: semesterStartDateBinding,
                     displayedComponents: [.date]
                 )
@@ -139,7 +138,7 @@ struct CurriculumSettingView: View {
                 .listRowSeparator(.hidden) // 消除分隔线
             }
         } header: {
-            Text("学期设置")
+            Text("开学日期 · \(semester.title)")
         }
     }
 
@@ -243,10 +242,11 @@ struct CurriculumSettingView: View {
             }
             .onChange(of: notificationMinutes) { newValue in
                 CurriculumNotificationManager.shared.reminderMinutesBefore = newValue
-                CurriculumNotificationManager.shared.rescheduleAllNotifications()
+                curriculumStore.refreshCurrentTimetableDependents()
             }
 
             Button {
+                CurriculumNotificationManager.shared.clearAllReminderPreferences()
                 CurriculumNotificationManager.shared.cancelAllClassReminders()
                 pendingNotificationCount = 0
             } label: {
@@ -411,26 +411,25 @@ struct CurriculumSettingView: View {
         .interactiveDismissDisabled()
     }
     
-    private func persistCourses(_ courses: [Course]) {
-        CurriculumStore.shared.saveCourses(courses, semesterStart: nil)
+    private func persistCourses() {
+        curriculumStore.saveCourses(courses, for: semester)
     }
 
     private func clearImportedCourses() {
         courses = courses.filter { $0.isManual }
-        persistCourses(courses)
+        persistCourses()
         print("✅ 已清除导入课程，保留手动课程 \(courses.count) 门")
     }
 
     private func clearManualCourses() {
         courses = courses.filter { !$0.isManual }
-        persistCourses(courses)
+        persistCourses()
         print("✅ 已清除手动课程，保留导入课程 \(courses.count) 门")
     }
 
     private func clearAllCourses() {
         courses = []
-        CurriculumWidgetSync.clearCourses()
-        NextCourseSync.clear()
+        persistCourses()
         print("✅ 所有课程已清空")
     }
 
@@ -450,26 +449,14 @@ struct CurriculumSettingView: View {
     private func saveSettings() {
         guard canSaveSettings else { return }
         if let tempStartDate {
-            semesterStartDate = tempStartDate
-            savedTimestamp = tempStartDate.timeIntervalSince1970
-            CurriculumStore.shared.saveSemesterStartTimestamp(savedTimestamp)
+            curriculumStore.saveSemesterStartDate(tempStartDate, for: semester)
         }
         CurriculumWidgetSync.saveBackgroundMetadata(filename: backgroundImageFilename, opacity: backgroundOpacity)
-        hasPendingImportedSchedule = false
         showSaveConfirmation = true
     }
 
-    /// 只有导入后的课表还未走过原有保存流程时，关闭才需要二次确认。
-    private func requestDismissal() {
-        if hasPendingImportedSchedule {
-            showImportExitConfirmation = true
-        } else {
-            dismiss()
-        }
-    }
-
     private var canSaveSettings: Bool {
-        hasUserSelectedDate || hasSelectedPhoto || (hasPendingImportedSchedule && tempStartDate != nil)
+        hasUserSelectedDate || hasSelectedPhoto
     }
 
     private var semesterStartDateBinding: Binding<Date> {
@@ -485,16 +472,16 @@ struct CurriculumSettingView: View {
         adjustToMonday(date)
     }
 
-    private func loadSemesterStartDateIfNeeded() {
+    private func loadTimetableIfNeeded() {
         guard !hasLoadedSemesterStartDate else { return }
         hasLoadedSemesterStartDate = true
+        loadTimetable()
+    }
 
-        if savedTimestamp > 0 {
-            tempStartDate = Date(timeIntervalSince1970: savedTimestamp)
-        } else if let sharedDate = CurriculumStore.shared.loadSemesterStartDate() {
-            tempStartDate = sharedDate
-            savedTimestamp = sharedDate.timeIntervalSince1970
-        }
+    private func loadTimetable() {
+        let timetable = curriculumStore.timetable(for: semester)
+        courses = timetable?.courses ?? []
+        tempStartDate = timetable?.startDate
     }
 
     private func formatDate(_ date: Date) -> String {
@@ -528,10 +515,8 @@ struct CurriculumSettingView: View {
 // MARK: - Preview
 
 #Preview {
-    CurriculumSettingView(
-        semesterStartDate: .constant(Date()),
-        courses: .constant([])
-    )
-    .environmentObject(userInfo())
-    .environmentObject(IAPStore.preview(hasActiveSubscription: true))
+    CurriculumSettingView(semester: CurriculumSemester(year: 2025, term: 1))
+        .environmentObject(userInfo())
+        .environmentObject(IAPStore.preview(hasActiveSubscription: true))
+        .environmentObject(CurriculumStore.shared)
 }

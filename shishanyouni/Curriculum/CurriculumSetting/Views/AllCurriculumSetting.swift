@@ -17,8 +17,10 @@ struct AllCurriculumSetting: View
     @State private var editingGroup: CourseGroup?
     @State private var pendingDeleteGroup: CourseGroup?
     @State private var showDeleteConfirm = false
-    @State private var semesterStartDate: Date = Date()
+    @State private var semesterStartDate: Date?
     @State private var reminderStates: [String: Bool] = [:]
+    /// 为空时跟随当前学期；手选其他学期只改变“所有课程”的查看目标。
+    @State private var selectedSemester: CurriculumSemester?
     @State private var navigateToSubscription = false
     @State private var showCalendarImportConfirmation = false // 确认导入弹窗
     @State private var showCalendarDeleteConfirmation = false
@@ -33,6 +35,45 @@ struct AllCurriculumSetting: View
     @AppStorage(PreferenceKey.showCampusPassFeatures) private var showCampusPassFeatures = true
 
     @EnvironmentObject var iapStore: IAPStore
+    @EnvironmentObject private var curriculumStore: CurriculumStore
+    @EnvironmentObject private var userinfo: userInfo
+
+    private var activeSemester: CurriculumSemester
+    {
+        selectedSemester ?? curriculumStore.currentSemester
+    }
+
+    private var activeTimetable: SemesterTimetable?
+    {
+        curriculumStore.timetable(for: activeSemester)
+    }
+
+    private var enrollmentYear: Int?
+    {
+        guard userinfo.username.count >= 4,
+              let year = Int(userinfo.username.prefix(4)),
+              (2000 ... 2100).contains(year)
+        else { return nil }
+        return year
+    }
+
+    private var semesterCandidates: [CurriculumSemester]
+    {
+        var result = Set(CurriculumSemester.candidates(enrollmentYear: enrollmentYear))
+        result.formUnion(curriculumStore.semesters.map(\.semester))
+        result.insert(curriculumStore.currentSemester)
+        result.insert(activeSemester)
+        return result.sorted(by: >)
+    }
+
+    private var calendarTitle: String
+    {
+        if let semesterStartDate
+        {
+            return CurriculumToSystemCalendar.calendarTitle(for: semesterStartDate)
+        }
+        return "\(activeSemester.title) 课表"
+    }
 
     private var hidesCampusPassContent: Bool
     {
@@ -66,6 +107,45 @@ struct AllCurriculumSetting: View
 
             List
             {
+                Section
+                {
+                    HStack
+                    {
+                        Text("查看学期")
+                        Spacer()
+                        Menu
+                        {
+                            ForEach(semesterCandidates)
+                            { semester in
+                                Button
+                                {
+                                    selectSemester(semester)
+                                }
+                                label:
+                                {
+                                    if semester == activeSemester
+                                    {
+                                        Label(semester.title, systemImage: "checkmark")
+                                    }
+                                    else
+                                    {
+                                        Text(semester.title)
+                                    }
+                                }
+                            }
+                        }
+                        label:
+                        {
+                            HStack(spacing: 4)
+                            {
+                                Text(activeSemester.title)
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.caption)
+                            }
+                        }
+                    }
+                }
+
                 // 学期统计属于通行证内容；无通行证模式下连入口也不展示。
                 if !hidesCampusPassContent
                 {
@@ -187,13 +267,20 @@ struct AllCurriculumSetting: View
                     {
                         Button
                         {
-                            if iapStore.hasActiveSubscription
+                            if !iapStore.hasActiveSubscription
                             {
-                                showCalendarImportConfirmation = true
+                                navigateToSubscription = true
+                            }
+                            else if semesterStartDate == nil
+                            {
+                                showCalendarAlert(
+                                    title: "无法导入",
+                                    message: "请先在课表设置中设置「\(activeSemester.title)」的开学日期。"
+                                )
                             }
                             else
                             {
-                                navigateToSubscription = true
+                                showCalendarImportConfirmation = true
                             }
                         }
                         label:
@@ -203,7 +290,17 @@ struct AllCurriculumSetting: View
 
                         Button(role: .destructive)
                         {
-                            showCalendarDeleteConfirmation = true
+                            if semesterStartDate == nil
+                            {
+                                showCalendarAlert(
+                                    title: "无法删除",
+                                    message: "请先在课表设置中确认「\(activeSemester.title)」的开学日期。"
+                                )
+                            }
+                            else
+                            {
+                                showCalendarDeleteConfirmation = true
+                            }
                         }
                         label:
                         {
@@ -231,10 +328,23 @@ struct AllCurriculumSetting: View
 
         .onAppear
         {
-            loadSavedCourses()
+            loadTimetable()
             loadBackgroundImage()
-            loadSemesterStartDate()
-            loadReminderStates()
+        }
+        .onChange(of: selectedSemester)
+        { _ in
+            loadTimetable()
+        }
+        .onChange(of: curriculumStore.currentSemester)
+        { _ in
+            if selectedSemester == nil
+            {
+                loadTimetable()
+            }
+        }
+        .onChange(of: curriculumStore.semesters)
+        { _ in
+            loadTimetable()
         }
         .onChange(of: backgroundImageFilename)
         { _ in
@@ -245,13 +355,14 @@ struct AllCurriculumSetting: View
             saveCourses()
         })
         { group in
-            CourseGroupEditorView(courses: $courses, mode: .edit(group))
+            CourseGroupEditorView(courses: $courses, mode: .edit(group), semester: activeSemester)
         }
         .sheet(item: $addCourseContext)
         { context in
             CourseGroupEditorView(
                 courses: $courses,
-                mode: .add(prefillWeekday: context.day, prefillPeriod: context.period)
+                mode: .add(prefillWeekday: context.day, prefillPeriod: context.period),
+                semester: activeSemester
             )
         }
         .alert("确认删除课程", isPresented: $showDeleteConfirm)
@@ -273,8 +384,8 @@ struct AllCurriculumSetting: View
         {
             CurriculumAdvancedStatsView(
                 courses: courses,
-                semesterStartDate: semesterStartDate,
-                currentWeek: calculateCurrentWeek()
+                semesterStartDate: semesterStartDate ?? Date(),
+                currentWeek: activeTimetable?.currentWeek() ?? 1
             )
         }
         .sheet(isPresented: $navigateToSubscription)
@@ -317,7 +428,7 @@ struct AllCurriculumSetting: View
         }
         message:
         {
-            Text("将删除“\(CurriculumToSystemCalendar.calendarTitle(for: semesterStartDate))”及其中的全部课程事件。此操作不会删除其他日历。")
+            Text("将删除“\(calendarTitle)”及其中的全部课程事件。此操作不会删除其他日历。")
         }
         .alert(calendarAlertTitle, isPresented: $showCalendarAlert)
         {
@@ -478,7 +589,7 @@ struct AllCurriculumSetting: View
             {
                 reminderStates[course.id]
                     ?? CurriculumNotificationManager.shared
-                        .isReminderEnabled(for: course.id)
+                        .isReminderEnabled(for: course.id, in: activeSemester)
             },
             set:
             {
@@ -493,8 +604,13 @@ struct AllCurriculumSetting: View
                 reminderStates[course.id] = newValue
                 CurriculumNotificationManager.shared.toggleReminder(
                     for: course.id,
+                    in: activeSemester,
                     enabled: newValue
                 )
+                if activeSemester == curriculumStore.currentSemester
+                {
+                    curriculumStore.refreshCurrentTimetableDependents()
+                }
             }
         )
 
@@ -604,10 +720,18 @@ struct AllCurriculumSetting: View
         return colors[(group.courses.first?.colorRandom ?? 0) % colors.count]
     }
 
-    private func loadSavedCourses()
+    private func selectSemester(_ semester: CurriculumSemester)
     {
-        courses = CurriculumStore.shared.loadCourses()
+        selectedSemester = semester == curriculumStore.currentSemester ? nil : semester
+    }
+
+    private func loadTimetable()
+    {
+        let timetable = curriculumStore.timetable(for: activeSemester)
+        courses = timetable?.courses ?? []
+        semesterStartDate = timetable?.startDate
         sortCoursesByNameAndTime()
+        loadReminderStates()
     }
 
     private func confirmDeleteGroup()
@@ -616,7 +740,7 @@ struct AllCurriculumSetting: View
 
         // 删除一门合并展示的课程，必须同时删掉它全部时间段的提醒偏好。
         let reminderIDs = Set(group.courses.map(\.id))
-        CurriculumNotificationManager.shared.removeReminderPreferences(for: reminderIDs)
+        CurriculumNotificationManager.shared.removeReminderPreferences(for: reminderIDs, in: activeSemester)
         courses.removeAll { CourseGroupKey(course: $0) == group.id }
         reminderIDs.forEach { reminderStates[$0] = nil }
         pendingDeleteGroup = nil
@@ -625,8 +749,7 @@ struct AllCurriculumSetting: View
 
     private func saveCourses()
     {
-        CurriculumStore.shared.saveCourses(courses, semesterStart: nil)
-        CurriculumNotificationManager.shared.rescheduleAllNotifications()
+        curriculumStore.saveCourses(courses, for: activeSemester)
     }
 
     private func sortCoursesByNameAndTime()
@@ -666,9 +789,11 @@ struct AllCurriculumSetting: View
 
     private func loadReminderStates()
     {
+        reminderStates = [:]
         for course in courses
         {
-            reminderStates[course.id] = CurriculumNotificationManager.shared.isReminderEnabled(for: course.id)
+            reminderStates[course.id] = CurriculumNotificationManager.shared
+                .isReminderEnabled(for: course.id, in: activeSemester)
         }
     }
 
@@ -677,21 +802,7 @@ struct AllCurriculumSetting: View
         backgroundImage = BackgroundImageStore.loadImage(named: backgroundImageFilename)
     }
 
-    private func loadSemesterStartDate()
-    {
-        if let date = CurriculumStore.shared.loadSemesterStartDate()
-        {
-            semesterStartDate = date
-        }
-        else
-        {
-            let ts = UserDefaults.standard.double(forKey: "semesterStartDateTimestamp")
-            if ts > 0
-            {
-                semesterStartDate = Date(timeIntervalSince1970: ts)
-            }
-        }
-    }
+
 
     // MARK: - 系统日历
 
@@ -699,10 +810,17 @@ struct AllCurriculumSetting: View
     private func importCoursesToSystemCalendar()
     {
         guard !isCalendarOperationInProgress else { return }
+        guard let semesterStartSnapshot = semesterStartDate else
+        {
+            showCalendarAlert(
+                title: "无法导入",
+                message: "请先在课表设置中设置「\(activeSemester.title)」的开学日期。"
+            )
+            return
+        }
 
         isCalendarOperationInProgress = true
         let coursesSnapshot = courses
-        let semesterStartSnapshot = semesterStartDate
 
         Task
         { @MainActor in
@@ -731,9 +849,16 @@ struct AllCurriculumSetting: View
     private func deleteImportedSystemCalendar()
     {
         guard !isCalendarOperationInProgress else { return }
+        guard let semesterStartSnapshot = semesterStartDate else
+        {
+            showCalendarAlert(
+                title: "无法删除",
+                message: "请先在课表设置中确认「\(activeSemester.title)」的开学日期。"
+            )
+            return
+        }
 
         isCalendarOperationInProgress = true
-        let semesterStartSnapshot = semesterStartDate
 
         Task
         { @MainActor in
@@ -762,20 +887,12 @@ struct AllCurriculumSetting: View
         showCalendarAlert = true
     }
 
-    private func calculateCurrentWeek() -> Int
-    {
-        var cal = Calendar.current
-        cal.firstWeekday = 2
-        let startComps = cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: semesterStartDate)
-        guard let startMonday = cal.date(from: startComps) else { return 1 }
-        let nowComps = cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: Date())
-        guard let currentMonday = cal.date(from: nowComps) else { return 1 }
-        let diff = cal.dateComponents([.weekOfYear], from: startMonday, to: currentMonday)
-        return (diff.weekOfYear ?? 0) + 1
-    }
 }
 
 #Preview
 {
     AllCurriculumSetting()
+        .environmentObject(IAPStore.preview(hasActiveSubscription: true))
+        .environmentObject(CurriculumStore.shared)
+        .environmentObject(userInfo())
 }

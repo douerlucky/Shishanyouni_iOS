@@ -10,7 +10,7 @@ struct SchoolServiceNameTests
         #expect(NanhuRunQuerySource.cas.title == "健康云")
         #expect(CourseQuerySource.cas.title == "本研教学一体化平台")
         #expect(ExamQuerySource.cas.title == "本研教学一体化平台")
-        #expect(CurriculumImportSource.academic.title == "本研教学一体化平台")
+        #expect(CurriculumImportSource.direct.title == "本研教学一体化平台")
         #expect(GradeQuerySource.teachingSystem.title == "教务系统")
     }
 
@@ -20,7 +20,7 @@ struct SchoolServiceNameTests
         #expect(NanhuRunQuerySource.cas.rawValue == "cas")
         #expect(CourseQuerySource.cas.rawValue == "cas")
         #expect(ExamQuerySource.cas.rawValue == "cas")
-        #expect(CurriculumImportSource.academic.rawValue == "academic")
+        #expect(CurriculumImportSource.direct.rawValue == "direct")
     }
 
     @Test("授权说明与实际功能对应，不再把认证协议写作数据源")
