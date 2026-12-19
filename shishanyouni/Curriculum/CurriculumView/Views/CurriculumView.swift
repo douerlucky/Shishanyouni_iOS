@@ -95,11 +95,22 @@ struct CurriculumView: View
     /// 可浏览的学期：随日期推算的候选、已保存的学期以及当前学期。
     private var displaySemesterCandidates: [CurriculumSemester]
     {
-        var result = Set(CurriculumSemester.candidates(enrollmentYear: enrollmentYear))
+        var result = Set(CurriculumSemester.nearbyCandidates(around: curriculumStore.currentYear))
         result.formUnion(curriculumStore.semesters.map(\.semester))
         result.insert(curriculumStore.currentSemester)
         result.insert(activeDisplaySemester)
         return result.sorted(by: >)
+    }
+
+    /// 可浏览学年；菜单按学年折叠成二级菜单，避免一次展开十多个学期。
+    private var displaySemesterYears: [Int]
+    {
+        Set(displaySemesterCandidates.map(\.year)).sorted(by: >)
+    }
+
+    private func displaySemesterCandidates(in year: Int) -> [CurriculumSemester]
+    {
+        displaySemesterCandidates.filter { $0.year == year }.sorted(by: >)
     }
 
     /// 关闭开关或校园通行证失效时只隐藏行，不会删除已经创建的课程。
@@ -226,22 +237,34 @@ struct CurriculumView: View
                 {
                     Section("浏览学期（不改当前学期）")
                     {
-                        ForEach(displaySemesterCandidates)
-                        { semester in
-                            Button
+                        ForEach(displaySemesterYears, id: \.self)
+                        { year in
+                            Menu
                             {
-                                selectDisplaySemester(semester)
+                                ForEach(displaySemesterCandidates(in: year))
+                                { semester in
+                                    Button
+                                    {
+                                        selectDisplaySemester(semester)
+                                    }
+                                    label:
+                                    {
+                                        if semester == activeDisplaySemester
+                                        {
+                                            Label(semester.title, systemImage: "checkmark")
+                                        }
+                                        else
+                                        {
+                                            Text(semester.title)
+                                        }
+                                    }
+                                }
                             }
                             label:
                             {
-                                if semester == activeDisplaySemester
-                                {
-                                    Label(semester.title, systemImage: "checkmark")
-                                }
-                                else
-                                {
-                                    Text(semester.title)
-                                }
+                                Text(verbatim: year == activeDisplaySemester.year
+                                     ? "\(year)-\(year + 1) 学年（当前）"
+                                     : "\(year)-\(year + 1) 学年")
                             }
                         }
                     }
@@ -322,7 +345,7 @@ struct CurriculumView: View
             }
         })
         {
-            CurriculumSettingView()
+            CurriculumSettingView(initialSemester: activeDisplaySemester)
                 .environmentObject(userinfo)
                 // 课表设置统一通过左上角叉号关闭，避免下滑误触。
                 .interactiveDismissDisabled()

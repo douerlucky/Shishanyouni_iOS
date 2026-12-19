@@ -98,7 +98,22 @@ struct CurriculumSemester: Codable, Hashable, Comparable, Identifiable
         return lhs.term < rhs.term
     }
 
-    /// 从入学学年开始连续 5 个学年，并确保当前学年也在候选内。
+    /// 以当前学年为中心，往前两个学年、往后两个学年，共 5 个学年。
+    static func nearbyYears(around year: Int) -> [Int]
+    {
+        Array((year - 2) ... (year + 2))
+    }
+
+    /// 以当前学年为中心的前后各两个学年，共 10 个学期。
+    static func nearbyCandidates(around year: Int) -> [CurriculumSemester]
+    {
+        nearbyYears(around: year).flatMap
+        {
+            [CurriculumSemester(year: $0, term: 1), CurriculumSemester(year: $0, term: 2)]
+        }
+    }
+
+    /// 从入学学年起连续 5 个学年，确保当前学年也在候选内（用于“入学起 5 年”导入计划）。
     static func candidateYears(
         enrollmentYear: Int?,
         on date: Date = Date(),
@@ -116,7 +131,7 @@ struct CurriculumSemester: Codable, Hashable, Comparable, Identifiable
         return years.sorted()
     }
 
-    /// 候选学年对应的 10 个学期（含当前学年时可能更多）。
+    /// 入学起 5 年对应的 10 个学期（用于批量导入）；界面选择器使用 `nearbyCandidates`。
     static func candidates(
         enrollmentYear: Int?,
         on date: Date = Date(),

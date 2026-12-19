@@ -20,6 +20,8 @@ final class CurriculumStore: ObservableObject
     static let storageKey = "curriculum_semesters_v2"
     /// 旧版单课表迁移是否已经完成。
     static let legacyMigrationKey = "curriculum_semesters_migrated_v1"
+    /// 一次性纠正旧版残留的、早于当前日期学期的“手选当前学期”。
+    private static let currentSemesterRebaseKey = "curriculum_current_semester_rebase_v1"
 
     typealias CurrentTimetableSync = @MainActor (CurriculumSemester, SemesterTimetable?, Bool) -> Void
 
@@ -57,7 +59,14 @@ final class CurriculumStore: ObservableObject
                 )
             }
 
-        if let manuallySelected = Self.loadManualSemester(defaults: defaults)
+        let inferred = CurriculumSemester.inferred(on: now())
+        let manuallySelected = Self.loadManualSemester(defaults: defaults)
+        // 旧版本可能把手选的旧学年一直当作“当前学期”，导致日期已经进入新学期后
+        // 仍停留在过去。升级后首次启动时纠正一次，之后用户的手选仍按原逻辑保留。
+        let shouldRebaseStaleManualSemester = !defaults.bool(forKey: Self.currentSemesterRebaseKey)
+            && manuallySelected.map { $0 < inferred } == true
+
+        if let manuallySelected, !shouldRebaseStaleManualSemester
         {
             currentYear = manuallySelected.year
             currentTerm = manuallySelected.term
@@ -65,11 +74,16 @@ final class CurriculumStore: ObservableObject
         }
         else
         {
-            let inferred = CurriculumSemester.inferred(on: now())
             currentYear = inferred.year
             currentTerm = inferred.term
             isUsingAutomaticSemester = true
+            if shouldRebaseStaleManualSemester
+            {
+                defaults.removeObject(forKey: PreferenceKey.curriculumCurrentYear)
+                defaults.removeObject(forKey: PreferenceKey.curriculumCurrentTerm)
+            }
         }
+        defaults.set(true, forKey: Self.currentSemesterRebaseKey)
 
         loadFromStorage()
         if migrateLegacy { migrateLegacyDataIfNeeded() }

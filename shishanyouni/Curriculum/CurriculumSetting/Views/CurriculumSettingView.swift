@@ -8,6 +8,14 @@ struct CurriculumSettingView: View
     @EnvironmentObject private var iapStore: IAPStore
     @EnvironmentObject private var curriculumStore: CurriculumStore
 
+    /// 打开设置时课表页正在显示的学期，作为“各学年设置”的默认目标。
+    @State private var settingsSemester: CurriculumSemester
+
+    init(initialSemester: CurriculumSemester)
+    {
+        _settingsSemester = State(initialValue: initialSemester)
+    }
+
     @AppStorage(PreferenceKey.showNoonPeriod) private var showNoonPeriod = false
     @AppStorage(PreferenceKey.showEveningPeriod) private var showEveningPeriod = false
     @AppStorage(PreferenceKey.scheduleNotificationMinutes) private var notificationMinutes: Int = 10
@@ -26,7 +34,7 @@ struct CurriculumSettingView: View
 
     private var availableYears: [Int]
     {
-        var years = Set(CurriculumSemester.candidateYears(enrollmentYear: enrollmentYear))
+        var years = Set(CurriculumSemester.nearbyYears(around: curriculumStore.currentYear))
         years.formUnion(curriculumStore.semesters.map(\.year))
         years.insert(curriculumStore.currentYear)
         return years.sorted(by: >)
@@ -67,6 +75,11 @@ struct CurriculumSettingView: View
         {
             SubscriptionView()
         }
+        .onChange(of: curriculumStore.currentSemester)
+        { newValue in
+            // 在设置页切换当前学年后，“各学年设置”也默认进入刚选中的学年。
+            settingsSemester = newValue
+        }
     }
 
     private var academicYearSection: some View
@@ -84,7 +97,7 @@ struct CurriculumSettingView: View
 
             NavigationLink
             {
-                AcademicYearSettingsView()
+                AcademicYearSettingsView(initialSemester: settingsSemester)
             }
             label:
             {
@@ -243,7 +256,7 @@ struct CurriculumSettingView: View
 
 #Preview
 {
-    CurriculumSettingView()
+    CurriculumSettingView(initialSemester: CurriculumSemester(year: 2025, term: 1))
         .environmentObject(userInfo())
         .environmentObject(IAPStore.preview(hasActiveSubscription: true))
         .environmentObject(CurriculumStore.shared)

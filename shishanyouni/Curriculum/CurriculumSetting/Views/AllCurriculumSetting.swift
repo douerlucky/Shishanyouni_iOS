@@ -59,7 +59,7 @@ struct AllCurriculumSetting: View
 
     private var semesterCandidates: [CurriculumSemester]
     {
-        var result = Set(CurriculumSemester.candidates(enrollmentYear: enrollmentYear))
+        var result = Set(CurriculumSemester.nearbyCandidates(around: curriculumStore.currentYear))
         result.formUnion(curriculumStore.semesters.map(\.semester))
         result.insert(curriculumStore.currentSemester)
         result.insert(activeSemester)

@@ -48,6 +48,8 @@ enum PreferenceKey
     static let curriculumCurrentYear = "curriculum_current_year"
     /// 课表手选的当前学期（Int，1/2）；两项都未设置时按日期推算。
     static let curriculumCurrentTerm = "curriculum_current_term"
+    /// 课表导入上次使用的来源；下次打开导入页时沿用。
+    static let curriculumImportSource = "curriculum_import_source"
     /// 学期开始日期时间戳（Double） - CurriculumView / CurriculumSettingView / Widget
     static let semesterStartDateTimestamp = "semesterStartDateTimestamp"
     /// 课表背景图片文件名 - CurriculumView / CurriculumSettingView / AllCurriculumSetting / Widget

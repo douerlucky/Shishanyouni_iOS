@@ -31,7 +31,7 @@ struct CurriculumImportView: View
     /// 导入成功后回报目标学期与导入来源提供的开学日期。
     let onImported: (CurriculumSemester, Date?) -> Void
 
-    @State private var source: CurriculumImportSource = .shishanyouni
+    @AppStorage(PreferenceKey.curriculumImportSource) private var importSourceRawValue = CurriculumImportSource.shishanyouni.rawValue
     @State private var scope: CurriculumImportScope = .single
     @State private var year: String
     @State private var term: String
@@ -60,6 +60,18 @@ struct CurriculumImportView: View
         _term = State(initialValue: String(initialSemester.term))
     }
 
+    /// 记住上次选择的导入来源，避免每次重复切换。
+    private var source: CurriculumImportSource
+    {
+        get { CurriculumImportSource(rawValue: importSourceRawValue) ?? .shishanyouni }
+        nonmutating set { importSourceRawValue = newValue.rawValue }
+    }
+
+    private var sourceBinding: Binding<CurriculumImportSource>
+    {
+        Binding(get: { source }, set: { source = $0 })
+    }
+
     private var enrollmentYear: Int?
     {
         guard userinfo.username.count >= 4,
@@ -71,8 +83,9 @@ struct CurriculumImportView: View
 
     private var availableYears: [String]
     {
-        var years = Set(CurriculumSemester.candidateYears(enrollmentYear: enrollmentYear))
+        var years = Set(CurriculumSemester.nearbyYears(around: curriculumStore.currentYear))
         years.insert(initialSemester.year)
+        years.formUnion(curriculumStore.semesters.map(\.year))
         return years.sorted().map(String.init)
     }
 
@@ -99,6 +112,32 @@ struct CurriculumImportView: View
         case .enrollmentPlan:
             return CurriculumSemester.fiveYearPlan(enrollmentYear: enrollmentYear)
         }
+    }
+
+    /// 单个学期成功导入后可一键继续下一个学期；完成第二学期后接下一学年的第一学期。
+    private var nextImportSemester: CurriculumSemester?
+    {
+        guard scope == .single, !isImporting,
+              importedSemesters.count == 1,
+              let imported = importedSemesters.first
+        else { return nil }
+
+        if imported.term == 1
+        {
+            return CurriculumSemester(year: imported.year, term: 2)
+        }
+
+        let nextYear = imported.year + 1
+        guard availableYears.contains(String(nextYear)) else { return nil }
+        return CurriculumSemester(year: nextYear, term: 1)
+    }
+
+    private func continueImportingNextSemester()
+    {
+        guard let next = nextImportSemester else { return }
+        year = String(next.year)
+        term = String(next.term)
+        beginImport()
     }
 
     private var scopeDescription: String
@@ -138,11 +177,13 @@ struct CurriculumImportView: View
     {
         NavigationStack
         {
+            ScrollViewReader
+            { proxy in
             Form
             {
                 Section("导入来源")
                 {
-                    DataSourceTabs(selection: $source)
+                    DataSourceTabs(selection: sourceBinding)
                     Text(source == .shishanyouni
                          ? "通过狮山有你获取课表。完成后可选择登录\(SchoolServiceName.academicPlatform)补充考核方式。"
                          : "使用\(SchoolServiceName.unifiedIdentity)账号直接登录\(SchoolServiceName.academicPlatform)。")
@@ -217,7 +258,27 @@ struct CurriculumImportView: View
                         Text(resultMessage)
                             .font(.subheadline)
                             .textSelection(.enabled)
+
+                        if let next = nextImportSemester
+                        {
+                            Button
+                            {
+                                continueImportingNextSemester()
+                            }
+                            label:
+                            {
+                                HStack
+                                {
+                                    Spacer()
+                                    Text("继续导入 \(next.title)")
+                                        .fontWeight(.semibold)
+                                    Spacer()
+                                }
+                            }
+                            .listRowSeparator(.hidden)
+                        }
                     }
+                    .id("importResult")
                 }
             }
             .navigationTitle("导入课表")
@@ -236,6 +297,13 @@ struct CurriculumImportView: View
                 {
                     importTask = Task { await supplementAssessmentMethods() }
                 }
+                if let next = nextImportSemester
+                {
+                    Button("继续导入 \(next.title)")
+                    {
+                        continueImportingNextSemester()
+                    }
+                }
                 Button("暂不补充", role: .cancel) {}
             }
             message:
@@ -244,6 +312,13 @@ struct CurriculumImportView: View
             }
             .alert("课表导入结果", isPresented: $showImportNotice)
             {
+                if let next = nextImportSemester
+                {
+                    Button("继续导入 \(next.title)")
+                    {
+                        continueImportingNextSemester()
+                    }
+                }
                 Button("确定", role: .cancel) {}
             }
             message: { Text(resultMessage) }
@@ -255,6 +330,15 @@ struct CurriculumImportView: View
                     onCancel: { dismissMFASheet(with: nil) },
                     onConfirm: { dismissMFASheet(with: mfaCode.trimmingCharacters(in: .whitespacesAndNewlines)) }
                 )
+            }
+            .onChange(of: resultMessage)
+            { newValue in
+                guard !newValue.isEmpty else { return }
+                withAnimation(.easeOut(duration: 0.25))
+                {
+                    proxy.scrollTo("importResult", anchor: .top)
+                }
+            }
             }
         }
         .shishanyouniMFA(backendMFA)

@@ -1,102 +1,13 @@
 import SwiftUI
 
-/// 各学年设置入口：按学年查看第一、第二学期的开学日期、课表导入和清除课程。
+/// 各学年设置：通过学期下拉框选择当前学年前后各两个学年的任意学期，管理开学日期、课表导入与清除课程。
 struct AcademicYearSettingsView: View
 {
-    @EnvironmentObject private var userinfo: userInfo
-    @EnvironmentObject private var curriculum: CurriculumStore
-
-    private var enrollmentYear: Int?
-    {
-        guard userinfo.username.count >= 4,
-              let year = Int(userinfo.username.prefix(4)),
-              (2000 ... 2100).contains(year)
-        else { return nil }
-        return year
-    }
-
-    private var availableYears: [Int]
-    {
-        var years = Set(CurriculumSemester.candidateYears(enrollmentYear: enrollmentYear))
-        years.formUnion(curriculum.semesters.map(\.year))
-        years.insert(curriculum.currentYear)
-        return years.sorted
-        { lhs, rhs in
-            if lhs == curriculum.currentYear { return true }
-            if rhs == curriculum.currentYear { return false }
-            return lhs > rhs
-        }
-    }
-
-    var body: some View
-    {
-        List
-        {
-            Section
-            {
-                ForEach(availableYears, id: \.self)
-                { year in
-                    NavigationLink
-                    {
-                        AcademicYearTermSettingsView(
-                            year: year,
-                            initialTerm: year == curriculum.currentYear ? curriculum.currentTerm : 1
-                        )
-                    }
-                    label:
-                    {
-                        HStack(alignment: .firstTextBaseline, spacing: 8)
-                        {
-                            VStack(alignment: .leading, spacing: 3)
-                            {
-                                Text(verbatim: "\(year)-\(year + 1) 学年")
-                                Text(summary(for: year))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            if year == curriculum.currentYear
-                            {
-                                Text("当前")
-                                    .font(.caption2.weight(.medium))
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-                }
-            }
-            header:
-            {
-                Text("选择学年")
-            }
-            footer:
-            {
-                Text("每个学年的第一、第二学期分别设置开学日期、导入课表和清除课程。")
-            }
-        }
-        .navigationTitle("各学年设置")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func summary(for year: Int) -> String
-    {
-        let first = curriculum.timetable(for: CurriculumSemester(year: year, term: 1))
-        let second = curriculum.timetable(for: CurriculumSemester(year: year, term: 2))
-        let firstText = first.map { "\($0.courses.count) 门" } ?? "暂无课表"
-        let secondText = second.map { "\($0.courses.count) 门" } ?? "暂无课表"
-        return "第一学期 \(firstText) · 第二学期 \(secondText)"
-    }
-}
-
-/// 单个学年的详细设置：在上下学期之间切换，管理开学日期、课表导入与清除课程。
-private struct AcademicYearTermSettingsView: View
-{
-    let year: Int
-    @State private var selectedTerm: Int
-
+    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var userinfo: userInfo
     @EnvironmentObject private var curriculumStore: CurriculumStore
 
+    @State private var selectedSemester: CurriculumSemester
     @State private var courses: [Course] = []
     @State private var tempStartDate: Date?
     @State private var hasLoadedSemester = false
@@ -108,21 +19,38 @@ private struct AcademicYearTermSettingsView: View
     @State private var showClearImportedConfirmation = false
     @State private var showClearManualConfirmation = false
     @State private var showClearAllConfirmation = false
+    @State private var hasPendingImportConfirmation = false
+    @State private var showExitConfirmation = false
 
-    init(year: Int, initialTerm: Int = 1)
+    init(initialSemester: CurriculumSemester)
     {
-        self.year = year
-        _selectedTerm = State(initialValue: (1 ... 2).contains(initialTerm) ? initialTerm : 1)
+        _selectedSemester = State(
+            initialValue: initialSemester.isValid ? initialSemester : CurriculumSemester.inferred(on: Date())
+        )
+    }
+
+    private var enrollmentYear: Int?
+    {
+        guard userinfo.username.count >= 4,
+              let year = Int(userinfo.username.prefix(4)),
+              (2000 ... 2100).contains(year)
+        else { return nil }
+        return year
+    }
+
+    /// 当前学年前后各两个学年的 10 个学期，再合并已保存的学期、当前学期和入口学期。
+    private var availableSemesters: [CurriculumSemester]
+    {
+        var result = Set(CurriculumSemester.nearbyCandidates(around: curriculumStore.currentYear))
+        result.formUnion(curriculumStore.semesters.map(\.semester))
+        result.insert(curriculumStore.currentSemester)
+        result.insert(selectedSemester)
+        return result.sorted(by: >)
     }
 
     private var semester: CurriculumSemester
     {
-        CurriculumSemester(year: year, term: selectedTerm)
-    }
-
-    private var academicYearTitle: String
-    {
-        "\(year)-\(year + 1) 学年"
+        selectedSemester
     }
 
     var body: some View
@@ -135,13 +63,44 @@ private struct AcademicYearTermSettingsView: View
             clearSection
             saveSection
         }
-        .navigationTitle(academicYearTitle)
+        .navigationTitle("各学年设置")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
+        .toolbar
+        {
+            ToolbarItem(placement: .navigationBarLeading)
+            {
+                Button(action: requestExit)
+                {
+                    Image(systemName: "chevron.left")
+                        .fontWeight(.medium)
+                }
+                .accessibilityLabel("返回")
+            }
+        }
+        .alert("是否保存当前设置？", isPresented: $showExitConfirmation)
+        {
+            Button("保存") { saveAndExit() }
+            Button("取消", role: .cancel) {}
+        }
+        message:
+        {
+            Text(hasPendingImportConfirmation
+                 ? "课表已导入，尚未手动保存。是否保存当前设置后离开？"
+                 : "当前有尚未保存的设置，是否保存后离开？")
+        }
         .sheet(isPresented: $showImportPicker)
         {
             CurriculumImportView(initialSemester: semester)
             { importedSemester, _ in
-                if importedSemester == semester
+                // 课表数据已写入；这里只提示用户是否完成本页的保存确认。
+                hasPendingImportConfirmation = true
+                // 导入可能来自“继续下一学期”，关闭导入页后跟着显示最后导入的学期。
+                if importedSemester != selectedSemester
+                {
+                    selectedSemester = importedSemester
+                }
+                else
                 {
                     loadTimetable()
                 }
@@ -155,7 +114,7 @@ private struct AcademicYearTermSettingsView: View
         {
             loadTimetableIfNeeded()
         }
-        .onChange(of: selectedTerm)
+        .onChange(of: selectedSemester)
         { _ in
             loadTimetable()
         }
@@ -167,21 +126,22 @@ private struct AcademicYearTermSettingsView: View
     {
         Section
         {
-            Picker("学期", selection: $selectedTerm)
+            Picker("学期", selection: $selectedSemester)
             {
-                Text("第一学期").tag(1)
-                Text("第二学期").tag(2)
+                ForEach(availableSemesters)
+                { semester in
+                    Text(semester.title).tag(semester)
+                }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            .pickerStyle(.menu)
         }
         header:
         {
-            Text("学期")
+            Text("选择学期")
         }
         footer:
         {
-            Text("开学日期、课表导入和清除课程只影响所选学期。")
+            Text("可选当前学年前后各两个学年的 10 个学期；下面的开学日期、课表导入和清除课程只影响所选学期。")
         }
     }
 
@@ -353,12 +313,17 @@ private struct AcademicYearTermSettingsView: View
         }
     }
 
+    private var hasPendingSaveChanges: Bool
+    {
+        hasUserSelectedDate || hasPendingImportConfirmation
+    }
+
     private var saveSection: some View
     {
         Section
         {
             AcceptButton("保存设置", action: saveSettings)
-                .disabled(!hasUserSelectedDate)
+                .disabled(!hasPendingSaveChanges)
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
@@ -462,10 +427,45 @@ private struct AcademicYearTermSettingsView: View
 
     private func saveSettings()
     {
-        guard hasUserSelectedDate, let tempStartDate else { return }
-        guard curriculumStore.saveSemesterStartDate(tempStartDate, for: semester) else { return }
-        hasUserSelectedDate = false
+        guard hasPendingSaveChanges else { return }
+        guard persistPendingSettings() else { return }
         showSaveConfirmation = true
+    }
+
+    private func requestExit()
+    {
+        if hasPendingSaveChanges
+        {
+            showExitConfirmation = true
+        }
+        else
+        {
+            dismiss()
+        }
+    }
+
+    private func saveAndExit()
+    {
+        if hasPendingSaveChanges
+        {
+            guard persistPendingSettings() else { return }
+        }
+        dismiss()
+    }
+
+    /// 保存已改动的开学日期，并清除“导入后待确认保存”的状态。
+    @discardableResult
+    private func persistPendingSettings() -> Bool
+    {
+        if hasUserSelectedDate
+        {
+            guard let tempStartDate,
+                  curriculumStore.saveSemesterStartDate(tempStartDate, for: semester)
+            else { return false }
+        }
+        hasUserSelectedDate = false
+        hasPendingImportConfirmation = false
+        return true
     }
 
     private var semesterStartDateBinding: Binding<Date>
@@ -507,11 +507,12 @@ private struct AcademicYearTermSettingsView: View
     }
 }
 
+
 #Preview
 {
     NavigationStack
     {
-        AcademicYearSettingsView()
+        AcademicYearSettingsView(initialSemester: CurriculumSemester(year: 2025, term: 1))
     }
     .environmentObject(userInfo())
     .environmentObject(CurriculumStore.shared)

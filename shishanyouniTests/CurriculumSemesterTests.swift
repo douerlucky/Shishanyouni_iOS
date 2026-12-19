@@ -64,6 +64,17 @@ struct CurriculumSemesterTests
         #expect(plan.last == CurriculumSemester(year: 2029, term: 2))
     }
 
+    @Test("学年候选以当前学年为中心，前后各两个学年")
+    func buildsCandidateYearsAroundCurrentYear()
+    {
+        #expect(CurriculumSemester.nearbyYears(around: 2025) == [2023, 2024, 2025, 2026, 2027])
+
+        let terms = CurriculumSemester.nearbyCandidates(around: 2025)
+        #expect(terms.count == 10)
+        #expect(terms.first == CurriculumSemester(year: 2023, term: 1))
+        #expect(terms.last == CurriculumSemester(year: 2027, term: 2))
+    }
+
     @Test("旧来源值 academic 解码为学校直连 direct")
     func decodesLegacyImportSource()
     {
@@ -194,6 +205,40 @@ struct CurriculumSemesterTests
         #expect(store.timetable(for: confirmed)?.year == 2025)
         #expect(store.timetable(for: confirmed)?.term == 2)
         #expect(defaults.bool(forKey: CurriculumStore.legacyMigrationKey))
+    }
+
+    @Test("旧版过时的手选当前学期升级后一次性恢复按日期自动")
+    func rebasesStaleManualSemesterFromOldVersion() throws
+    {
+        let suite = "CurriculumSemesterTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        // 模拟旧版本留下的手选 2025-2026 第一学期，而日期已经进入 2026-2027 第一学期。
+        defaults.set(2025, forKey: PreferenceKey.curriculumCurrentYear)
+        defaults.set(1, forKey: PreferenceKey.curriculumCurrentTerm)
+
+        let store = CurriculumStore(
+            defaults: defaults,
+            migrateLegacy: false,
+            now: { [self] in date(2026, 12, 19) },
+            currentTimetableSync: { _, _, _ in }
+        )
+        #expect(store.currentSemester == CurriculumSemester(year: 2026, term: 1))
+        #expect(store.isUsingAutomaticSemester)
+        #expect(defaults.object(forKey: PreferenceKey.curriculumCurrentYear) == nil)
+        #expect(defaults.object(forKey: PreferenceKey.curriculumCurrentTerm) == nil)
+
+        // 这次迁移只做一次；之后用户主动手选旧学期，重启仍会保留。
+        #expect(store.setCurrentSemester(year: 2025, term: 1))
+        let restoredStore = CurriculumStore(
+            defaults: defaults,
+            migrateLegacy: false,
+            now: { [self] in date(2026, 12, 19) },
+            currentTimetableSync: { _, _, _ in }
+        )
+        #expect(restoredStore.currentSemester == CurriculumSemester(year: 2025, term: 1))
+        #expect(!restoredStore.isUsingAutomaticSemester)
     }
 
     @Test("多学期课表与手选学期持久化，重启后恢复")
