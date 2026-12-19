@@ -15,7 +15,7 @@ import Foundation
 enum WidgetAppGroup
 {
     /// App 与 Widget 必须使用相同的 App Group，才能访问同一份 UserDefaults。
-    static let identifier = "group.com.lancang.shishanyouni"
+    static let identifier = "group.cn.edu.hzau.shishanyouni"
 
     /// 每次访问时再取，避免把可选的 App Group 容器缓存成错误状态。
     static var defaults: UserDefaults?
