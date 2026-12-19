@@ -220,7 +220,7 @@ struct CurriculumView: View
                 Button(action: { showSettings = true })
                 { Image(systemName: "gearshape").fontWeight(.medium) }
             }
-            ToolbarItemGroup(placement: .navigationBarTrailing)
+            ToolbarItem(placement: .principal)
             {
                 Menu
                 {
@@ -268,11 +268,26 @@ struct CurriculumView: View
                 }
                 label:
                 {
-                    Text(activeDisplaySemester.shortTitle)
-                        .font(.caption.weight(.medium))
+                    HStack(spacing: 5)
+                    {
+                        Text(activeDisplaySemester.shortTitle)
+                            .font(.system(size: 17, weight: .bold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .appTextOpacity()
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundStyle(.primary)
+                    .contentShape(Capsule())
                 }
+                .menuStyle(.button)
+                .modifier(CurriculumSemesterMenuButtonStyle())
                 .accessibilityLabel("浏览学期或切换当前学期")
-
+                .accessibilityValue(activeDisplaySemester.title)
+            }
+            ToolbarItemGroup(placement: .navigationBarTrailing)
+            {
                 Button(action: {
                     exportCurriculumAsImage(
                         courses: courses,
@@ -294,6 +309,7 @@ struct CurriculumView: View
                 }
             }
         }
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showSettings, onDismiss: {
             if pendingCurrentSemesterSync
             {
@@ -306,7 +322,7 @@ struct CurriculumView: View
             }
         })
         {
-            CurriculumSettingView(semester: activeDisplaySemester)
+            CurriculumSettingView()
                 .environmentObject(userinfo)
                 // 课表设置统一通过左上角叉号关闭，避免下滑误触。
                 .interactiveDismissDisabled()
@@ -576,9 +592,9 @@ struct CurriculumView: View
             .padding(.vertical, 8)
             .padding(.horizontal, 8)
             .curriculumGlassPanel(in: Capsule(), enabled: enableLiquidGlassEffect)
-            .overlay(alignment: .trailing)
+            .overlay(alignment: .top)
             {
-                // 右侧的小尾巴：“本周” & “开学周”
+                // 控制条上方：“本周” & “开学周”。放在上方避免遮挡周数切换箭头。
                 VStack(spacing: 6)
                 {
                     if canReturnToCurrentWeek
@@ -620,8 +636,10 @@ struct CurriculumView: View
                         ))
                     }
                 }
+                .fixedSize(horizontal: true, vertical: true)
+                .padding(.bottom, 8)
+                .alignmentGuide(.top) { $0[.bottom] }
                 .animation(.spring(response: 0.35, dampingFraction: 0.75), value: nowDisplayWeek)
-                .offset(x: 64)
             }
 
             .opacity(showBottomControls ? 1 : 0) // 不透明度渐变
@@ -809,6 +827,29 @@ struct CurriculumView: View
     private func weekText(from weekList: [Int]) -> String
     {
         weekList.sorted().map { "\($0)" }.joined(separator: ",") + "周"
+    }
+}
+
+/// 顶部学期选择器使用系统玻璃 Menu，与其他课表玻璃面板保持相同的无染色材质。
+private struct CurriculumSemesterMenuButtonStyle: ViewModifier
+{
+    @AppStorage(PreferenceKey.enableLiquidGlassEffect) private var glassEnabled = true
+
+    @ViewBuilder
+    func body(content: Content) -> some View
+    {
+        if #available(iOS 26.0, *), glassEnabled
+        {
+            content
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+        }
+        else
+        {
+            content
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+        }
     }
 }
 

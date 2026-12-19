@@ -298,6 +298,53 @@ struct CurriculumSemesterTests
         #expect(calls.last?.resetWeek == false)
     }
 
+    @Test("切换当前学年保留当前上下学期并立即刷新依赖项")
+    func switchingCurrentYearPreservesTerm() throws
+    {
+        let suite = "CurriculumSemesterTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var calls: [(semester: CurriculumSemester, timetable: SemesterTimetable?, resetWeek: Bool)] = []
+        let store = CurriculumStore(
+            defaults: defaults,
+            migrateLegacy: false,
+            now: { [self] in date(2025, 10, 1) },
+            currentTimetableSync: { semester, timetable, resetWeek in
+                calls.append((semester, timetable, resetWeek))
+            }
+        )
+        #expect(store.currentSemester == CurriculumSemester(year: 2025, term: 1))
+        #expect(store.setCurrentSemester(year: 2025, term: 2))
+
+        calls.removeAll()
+        let previousTerm = CurriculumSemester(year: 2024, term: 2)
+        #expect(store.setCurrentYear(2024))
+        #expect(store.currentSemester == previousTerm)
+        #expect(store.currentYear == 2024)
+        #expect(store.currentTerm == 2)
+        #expect(!store.isUsingAutomaticSemester)
+
+        let call = try #require(calls.last)
+        #expect(call.semester == previousTerm)
+        #expect(call.timetable == nil)
+        #expect(call.resetWeek)
+
+        calls.removeAll()
+        #expect(store.setCurrentYear(1800) == false)
+        #expect(store.currentSemester == previousTerm)
+        #expect(calls.isEmpty)
+
+        let restoredStore = CurriculumStore(
+            defaults: defaults,
+            migrateLegacy: false,
+            now: { [self] in date(2025, 10, 1) },
+            currentTimetableSync: { _, _, _ in }
+        )
+        #expect(restoredStore.currentSemester == previousTerm)
+        #expect(!restoredStore.isUsingAutomaticSemester)
+    }
+
     @Test("重导保留手动课程和可匹配的简称颜色优先级，已有开学日优先")
     func reimportPreservesManualAndMetadata() throws
     {

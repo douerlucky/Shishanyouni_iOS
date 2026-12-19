@@ -120,6 +120,13 @@ final class CurriculumStore: ObservableObject
         setCurrentSemester(year: semester.year, term: semester.term)
     }
 
+    /// 切换当前学年时沿用当前的上/下学期，并立即刷新所有课表联动。
+    @discardableResult
+    func setCurrentYear(_ year: Int) -> Bool
+    {
+        setCurrentSemester(year: year, term: currentTerm)
+    }
+
     /// 恢复按日期自动推算当前学期。
     func useAutomaticSemester()
     {
