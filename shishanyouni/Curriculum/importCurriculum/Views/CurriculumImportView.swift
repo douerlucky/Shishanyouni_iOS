@@ -145,31 +145,11 @@ struct CurriculumImportView: View
         switch scope
         {
         case .single:
-            return "只导入所选的一个学期。"
+            return "只导入当前选中的学期。"
         case .academicYear:
-            return "连续导入该学年的第一、第二学期。"
+            return "连续导入当前学年的第一、第二学期。"
         case .enrollmentPlan:
             return "从入学学年开始连续 5 年，共 10 个学期。"
-        }
-    }
-
-    private var yearPicker: some View
-    {
-        Picker("学年", selection: $year)
-        {
-            ForEach(availableYears, id: \.self)
-            { value in
-                Text(verbatim: "\(value)-\((Int(value) ?? 0) + 1)").tag(value)
-            }
-        }
-    }
-
-    private var termPicker: some View
-    {
-        Picker("学期", selection: $term)
-        {
-            Text("第一学期").tag("1")
-            Text("第二学期").tag("2")
         }
     }
 
@@ -207,15 +187,15 @@ struct CurriculumImportView: View
                 }
                 .disabled(isImporting)
 
-                Section("导入学期")
+                // 目标学期已在“各学年设置”页选好，这里只读展示，不再重复选择学年。
+                Section("导入目标")
                 {
                     switch scope
                     {
                     case .single:
-                        yearPicker
-                        termPicker
+                        LabeledContent("学期", value: targetSemester.title)
                     case .academicYear:
-                        yearPicker
+                        LabeledContent("学年", value: "\(targetSemester.year)-\(targetSemester.year + 1) 学年")
                     case .enrollmentPlan:
                         if let first = targetSemesters.first, let last = targetSemesters.last
                         {
@@ -223,7 +203,6 @@ struct CurriculumImportView: View
                         }
                     }
                 }
-                .disabled(isImporting)
 
                 Section
                 {
