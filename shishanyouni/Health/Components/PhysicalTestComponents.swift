@@ -1,9 +1,12 @@
 import SwiftUI
 
-let physicalTestReferenceTitle = "《国家学生体质健康标准（2014年修订）》"
-let physicalTestSectionSpacing: CGFloat = 20
-let physicalTestCardHorizontalPadding: CGFloat = 16
-let physicalTestCardInnerPadding: CGFloat = 16
+enum PhysicalTestLayout
+{
+    static let referenceTitle = "《国家学生体质健康标准（2014年修订）》"
+    static let sectionSpacing: CGFloat = 20
+    static let cardHorizontalPadding: CGFloat = 16
+    static let cardInnerPadding: CGFloat = 16
+}
 
 func getScoreColor(score: Double) -> Color
 {
@@ -94,7 +97,7 @@ struct DetailCard: View
                     .clipShape(Capsule())
             }
         }
-        .padding(physicalTestCardInnerPadding)
+        .padding(PhysicalTestLayout.cardInnerPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 20)
@@ -167,7 +170,7 @@ struct BMIDetailRow: View
 
             VStack(alignment: .leading, spacing: 4)
             {
-                Text("BMI 信息依据：\(physicalTestReferenceTitle)")
+                Text("BMI 信息依据：\(PhysicalTestLayout.referenceTitle)")
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
                 Link("查看 BMI 官方标准说明", destination: SchoolDirectAPI.physicalTestStandard)
@@ -176,7 +179,7 @@ struct BMIDetailRow: View
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         }
         .frame(minHeight: 168)
-        .padding(physicalTestCardInnerPadding)
+        .padding(PhysicalTestLayout.cardInnerPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 20)
@@ -241,5 +244,5 @@ struct PhysicalTestQueryButton: View
 
 #Preview
 {
-    PhysicalTestView().environmentObject(userInfo())
+    PhysicalTestView().environmentObject(User())
 }

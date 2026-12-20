@@ -111,7 +111,6 @@ struct AIChatView: View
 {
     @Environment(\.colorStyle) private var colorStyle
     @ObservedObject var vm: AIAssistantViewModel
-    let username: String
 
     @State private var input = ""
     @FocusState private var inputFocused: Bool
@@ -164,7 +163,7 @@ struct AIChatView: View
                     .padding()
                 }
                 .onChange(of: vm.chatMessages.count)
-                { _ in
+                {
                     if let last = vm.chatMessages.last
                     {
                         withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
@@ -194,7 +193,7 @@ struct AIChatView: View
             {
                 let text = input
                 input = ""
-                Task { await vm.sendChat(text, username: username) }
+                Task { await vm.sendChat(text) }
             } label:
             {
                 Image(systemName: "arrow.up.circle.fill")
@@ -244,6 +243,6 @@ private struct AIChatBubble: View
     NavigationStack
     {
         AIAssistantView()
-            .environmentObject(userInfo())
+            .environmentObject(User())
     }
 }

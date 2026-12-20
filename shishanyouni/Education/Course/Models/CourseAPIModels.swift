@@ -10,25 +10,25 @@ import Foundation
 
 
 // CourseInfo / CourseClassInfo 保留在课程模块，统一两种数据源供页面使用。
-// MARK: - CAS 响应模型
+// MARK: - 学校直连
 
-struct AllCourseResponse: Decodable
+struct DirectCourseSearchResponse: Decodable
 {
     let items: [CourseInfo]
 }
 
-struct CourseClassResponse: Decodable
+struct DirectCourseDetailResponse: Decodable
 {
     let kbList: [CourseClassInfo]
 }
 
-// MARK: - 狮山有你响应模型
+// MARK: - 狮山有你
 
-struct LionRubKeywordResponse: Decodable
+struct ShishanyouniCourseSearchResponse: Decodable
 {
     let msg: String?
     let code: Int
-    let data: [LionRubKeywordItem]?
+    let data: [ShishanyouniCourseSearchItem]?
     let success: Bool?
 
     var isSuccess: Bool
@@ -37,7 +37,7 @@ struct LionRubKeywordResponse: Decodable
     }
 }
 
-struct LionRubKeywordItem: Decodable
+struct ShishanyouniCourseSearchItem: Decodable
 {
     let id: Int
     let weekday: String?
@@ -57,11 +57,11 @@ struct LionRubKeywordItem: Decodable
     let teacherNum: Int?
 }
 
-struct LionRubDetailResponse: Decodable
+struct ShishanyouniCourseDetailResponse: Decodable
 {
     let msg: String?
     let code: Int
-    let data: LionRubDetailData?
+    let data: ShishanyouniCourseDetailData?
     let success: Bool?
 
     var isSuccess: Bool
@@ -70,13 +70,13 @@ struct LionRubDetailResponse: Decodable
     }
 }
 
-struct LionRubDetailData: Decodable
+struct ShishanyouniCourseDetailData: Decodable
 {
-    let rubList: [LionRubKeywordItem]?
-    let tableRes: [LionRubTableItem]?
+    let rubList: [ShishanyouniCourseSearchItem]?
+    let tableRes: [ShishanyouniCourseTableItem]?
 }
 
-struct LionRubTableItem: Decodable
+struct ShishanyouniCourseTableItem: Decodable
 {
     let day: Int
     let period: Int

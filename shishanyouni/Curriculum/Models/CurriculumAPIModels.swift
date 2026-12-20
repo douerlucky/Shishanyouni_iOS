@@ -50,7 +50,7 @@ struct TimetableModel: Decodable
             ?? container.decodeIfPresent(Int.self, forKey: .length) ?? 1
         day = try container.decode(Int.self, forKey: .day)
         term = try container.decodeIfPresent(String.self, forKey: .term)
-        colorRandom = try container.decodeIfPresent(Int.self, forKey: .colorRandom) ?? abs(name.hashValue % 32)
+        colorRandom = try container.decodeIfPresent(Int.self, forKey: .colorRandom) ?? CoursePalette.index(for: name)
         weeks = try container.decodeIfPresent(String.self, forKey: .weeks)
             ?? container.decodeIfPresent(String.self, forKey: .week)
         time = try container.decodeIfPresent(String.self, forKey: .time)

@@ -52,14 +52,13 @@ struct CurriculumAdvancedStatsView: View {
             dayPeriods[c.day, default: 0] += c.step * c.weekList.count
         }
         let peak = dayPeriods.max(by: { $0.value < $1.value }) ?? (1, 0)
-        let weekdays = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
         let avgDaily = totalWeeks > 0 ? Double(totalPeriods) / Double(totalWeeks * 7) : 0
 
         return SemesterOverview(
             totalCourses: courses.groupedForCourseManagement().count,
             totalPeriods: totalPeriods,
             totalHours: Double(totalPeriods) * 0.75,
-            peakDay: weekdays[(peak.key - 1) % 7],
+            peakDay: Weekday.title(for: peak.key) ?? "—",
             peakDayPeriods: peak.value,
             avgDailyPeriods: avgDaily,
             totalWeeksWithClasses: totalWeeks
@@ -323,7 +322,7 @@ struct CurriculumAdvancedStatsView: View {
             VStack(spacing: 2) {
                 HStack(spacing: 2) {
                     Text("").frame(width: 28)
-                    ForEach(["一", "二", "三", "四", "五", "六", "日"], id: \.self) { d in
+                    ForEach(Weekday.short, id: \.self) { d in
                         Text(d).font(.system(size: 10)).frame(maxWidth: .infinity)
                     }
                 }

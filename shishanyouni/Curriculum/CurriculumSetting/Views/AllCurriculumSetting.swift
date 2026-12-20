@@ -29,14 +29,13 @@ struct AllCurriculumSetting: View
     @State private var calendarAlertTitle = ""
     @State private var calendarAlertMessage = ""
     @State private var navigateToAdvancedStats = false
-    @AppStorage("scheduleBackgroundImageFilename") private var backgroundImageFilename: String = ""
-    @AppStorage("scheduleBackgroundOpacity") private var backgroundOpacity: Double = 0.2
+    @AppStorage(PreferenceKey.scheduleBackgroundImageFilename) private var backgroundImageFilename: String = ""
+    @AppStorage(PreferenceKey.backgroundImageOpacity) private var backgroundOpacity: Double = PaletteTheme.defaultBackgroundOpacity
     @Environment(\.colorStyle) private var colorStyle
     @AppStorage(PreferenceKey.showCampusPassFeatures) private var showCampusPassFeatures = true
 
     @EnvironmentObject var iapStore: IAPStore
     @EnvironmentObject private var curriculumStore: CurriculumStore
-    @EnvironmentObject private var userinfo: userInfo
 
     private var activeSemester: CurriculumSemester
     {
@@ -46,24 +45,6 @@ struct AllCurriculumSetting: View
     private var activeTimetable: SemesterTimetable?
     {
         curriculumStore.timetable(for: activeSemester)
-    }
-
-    private var enrollmentYear: Int?
-    {
-        guard userinfo.username.count >= 4,
-              let year = Int(userinfo.username.prefix(4)),
-              (2000 ... 2100).contains(year)
-        else { return nil }
-        return year
-    }
-
-    private var semesterCandidates: [CurriculumSemester]
-    {
-        var result = Set(CurriculumSemester.nearbyCandidates(around: curriculumStore.currentYear))
-        result.formUnion(curriculumStore.semesters.map(\.semester))
-        result.insert(curriculumStore.currentSemester)
-        result.insert(activeSemester)
-        return result.sorted(by: >)
     }
 
     private var calendarTitle: String
@@ -107,45 +88,6 @@ struct AllCurriculumSetting: View
 
             List
             {
-                Section
-                {
-                    HStack
-                    {
-                        Text("查看学期")
-                        Spacer()
-                        Menu
-                        {
-                            ForEach(semesterCandidates)
-                            { semester in
-                                Button
-                                {
-                                    selectSemester(semester)
-                                }
-                                label:
-                                {
-                                    if semester == activeSemester
-                                    {
-                                        Label(semester.title, systemImage: "checkmark")
-                                    }
-                                    else
-                                    {
-                                        Text(semester.title)
-                                    }
-                                }
-                            }
-                        }
-                        label:
-                        {
-                            HStack(spacing: 4)
-                            {
-                                Text(activeSemester.title)
-                                Image(systemName: "chevron.up.chevron.down")
-                                    .font(.caption)
-                            }
-                        }
-                    }
-                }
-
                 // 学期统计属于通行证内容；无通行证模式下连入口也不展示。
                 if !hidesCampusPassContent
                 {
@@ -244,10 +186,6 @@ struct AllCurriculumSetting: View
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .safeAreaInset(edge: .top)
-            {
-                Color.clear.frame(height: 60)
-            }
             .safeAreaInset(edge: .bottom)
             {
                 Color.clear.frame(height: 60)
@@ -258,6 +196,11 @@ struct AllCurriculumSetting: View
         .toolbar(.hidden, for: .tabBar)
         .toolbar
         {
+            ToolbarItem(placement: .principal)
+            {
+                CurriculumSemesterMenu(semester: activeSemester, select: selectSemester, title: "所有课程")
+            }
+
             // 导入、删除系统日历都是通行证工具；无通行证模式下隐藏整个入口。
             if !hidesCampusPassContent
             {
@@ -331,23 +274,30 @@ struct AllCurriculumSetting: View
             loadTimetable()
             loadBackgroundImage()
         }
+        .onChange(of: curriculumStore.studyPeriod, initial: true)
+        { _, period in
+            if let selectedSemester, !period.contains(year: selectedSemester.year, term: selectedSemester.term)
+            {
+                self.selectedSemester = nil
+            }
+        }
         .onChange(of: selectedSemester)
-        { _ in
+        { _, _ in
             loadTimetable()
         }
         .onChange(of: curriculumStore.currentSemester)
-        { _ in
+        { _, _ in
             if selectedSemester == nil
             {
                 loadTimetable()
             }
         }
         .onChange(of: curriculumStore.semesters)
-        { _ in
+        { _, _ in
             loadTimetable()
         }
         .onChange(of: backgroundImageFilename)
-        { _ in
+        { _, _ in
             loadBackgroundImage()
         }
         .sheet(item: $editingGroup, onDismiss: {
@@ -446,21 +396,19 @@ struct AllCurriculumSetting: View
     @ViewBuilder
     private func courseGroupCard(_ group: CourseGroup) -> some View
     {
-        let color = courseColor(for: group)
+        let color = colorStyle.courseColor(for: group.representative)
         VStack(alignment: .leading, spacing: 10)
         {
-            let shortName = group.shortName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-
             VStack(alignment: .leading, spacing: 2)
             {
-                Text(shortName.isEmpty ? group.name : shortName)
+                Text(group.displayName)
                     .font(.title2)
                     .fontWeight(.semibold)
                     .lineLimit(2)
                     .foregroundColor(.white)
                     .appTextOpacity()
 
-                if !shortName.isEmpty
+                if group.displayName != group.name
                 {
                     Text(group.name)
                         .font(.caption)
@@ -676,52 +624,9 @@ struct AllCurriculumSetting: View
         }
     }
 
-    private func courseColor(for group: CourseGroup) -> Color
-    {
-        // 和 CurriculumView 保持一致：优先用户自定义颜色
-        if let hex = group.courses.first?.customColorHex, let custom = Color(hex: hex)
-        {
-            return custom
-        }
-
-        // 用课程名固定 hash 取色：同一门课无论列表顺序怎么变都保持同色。
-        if let course = group.courses.first,
-           let color = colorStyle.courseColor(for: course.colorRandom)
-        {
-            return color
-        }
-
-        // 和 CurriculumView 同一套调色板
-        let colors: [Color] = [
-            .blue, .green, .orange, .purple,
-            .pink, .red, .yellow, .gray,
-            .teal, .indigo, .cyan, .mint,
-            .brown,
-            Color.adaptive(light: Color(red: 0.5, green: 0.2, blue: 0.8), dark: Color(red: 0.65, green: 0.35, blue: 0.88)),
-            Color.adaptive(light: Color(red: 0.9, green: 0.3, blue: 0.5), dark: Color(red: 0.94, green: 0.45, blue: 0.60)),
-            Color.adaptive(light: Color(red: 0.2, green: 0.6, blue: 0.4), dark: Color(red: 0.35, green: 0.70, blue: 0.50)),
-            Color.adaptive(light: Color(red: 0.4, green: 0.7, blue: 0.9), dark: Color(red: 0.55, green: 0.78, blue: 0.92)),
-            Color.adaptive(light: Color(red: 0.7, green: 0.5, blue: 0.9), dark: Color(red: 0.78, green: 0.60, blue: 0.92)),
-            Color.adaptive(light: Color(red: 0.9, green: 0.6, blue: 0.4), dark: Color(red: 0.94, green: 0.68, blue: 0.50)),
-            Color.adaptive(light: Color(red: 0.5, green: 0.8, blue: 0.6), dark: Color(red: 0.60, green: 0.85, blue: 0.68)),
-            Color.adaptive(light: Color(red: 0.9, green: 0.5, blue: 0.6), dark: Color(red: 0.94, green: 0.60, blue: 0.68)),
-            Color.adaptive(light: Color(red: 0.6, green: 0.4, blue: 0.7), dark: Color(red: 0.72, green: 0.52, blue: 0.78)),
-            Color.adaptive(light: Color(red: 0.3, green: 0.5, blue: 0.7), dark: Color(red: 0.45, green: 0.62, blue: 0.78)),
-            Color.adaptive(light: Color(red: 0.8, green: 0.6, blue: 0.3), dark: Color(red: 0.88, green: 0.68, blue: 0.42)),
-            Color.adaptive(light: Color(red: 0.2, green: 0.3, blue: 0.5), dark: Color(red: 0.38, green: 0.48, blue: 0.65)),
-            Color.adaptive(light: Color(red: 0.3, green: 0.5, blue: 0.3), dark: Color(red: 0.45, green: 0.62, blue: 0.42)),
-            Color.adaptive(light: Color(red: 0.6, green: 0.3, blue: 0.2), dark: Color(red: 0.75, green: 0.48, blue: 0.38)),
-            Color.adaptive(light: Color(red: 0.5, green: 0.2, blue: 0.4), dark: Color(red: 0.68, green: 0.38, blue: 0.55)),
-            Color.adaptive(light: Color(red: 0.2, green: 0.5, blue: 0.5), dark: Color(red: 0.38, green: 0.62, blue: 0.62)),
-            Color.adaptive(light: Color(red: 0.5, green: 0.4, blue: 0.2), dark: Color(red: 0.65, green: 0.55, blue: 0.35)),
-            Color.adaptive(light: Color(red: 0.4, green: 0.2, blue: 0.5), dark: Color(red: 0.58, green: 0.38, blue: 0.65)),
-            Color.adaptive(light: Color(red: 0.6, green: 0.2, blue: 0.3), dark: Color(red: 0.75, green: 0.38, blue: 0.48)),
-        ]
-        return colors[(group.courses.first?.colorRandom ?? 0) % colors.count]
-    }
-
     private func selectSemester(_ semester: CurriculumSemester)
     {
+        guard curriculumStore.availableSemesters.contains(semester) else { return }
         selectedSemester = semester == curriculumStore.currentSemester ? nil : semester
     }
 
@@ -894,5 +799,5 @@ struct AllCurriculumSetting: View
     AllCurriculumSetting()
         .environmentObject(IAPStore.preview(hasActiveSubscription: true))
         .environmentObject(CurriculumStore.shared)
-        .environmentObject(userInfo())
+        .environmentObject(User())
 }

@@ -34,7 +34,6 @@ struct SectionHeader: View
 
 struct ScheduleEmptyState: View
 {
-    @AppStorage("enableLiquidGlassEffect") private var enableLiquidGlassEffect: Bool = false
 
     let systemImage: String
     let title: String
@@ -61,7 +60,6 @@ struct ScheduleEmptyState: View
         .padding(.vertical, 28)
         .padding(.horizontal, 16)
         .optionalLiquidGlass(
-            enabled: enableLiquidGlassEffect,
             cornerRadius: 18,
             fallback: Color(.secondarySystemBackground).opacity(0.88)
         )
@@ -73,7 +71,6 @@ struct ScheduleEmptyState: View
 
 struct PersonalEventRow: View
 {
-    @AppStorage("enableLiquidGlassEffect") private var enableLiquidGlassEffect: Bool = false
     @Environment(\.colorStyle) private var colorStyle
 
     let event: Event
@@ -154,7 +151,6 @@ struct PersonalEventRow: View
         .padding(.vertical, 6)
         .padding(.horizontal, 12)
         .optionalLiquidGlass(
-            enabled: enableLiquidGlassEffect,
             cornerRadius: 16,
             fallback: Color(.secondarySystemBackground).opacity(0.9)
         )

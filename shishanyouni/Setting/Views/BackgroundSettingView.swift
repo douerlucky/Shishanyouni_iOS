@@ -2,10 +2,10 @@ import SwiftUI
 import PhotosUI
 
 private let pageConfigs: [PageBackgroundConfig] = [
-    PageBackgroundConfig(key: "curriculumBackgroundEnabled", label: "课表", icon: "calendar"),
-    PageBackgroundConfig(key: "homeBackgroundEnabled", label: "首页", icon: "house.fill"),
-    PageBackgroundConfig(key: "scheduleBackgroundEnabled", label: "日程", icon: "calendar.badge.clock"),
-    PageBackgroundConfig(key: "profileBackgroundEnabled", label: "我的", icon: "person.fill"),
+    PageBackgroundConfig(key: PreferenceKey.curriculumBackgroundEnabled, label: "课表", icon: "calendar"),
+    PageBackgroundConfig(key: PreferenceKey.homeBackgroundEnabled, label: "首页", icon: "house.fill"),
+    PageBackgroundConfig(key: PreferenceKey.scheduleBackgroundEnabled, label: "日程", icon: "calendar.badge.clock"),
+    PageBackgroundConfig(key: PreferenceKey.profileBackgroundEnabled, label: "我的", icon: "person.fill"),
 ]
 
 struct BackgroundSettingView: View
@@ -13,17 +13,17 @@ struct BackgroundSettingView: View
     // 共享参数
     @AppStorage(PreferenceKey.scheduleBackgroundImageFilename) private var backgroundImageFilename: String = ""
     /// 只控制用户选择的图片，不会让文字或卡片一起变淡。
-    @AppStorage(PreferenceKey.backgroundImageOpacity) private var backgroundImageOpacity: Double = 0.2
+    @AppStorage(PreferenceKey.backgroundImageOpacity) private var backgroundImageOpacity: Double = PaletteTheme.defaultBackgroundOpacity
     /// 只控制文字，不影响图标与组件底板。
-    @AppStorage(PreferenceKey.textOpacity) private var textOpacity: Double = 1.0
+    @AppStorage(PreferenceKey.textOpacity) private var textOpacity: Double = PreferenceDefaults.textOpacity
     /// 只控制底板（包括玻璃），不对整块组件或页面应用 opacity。
-    @AppStorage(PreferenceKey.componentOpacity) private var componentOpacity: Double = 1.0
-    @AppStorage(PreferenceKey.enableLiquidGlassEffect) private var enableLiquidGlassEffect: Bool = true
+    @AppStorage(PreferenceKey.componentOpacity) private var componentOpacity: Double = PreferenceDefaults.componentOpacity
+    @AppStorage(PreferenceKey.enableLiquidGlassEffect) private var enableLiquidGlassEffect: Bool = PreferenceDefaults.liquidGlassEnabled
 
     // 各页面单独开关
-    @AppStorage("curriculumBackgroundEnabled") private var curriculumEnabled = true
-    @AppStorage("homeBackgroundEnabled") private var homeEnabled = false
-    @AppStorage("scheduleBackgroundEnabled") private var scheduleEnabled = false
+    @AppStorage(PreferenceKey.curriculumBackgroundEnabled) private var curriculumEnabled = true
+    @AppStorage(PreferenceKey.homeBackgroundEnabled) private var homeEnabled = false
+    @AppStorage(PreferenceKey.scheduleBackgroundEnabled) private var scheduleEnabled = false
     @AppStorage(PreferenceKey.profileBackgroundEnabled) private var profileEnabled = false
 
     @State private var selectedPhotoItem: PhotosPickerItem?
@@ -44,7 +44,7 @@ struct BackgroundSettingView: View
                         .frame(maxWidth: .infinity)
                         .fontWeight(.semibold)
                 }
-                .onChange(of: selectedPhotoItem) { newItem in
+                .onChange(of: selectedPhotoItem) { _, newItem in
                     guard let item = newItem else { return }
                     Task {
                         if let data = try? await item.loadTransferable(type: Data.self),
@@ -178,10 +178,10 @@ struct BackgroundSettingView: View
     {
         switch key
         {
-        case "curriculumBackgroundEnabled": return $curriculumEnabled
-        case "homeBackgroundEnabled": return $homeEnabled
-        case "scheduleBackgroundEnabled": return $scheduleEnabled
-        case "profileBackgroundEnabled": return $profileEnabled
+        case PreferenceKey.curriculumBackgroundEnabled: return $curriculumEnabled
+        case PreferenceKey.homeBackgroundEnabled: return $homeEnabled
+        case PreferenceKey.scheduleBackgroundEnabled: return $scheduleEnabled
+        case PreferenceKey.profileBackgroundEnabled: return $profileEnabled
         default: return .constant(false)
         }
     }

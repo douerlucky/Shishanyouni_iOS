@@ -44,7 +44,7 @@ enum AcademicCurriculumImporter
                 step: periods.upperBound - periods.lowerBound + 1,
                 room: nonempty(item.cdmc), teacher: nonempty(item.xm),
                 weekList: weeks, weeks: item.zcd, term: semester,
-                colorRandom: colorIndex(for: name), customColorHex: nil, isManual: false,
+                colorRandom: CoursePalette.index(for: name), customColorHex: nil, isManual: false,
                 assessmentMethod: nonempty(item.khfsmc), courseType: .regular
             ))
         }
@@ -68,7 +68,7 @@ enum AcademicCurriculumImporter
                 id: stableID(["academic", idSemester, "other", name, teacher ?? "", weeks.map(String.init).joined(separator: ",")]),
                 name: name, day: 0, start: 0, step: 0, room: nil, teacher: teacher,
                 weekList: weeks, weeks: weekText, term: semester,
-                colorRandom: colorIndex(for: name), customColorHex: nil, isManual: false,
+                colorRandom: CoursePalette.index(for: name), customColorHex: nil, isManual: false,
                 courseType: .other
             ))
         }
@@ -99,10 +99,5 @@ enum AcademicCurriculumImporter
     {
         // 长度前缀避免课程名里出现分隔符时产生 ID 碰撞；不使用跨启动变化的 hashValue。
         parts.map { "\($0.utf8.count):\($0)" }.joined(separator: "|")
-    }
-
-    private static func colorIndex(for name: String) -> Int
-    {
-        name.utf8.reduce(0) { ($0 * 31 + Int($1)) % 32 }
     }
 }

@@ -22,7 +22,7 @@ struct DebugRoom: View
 
     @State var cookieInput: String = ""
 
-    @EnvironmentObject var userinfo: userInfo
+    @EnvironmentObject var user: User
 
     private let loginURL = URL(string: SchoolDirectAPI.casPortalLoginURL)!
 
@@ -59,7 +59,7 @@ struct DebugRoom: View
 
                 VStack(spacing: 12)
                 {
-                    TextField("学号", text: $userinfo.username)
+                    TextField("学号", text: $user.account.school_id)
                         .textFieldStyle(.roundedBorder)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
@@ -68,7 +68,7 @@ struct DebugRoom: View
                         .font(.headline)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                    TextField("输入原始密码", text: $userinfo.plainPassword)
+                    TextField("输入原始密码", text: $user.account.plainPassword)
                         .textFieldStyle(.roundedBorder)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
@@ -77,15 +77,15 @@ struct DebugRoom: View
                     {
                         // 调试页使用与成绩、课表等狮山有你接口一致的 RSA 公钥。
                         // CAS、南湖跑等旧链路仍在下方单独使用学校公钥。
-                        userinfo.performShishanyouniEncryption()
+                        user.account.performShishanyouniEncryption()
                         print("✅ 狮山有你 RSA 加密成功（密文已生成，未输出明文）")
                     }
                     .nativeGlassButtonStyle()
 
                     Button("设定该学号密码")
                     {
-                        userinfo.performSchoolEncryption()
-                        userinfo.debugprint()
+                        user.account.performSchoolEncryption()
+                        user.account.debugprint()
                     }
                     .nativeGlassButtonStyle()
                 }
@@ -95,13 +95,13 @@ struct DebugRoom: View
 
                 Button("当前学号密码")
                 {
-                    userinfo.debugprint()
+                    user.account.debugprint()
                 }
 
                 VStack(alignment: .leading, spacing: 10)
                 {
                     Toggle("MFA 使用随机 fpVisitorId（更容易触发 need=true）", isOn: $randomFPVisitorEnabled)
-                        .onChange(of: randomFPVisitorEnabled) { newValue in
+                        .onChange(of: randomFPVisitorEnabled) { _, newValue in
                             CASClientEnvironment.setRandomFPVisitorEnabled(newValue)
                         }
 
@@ -130,20 +130,20 @@ struct DebugRoom: View
                 .background(Color.orange.opacity(0.08))
                 .cornerRadius(12)
 
-                // MARK: - 课表接口测试（lion API，无需 CAS）
+                // MARK: - 课表接口测试（狮山有你，无需 CAS）
 
                 Button("测试查询课表接口")
                 {
-                    // lion 课表接口要求使用狮山有你公钥生成的密文，不再直接提交明文密码。
-                    userinfo.performShishanyouniEncryption()
+                    // 课表接口要求使用狮山有你公钥生成的密文。
+                    user.account.performShishanyouniEncryption()
                     Task
                     {
                         do
                         {
                             print("🚀 开始测试课表接口...")
                             let (courses, startDate) = try await ShishanyouniCurriculumImporter.fetchCourses(
-                                username: userinfo.username,
-                                encryptedPassword: userinfo.encryptedPasswordShishanyouni,
+                                username: user.account.school_id,
+                                encryptedPassword: user.account.encryptedPasswordShishanyouni,
                                 year:     "2025",
                                 term:     "2"
                             )
@@ -168,8 +168,8 @@ struct DebugRoom: View
                         {
                             print("🚀 开始测试 CAS 登录 + MFA...")
                             let result = try await casBinder.bind(
-                                username: userinfo.username,
-                                password: userinfo.encryptedPasswordSchool,
+                                username: user.account.school_id,
+                                password: user.account.encryptedPasswordSchool,
                                 mfaCodeProvider: { phone in
                                     await requestMFACode(maskedPhone: phone)
                                 }
@@ -192,8 +192,8 @@ struct DebugRoom: View
                         {
                             print("🚀 开始测试南湖跑接口...")
                             let cookie = try await nanhurunquery.loginAndGetRunCookie(
-                                username: userinfo.username,
-                                rsaPassword: userinfo.encryptedPasswordSchool,
+                                username: user.account.school_id,
+                                rsaPassword: user.account.encryptedPasswordSchool,
                                 mfaCodeProvider: { phone in
                                     await requestMFACode(maskedPhone: phone)
                                 }
@@ -220,8 +220,8 @@ struct DebugRoom: View
                         {
                             print("🚀 开始测试电费接口...")
                             _ = try await electrictyquery.loginAndGetToken(
-                                username: userinfo.username,
-                                rsaPassword: userinfo.encryptedPasswordSchool,
+                                username: user.account.school_id,
+                                rsaPassword: user.account.encryptedPasswordSchool,
                                 mfaCodeProvider: { phone in
                                     await requestMFACode(maskedPhone: phone)
                                 }
@@ -306,5 +306,5 @@ struct DebugRoom: View
 #Preview
 {
     DebugRoom()
-        .environmentObject(userInfo())
+        .environmentObject(User())
 }

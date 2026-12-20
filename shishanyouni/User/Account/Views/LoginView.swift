@@ -3,7 +3,7 @@ import UIKit
 
 struct LoginView: View
 {
-    @EnvironmentObject var userinfo: userInfo
+    @EnvironmentObject var user: User
     @Environment(\.dismiss) private var dismiss
 
     @State private var username: String = ""
@@ -19,7 +19,7 @@ struct LoginView: View
     @State private var mfaCode = ""
     @State private var mfaContinuation: CheckedContinuation<String?, Never>?
     @StateObject private var backendMFA = ShishanyouniMFAPresenter()
-    @AppStorage("login_binding_source") private var bindingSourceRawValue = LoginBindingSource.shishanyouni.rawValue
+    @AppStorage(PreferenceKey.loginBindingSource) private var bindingSourceRawValue = LoginBindingSource.shishanyouni.rawValue
 
     private var bindingSource: LoginBindingSource
     {
@@ -150,10 +150,10 @@ struct LoginView: View
                             defer { isLoading = false }
                             if bindingSource == .cas, TestAccount.matches(username: username, password: password)
                             {
-                                if !userinfo.username.isEmpty, userinfo.username != username
+                                if !user.account.school_id.isEmpty, user.account.school_id != username
                                 {
-                                    _ = await ShishanyouniV3Session.shared.signOut(username: userinfo.username)
-                                    userinfo.nickname = ""
+                                    _ = await ShishanyouniV3Session.shared.signOut(username: user.account.school_id)
+                                    user.account.nickname = ""
                                 }
                                 completeTestAccountBinding()
                                 return
@@ -196,44 +196,44 @@ struct LoginView: View
 
                             let isBound = bindingResult.0
 
-                            if isBound, !userinfo.username.isEmpty, userinfo.username != username
+                            if isBound, !user.account.school_id.isEmpty, user.account.school_id != username
                             {
-                                _ = await ShishanyouniV3Session.shared.signOut(username: userinfo.username)
+                                _ = await ShishanyouniV3Session.shared.signOut(username: user.account.school_id)
                             }
 
                             await MainActor.run
                             {
                                 if isBound
                                 {
-                                    if userinfo.username != username
+                                    if user.account.school_id != username
                                     {
                                         // 首次绑定时保留游客自己设置的昵称；切换账号仍清除旧账号昵称。
-                                        if !userinfo.username.isEmpty { userinfo.nickname = "" }
-                                        userinfo.updateBindingStatus(casBound: false, shishanyouniBound: false)
+                                        if !user.account.school_id.isEmpty { user.account.nickname = "" }
+                                        user.account.updateBindingStatus(casBound: false, shishanyouniBound: false)
                                     }
-                                    userinfo.username = username
-                                    userinfo.plainPassword = password
+                                    user.account.school_id = username
+                                    user.account.plainPassword = password
                                     if let schoolPassword
                                     {
-                                        userinfo.encryptedPasswordSchool = schoolPassword
+                                        user.account.encryptedPasswordSchool = schoolPassword
                                     }
                                     if let shishanyouniPassword
                                     {
-                                        userinfo.encryptedPasswordShishanyouni = shishanyouniPassword
+                                        user.account.encryptedPasswordShishanyouni = shishanyouniPassword
                                     }
 
                                     switch selectedSource
                                     {
                                     case .shishanyouni:
-                                        userinfo.updateBindingStatus(casBound: userinfo.isCASBound, shishanyouniBound: true)
+                                        user.account.updateBindingStatus(casBound: user.account.isCASBound, shishanyouniBound: true)
                                     case .cas:
-                                        userinfo.updateBindingStatus(casBound: true, shishanyouniBound: userinfo.isShishanyouniBound)
+                                        user.account.updateBindingStatus(casBound: true, shishanyouniBound: user.account.isShishanyouniBound)
                                     }
                                 }
 
                                 if isBound
                                 {
-                                    userinfo.saveUserInfo(rememberPassword: rememberPassword)
+                                    user.account.save(rememberPassword: rememberPassword)
                                 }
 
                                 let alert = buildSingleBindingAlert(
@@ -264,7 +264,7 @@ struct LoginView: View
                 AccountBindingStatusCards()
                     .padding(.horizontal, 20)
 
-                if !userinfo.username.isEmpty
+                if !user.account.school_id.isEmpty
                 {
                     Button(role: .destructive)
                     {
@@ -285,7 +285,7 @@ struct LoginView: View
                         {
                             Task
                             {
-                                await userinfo.clearUserInfo()
+                                await user.account.clear()
                                 username = ""
                                 password = ""
                             }
@@ -322,11 +322,11 @@ struct LoginView: View
         .onAppear
         {
             // 自动填充保存的学号和密码
-            if !userinfo.username.isEmpty
+            if !user.account.school_id.isEmpty
             {
-                username = userinfo.username
-                password = userinfo.plainPassword
-                rememberPassword = userinfo.remembersPassword
+                username = user.account.school_id
+                password = user.account.plainPassword
+                rememberPassword = user.account.remembersPassword
             }
         }
         .alert(alertTitle, isPresented: $showAlert)
@@ -402,9 +402,9 @@ extension LoginView {
     @MainActor
     private func completeTestAccountBinding()
     {
-        TestAccount.apply(to: userinfo)
+        TestAccount.apply(to: user.account)
 
-        userinfo.saveUserInfo(rememberPassword: rememberPassword)
+        user.account.save(rememberPassword: rememberPassword)
         let alert = buildSingleBindingAlert(source: .cas, isBound: true, message: nil)
         alertTitle = alert.0
         alertMessage = alert.1
@@ -494,5 +494,5 @@ final class PreviewTextField: UITextField {
 #Preview
 {
     LoginView()
-        .environmentObject(userInfo())
+        .environmentObject(User())
 }

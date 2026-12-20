@@ -4,6 +4,7 @@ import SwiftUI
 struct FeatureAuthorizationSheet: View
 {
     let scope: FeatureAuthorizationScope
+    let additionalScope: FeatureAuthorizationScope?
     /// 在设置中开启开关意味着记住授权；正常进入功能时仍由用户自行选择。
     let remembersOnApproval: Bool
     let onAuthorize: (_ remember: Bool) -> Void
@@ -14,11 +15,13 @@ struct FeatureAuthorizationSheet: View
 
     init(
         scope: FeatureAuthorizationScope,
+        additionalScope: FeatureAuthorizationScope? = nil,
         remembersOnApproval: Bool = false,
         onAuthorize: @escaping (_ remember: Bool) -> Void
     )
     {
         self.scope = scope
+        self.additionalScope = additionalScope
         self.remembersOnApproval = remembersOnApproval
         self.onAuthorize = onAuthorize
     }
@@ -63,7 +66,7 @@ struct FeatureAuthorizationSheet: View
 
             VStack(spacing: 4)
             {
-                Text(scope.displayName)
+                Text(additionalScope.map { "\(scope.displayName)与\($0.displayName)" } ?? scope.displayName)
                     .font(.system(size: 22, weight: .bold, design: .rounded))
                     .foregroundStyle(.primary)
 
@@ -73,7 +76,8 @@ struct FeatureAuthorizationSheet: View
             }
             .multilineTextAlignment(.center)
 
-            Label(scope.sourceDescription, systemImage: "arrow.triangle.branch")
+            Label([scope, additionalScope].compactMap { $0?.sourceDescription }.joined(separator: "\n"),
+                  systemImage: "arrow.triangle.branch")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

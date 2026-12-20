@@ -56,28 +56,33 @@ struct APIModelTests
     func gradeResponsesKeepOptionalFields() throws
     {
         let gradeJSON = #"{"jxb_id":"class-1","kcmc":"线性代数","xf":"3","cj":"90","jd":"4.0"}"#
-        let direct = try decode(TeachingSystemGradeResponse.self, json: "{\"items\":[\(gradeJSON)]}")
-        let lion = try decode(LionGradeResponse.self, json: "{\"code\":2,\"data\":[\(gradeJSON)]}")
+        let direct = try decode(DirectGradeResponse.self, json: "{\"items\":[\(gradeJSON)]}")
+        let shishanyouni = try decode(ShishanyouniGradeResponse.self, json: "{\"code\":2,\"data\":[\(gradeJSON)]}")
         #expect(direct.items.first?.kcmc == "线性代数")
-        #expect(lion.data?.first?.cj == "90")
-        #expect(lion.data?.first?.xh_id == nil)
-        #expect(lion.data?.first?.effectiveQuerySource == .shishanyouni)
+        #expect(shishanyouni.data?.first?.cj == "90")
+        #expect(shishanyouni.data?.first?.xh_id == nil)
+        #expect(shishanyouni.data?.first?.effectiveQuerySource == .shishanyouni)
     }
 
     @Test("考试响应区分教务记录和狮山有你原始数据")
     func examResponsesDecodeBothSources() throws
     {
-        let direct = try decode(ExamResponse.self, json: """
-        {"items":[{"row_id":8,"kcmc":"线性代数","ksmc":"期末考试","kssj":"2027-01-10(08:00-10:00)","cdmc":"三教A101"}]}
+        let direct = try decode(DirectExamResponse.self, json: """
+        {"items":[{"row_id":8,"kcmc":"线性代数","ksmc":"期末考试","kssj":"2027-01-10(08:00-10:00)","cdmc":"三教A101","zwh":"08"}]}
         """)
         #expect(direct.items.first?.id == "8")
         #expect(direct.items.first?.querySource == .cas)
+        #expect(direct.items.first?.zwh == "08")
 
-        let lion = try decode(LionExamResponse.self, json: """
+        let shishanyouni = try decode(ShishanyouniExamResponse.self, json: """
         {"code":2,"data":[{"kcmc":"线性代数","ksmc":"期末考试","kssj":"2027-01-10(08:00-10:00)","cdmc":null}]}
         """)
-        #expect(lion.isSuccess)
-        #expect(lion.data?.first?.cdmc == nil)
+        #expect(shishanyouni.isSuccess)
+        let item = try #require(shishanyouni.data?.first)
+        let exam = Exam(from: item)
+        #expect(exam.querySource == .shishanyouni)
+        #expect(exam.cdmc == nil)
+        #expect(exam.zwh == nil)
     }
 
     @Test("V3 响应兼容数字和字符串状态码，先读错误包装再解业务数据")
@@ -139,25 +144,25 @@ struct APIModelTests
     @Test("课程列表和详情响应保留各自的数据格式")
     func courseResponsesDecode() throws
     {
-        let direct = try decode(AllCourseResponse.self, json: """
+        let direct = try decode(DirectCourseSearchResponse.self, json: """
         {"items":[{"row_id":"1","kch_id":"course-1","kch":"001","kcmc":"线性代数","xnm":"2026","xqm":"3"}]}
         """)
-        let classes = try decode(CourseClassResponse.self, json: #"{"kbList":[{"jxb_id":"class-1","jxbmc":"线性代数-1"}]}"#)
+        let classes = try decode(DirectCourseDetailResponse.self, json: #"{"kbList":[{"jxb_id":"class-1","jxbmc":"线性代数-1"}]}"#)
         let item = #"{"id":1,"cname":"线性代数","classCode":"class-1","schoolYear":"2026","schoolTerm":"1"}"#
-        let lion = try decode(LionRubKeywordResponse.self, json: "{\"code\":2,\"data\":[\(item)]}")
-        let detail = try decode(LionRubDetailResponse.self, json: """
+        let shishanyouni = try decode(ShishanyouniCourseSearchResponse.self, json: "{\"code\":2,\"data\":[\(item)]}")
+        let detail = try decode(ShishanyouniCourseDetailResponse.self, json: """
         {"code":200,"data":{"rubList":[\(item)],"tableRes":[{"day":1,"period":1,"length":2,"week":"1-16周","weeks":[1,2]}]}}
         """)
         #expect(direct.items.first?.kcmc == "线性代数")
         #expect(classes.kbList.first?.jxb_id == "class-1")
-        #expect(lion.isSuccess)
+        #expect(shishanyouni.isSuccess)
         #expect(detail.data?.tableRes?.first?.length == 2)
     }
 
     @Test("南湖跑原始响应仍可供业务模型转换")
     func gymCloudResponseDecodes() throws
     {
-        let response = try decode(LionSouthlakeResponse.self, json: #"{"code":2,"data":{"items":[{"term":"2026-2027-1","num":"10"}]}}"#)
+        let response = try decode(ShishanyouniSouthlakeResponse.self, json: #"{"code":2,"data":{"items":[{"term":"2026-2027-1","num":"10"}]}}"#)
         #expect(response.isSuccess)
         #expect(response.data?.items?.first?.num == "10")
     }

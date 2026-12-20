@@ -70,7 +70,7 @@ struct LeaveDetail
 
 enum LeaveDateFormat
 {
-    static let schoolTimeZone = TimeZone(identifier: "Asia/Shanghai")!
+    static let schoolTimeZone = Calendar.school.timeZone
 
     static func string(from date: Date) -> String
     {

@@ -4,7 +4,7 @@ import SwiftUI
 
 struct AIAssistantView: View
 {
-    @EnvironmentObject var userinfo: userInfo
+    @EnvironmentObject var user: User
     @StateObject private var vm = AIAssistantViewModel()
     @State private var tab: AITab = .gpa
     @State private var showAPIKeySheet = false
@@ -34,9 +34,12 @@ struct AIAssistantView: View
         {
             AIAPIKeySheet()
         }
-        .onAppear
-        {
-            vm.refreshData(username: userinfo.username)
+        .onReceive(user.$academic)
+        { academic in
+            vm.refreshData(grades: academic.filtered(to: user.account.studyPeriod).courseGrades)
+        }
+        .onChange(of: user.account.studyPeriod) { _, _ in
+            vm.refreshData(grades: user.visibleAcademic.courseGrades)
         }
     }
 
@@ -110,7 +113,7 @@ struct AIAssistantView: View
             actionTitle: "开始绩点分析"
         )
         {
-            Task { await vm.analyzeGPA(username: userinfo.username) }
+            Task { await vm.analyzeGPA(username: user.account.school_id) }
         }
     }
 
@@ -125,12 +128,12 @@ struct AIAssistantView: View
             actionTitle: "开始课程分析"
         )
         {
-            Task { await vm.analyzeCourses(username: userinfo.username) }
+            Task { await vm.analyzeCourses(username: user.account.school_id) }
         }
     }
 
     private var chatView: some View
     {
-        AIChatView(vm: vm, username: userinfo.username)
+        AIChatView(vm: vm)
     }
 }

@@ -8,17 +8,17 @@ import Foundation
 enum PreferenceKey
 {
     // ========== 账号相关 ==========
-    /// 学号 - userInfo / LoginView
+    /// 学号 - Account / LoginView
     static let savedUsername = "saved_username"
-    /// 昵称 - userInfo / ProfileView
+    /// 昵称 - Account / ProfileView
     static let savedNickname = "saved_nickname"
-    /// CAS 绑定状态 - userInfo / LoginView
+    /// CAS 绑定状态 - Account / LoginView
     static let savedCASBound = "saved_cas_bound"
-    /// 狮山有你后端绑定状态 - userInfo / LoginView
+    /// 狮山有你后端绑定状态 - Account / LoginView
     static let savedBackendBound = "saved_backend_bound"
-    /// 首页显示时钟 - userInfo → HomeView
+    /// 首页显示时钟 - Account → HomeView
     static let prefShowClock = "pref_showClock"
-    /// 首页显示入学天数 - userInfo → HomeView
+    /// 首页显示入学天数 - Account → HomeView
     static let prefShowEnrollmentDays = "pref_showEnrollmentDays"
     /// 首页显示下一个安排 - HomeView
     static let prefShowNextEvent = "pref_showNextEvent"
@@ -38,8 +38,6 @@ enum PreferenceKey
     static let lastShownWhatsNewVersion = "last_shown_whats_new_version"
     /// 已同意的使用声明修订号；独立于 App 版本，普通升级无需重复确认。
     static let acceptedAppDisclaimerRevision = "accepted_app_disclaimer_revision"
-    /// 已应用本次默认开启迁移 - App/UserInfo
-    static let didApplyDefaultEnabledMigration = "did_apply_default_enabled_migration"
     /// 登录绑定数据源选择 - LoginView
     static let loginBindingSource = "login_binding_source"
 
@@ -56,14 +54,9 @@ enum PreferenceKey
     static let scheduleBackgroundImageFilename = "scheduleBackgroundImageFilename"
     /// 课表格子高度与格内文字共用的显示比例；保留旧 key 以兼容已保存的设置。
     static let curriculumFontScale = "curriculumFontScale"
-    /// 自定义背景图片不透明度（0.0 ~ 1.0） - 四个主 Tab / Widget
-    static let scheduleBackgroundOpacity = "scheduleBackgroundOpacity"
-    /// 自定义背景图片不透明度的语义别名；保留旧 key，兼容已有用户设置。
-    static let backgroundImageOpacity = scheduleBackgroundOpacity
-    /// 文字不透明度的历史存储键；保留已有用户设置。
-    static let scheduleContentOpacity = "scheduleContentOpacity"
-    /// 仅文字不透明度；沿用旧存储 key，图标和背景不使用此值。
-    static let textOpacity = scheduleContentOpacity
+    /// 背景与文字不透明度沿用旧键，兼容已保存的设置。
+    static let backgroundImageOpacity = "scheduleBackgroundOpacity"
+    static let textOpacity = "scheduleContentOpacity"
     /// 卡片/底栏背景不透明度；原生按钮玻璃由系统管理，文字、图标和背景图片独立。
     static let componentOpacity = "componentOpacity"
     /// 自定义组件的玻璃开关；系统 Sheet、工具栏等仍由系统管理。
@@ -84,22 +77,13 @@ enum PreferenceKey
     static let scheduleReminderEnabledCoursesBySemester = "schedule_reminder_enabled_courses_by_semester"
     /// 课表底部控制条显隐 - CurriculumView
     static let showBottomControls = "showBottomControls"
-    /// 当前显示周数 - CurriculumView / Widget
-    static let scheduleCurrentWeek = "schedule_current_week"
     /// 是否显示中午时段（校园通行证功能） - CurriculumView / CurriculumSettingView
     static let showNoonPeriod = "show_noon_period"
     /// 是否显示晚上时段（校园通行证功能） - CurriculumView / CurriculumSettingView
     static let showEveningPeriod = "show_evening_period"
 
-    // ========== 课表桌面小组件相关（App Group 共享） ==========
-    /// 课表课程数据（JSON 编码） - CurriculumWidgetSync / Widget
-    static let widgetSavedCourses = "saved_courses"
-    /// 校园通行证是否有效（App ↔ Widget 共享） - IAPStore / IAPWidgetSync / Widget
-    static let iapCampusPassActive = "iap_campus_pass_active"
-    /// 当前生效的订阅商品 ID - IAPStore / IAPWidgetSync
-    static let iapCampusPassProductID = "iap_campus_pass_product_id"
-    /// 订阅到期时间戳 - IAPStore / IAPWidgetSync
-    static let iapCampusPassExpiration = "iap_campus_pass_expiration"
+    /// 旧版主 App 的完整课程，仅供迁移。App Group 同名键保存 WidgetCourse。
+    static let legacyCourses = "saved_courses"
 
     // ========== 个人日程 Event ==========
     /// 所有日程事项（JSON 编码） - EventStore
@@ -114,16 +98,17 @@ enum PreferenceKey
     // ========== 空教室 ==========
     /// 关注教室列表（JSON 编码） - FavoriteClassroomStore
     static let favoriteClassrooms = "favoriteClassrooms_v2"
+    static let classroomLocation = "classroomLocation"
 
-    // ========== 考试查询 ==========
-    /// 考试查询数据源选择 - ExamView
-    static let examQuerySource = "examQuerySource"
+    // ========== 查询来源与宿舍 ==========
+    static let electricityRoomID = "hzau_room_id"
+    static let electricityRoomName = "hzau_room_name"
+    static let academicImportSource = "academicImportSource"
+    static let academicPage = "academicPage"
+    static let academicPeriod = "academicPeriod"
 
     // ========== 缓存（动态 Key 模式） ==========
     /// CAS Cookie 缓存（带命名空间和用户名的动态 key）
     /// 模式：casCookieCache.{namespace}.{username} - CASCookieCache
     static let casCookieCachePrefix = "casCookieCache"
-    /// 学术查询结果缓存（带命名空间和用户名的动态 key）
-    /// 模式：academicQueryCache.{namespace}.{username}.{parts} - AcademicQueryCache
-    static let academicQueryCachePrefix = "academicQueryCache"
 }

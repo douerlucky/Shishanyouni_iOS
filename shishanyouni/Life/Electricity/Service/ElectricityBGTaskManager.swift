@@ -45,8 +45,8 @@ final class ElectricityBGTaskManager
         }
 
         let defaults = UserDefaults.standard
-        let username = defaults.string(forKey: "saved_username") ?? ""
-        let roomId = defaults.string(forKey: "hzau_room_id") ?? ""
+        let username = defaults.string(forKey: PreferenceKey.savedUsername) ?? ""
+        let roomId = defaults.string(forKey: PreferenceKey.electricityRoomID) ?? ""
         let password = KeychainHelper.shared.get(for: username) ?? ""
 
         guard !username.isEmpty,

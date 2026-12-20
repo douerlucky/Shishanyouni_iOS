@@ -6,7 +6,7 @@ struct CourseWeekPickerSheet: View
     @Environment(\.dismiss) private var dismiss
     @Binding var selectedWeeks: Set<Int>
 
-    private let maxWeek = 30
+    let semesterWeeks: ClosedRange<Int>
 
     var body: some View
     {
@@ -18,7 +18,7 @@ struct CourseWeekPickerSheet: View
                 {
                     HStack
                     {
-                        weekShortcut("本学期", weeks: Set(1 ... 20))
+                        weekShortcut("本学期", weeks: Set(semesterWeeks))
                         weekShortcut("1-11周", weeks: Set(1 ... 11))
                         weekShortcut("12-19周", weeks: Set(12 ... 19))
                     }
@@ -29,7 +29,7 @@ struct CourseWeekPickerSheet: View
                         spacing: 10
                     )
                     {
-                        ForEach(1 ... maxWeek, id: \.self)
+                        ForEach(1 ... max(30, semesterWeeks.upperBound), id: \.self)
                         { week in
                             Button
                             {

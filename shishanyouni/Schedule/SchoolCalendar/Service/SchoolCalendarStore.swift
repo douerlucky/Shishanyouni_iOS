@@ -4,7 +4,7 @@ import Foundation
 import SwiftUI
 
 struct SchoolCalendarStore {
-    private let userDefaultsKey = "school_calendar_events"
+    private let userDefaultsKey = PreferenceKey.schoolCalendarEvents
 
     static let shared = SchoolCalendarStore()
 
@@ -36,7 +36,7 @@ struct SchoolCalendarStore {
     }
 
     func semesterStartDate() -> Date {
-        let ts = UserDefaults.standard.double(forKey: "semesterStartDateTimestamp")
+        let ts = UserDefaults.standard.double(forKey: PreferenceKey.semesterStartDateTimestamp)
         if ts > 0 {
             return Date(timeIntervalSince1970: ts)
         }

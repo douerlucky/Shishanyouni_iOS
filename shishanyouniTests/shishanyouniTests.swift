@@ -16,13 +16,13 @@ struct shishanyouniTests {
         calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
 
         for (year, month, day, expectedYear, expectedTerm) in [
-            (2027, 1, 31, "2026", "1"),
-            (2027, 2, 1, "2026", "2"),
-            (2027, 8, 31, "2026", "2"),
-            (2027, 9, 1, "2027", "1"),
+            (2027, 1, 31, 2026, 1),
+            (2027, 2, 1, 2026, 2),
+            (2027, 8, 31, 2026, 2),
+            (2027, 9, 1, 2027, 1),
         ] {
             let date = try #require(calendar.date(from: DateComponents(year: year, month: month, day: day)))
-            let semester = AcademicQuerySemester.forDate(date, calendar: calendar)
+            let semester = AcademicPeriod.current(on: date, calendar: calendar)
             #expect(semester.year == expectedYear)
             #expect(semester.term == expectedTerm)
         }
@@ -70,13 +70,13 @@ struct shishanyouniTests {
         #expect(homeLayer.preferredKeys == [.classroom, .physicalCalculator, .bus, .strategy, .club, .chargingStation])
 
         homeLayer.applyFirstLoginDefaultsIfNeeded(for: "2023307210124")
-        #expect(homeLayer.preferredKeys == [.grades, .exams, .classroom, .nanhuRun, .bus, .strategy, .club, .chargingStation])
+        #expect(homeLayer.preferredKeys == [.academic, .classroom, .nanhuRun, .bus, .strategy, .club, .chargingStation])
 
         // 已保存的排序属于用户选择；之后再次登录不能恢复默认项。
         homeLayer.remove(.bus)
         let restoredLayer = HomeLayer(defaults: defaults)
         restoredLayer.applyFirstLoginDefaultsIfNeeded(for: "2023307210124")
-        #expect(restoredLayer.preferredKeys == [.grades, .exams, .classroom, .nanhuRun, .strategy, .club, .chargingStation])
+        #expect(restoredLayer.preferredKeys == [.academic, .classroom, .nanhuRun, .strategy, .club, .chargingStation])
     }
 
 }

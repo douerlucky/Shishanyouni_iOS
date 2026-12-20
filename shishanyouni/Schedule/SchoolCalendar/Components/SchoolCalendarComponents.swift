@@ -26,7 +26,6 @@ struct SchoolCalendarWeb: UIViewRepresentable
 
 struct SchoolCalendarEmptyState: View
 {
-    @AppStorage("enableLiquidGlassEffect") private var enableLiquidGlassEffect: Bool = false
 
     let systemImage: String
     let title: String
@@ -53,7 +52,6 @@ struct SchoolCalendarEmptyState: View
         .padding(.vertical, 28)
         .padding(.horizontal, 16)
         .optionalLiquidGlass(
-            enabled: enableLiquidGlassEffect,
             cornerRadius: 18,
             fallback: Color(.secondarySystemBackground).opacity(0.55)
         )
@@ -65,7 +63,6 @@ struct SchoolCalendarEmptyState: View
 
 struct SchoolEventRow: View
 {
-    @AppStorage("enableLiquidGlassEffect") private var enableLiquidGlassEffect: Bool = false
 
     let event: SchoolCalendarEvent
 
@@ -113,7 +110,6 @@ struct SchoolEventRow: View
         .padding(.vertical, 6)
         .padding(.horizontal, 12)
         .optionalLiquidGlass(
-            enabled: enableLiquidGlassEffect,
             cornerRadius: 16,
             fallback: Color(.secondarySystemBackground).opacity(0.72)
         )
@@ -144,7 +140,7 @@ extension SchoolEventType
     NavigationStack
     {
         SchoolCalendarView()
-            .environmentObject(userInfo())
+            .environmentObject(User())
     }
 }
 #endif

@@ -78,7 +78,7 @@ struct CurriculumWidgetThumbnail: View
 
             HStack(spacing: 2)
             {
-                ForEach(["一", "二", "三", "四", "五"], id: \.self)
+                ForEach(Weekday.short.prefix(5), id: \.self)
                 { day in
                     Text(day)
                         .font(.system(size: 6, weight: .medium))

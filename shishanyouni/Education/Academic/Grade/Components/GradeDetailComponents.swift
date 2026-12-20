@@ -1,6 +1,55 @@
 import SwiftUI
 
-struct GradeComponentRow: View
+/// 长按成绩卡片时只展示本地数据，预览不依赖页面环境。
+struct GradeContextPreview: View
+{
+    let grade: Grade
+    let locked: Bool
+
+    var body: some View
+    {
+        let details = grade.detailComponents
+        if details.isEmpty || locked {
+            VStack(spacing: 12) {
+                GradeCard(grade: grade)
+                Group {
+                    if details.isEmpty {
+                        Text("成绩组成未导入，请重新导入")
+                    } else {
+                        Label("成绩组成需校园通行证", systemImage: "lock.fill")
+                    }
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            }
+            .padding(14)
+        } else {
+            VStack(spacing: 16) {
+                Text(grade.kcmc).font(.headline).multilineTextAlignment(.center)
+                HStack(spacing: 16) {
+                    HStack(spacing: 4) {
+                        Text("绩点")
+                        Text(grade.gpa, format: .number.precision(.fractionLength(2)))
+                            .foregroundStyle(gpaColor(grade.gpa))
+                    }
+                    .accessibilityElement(children: .combine)
+                    Text("\(grade.xf) 学分").foregroundStyle(.secondary)
+                }
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                GradeCompositionRing(components: details, overallScore: grade.scoreText)
+                    .frame(width: 132, height: 132)
+                ForEach(details.indices, id: \.self) { index in
+                    GradeComponentRow(component: details[index])
+                }
+            }
+            .padding(20)
+        }
+    }
+}
+
+private struct GradeComponentRow: View
 {
     let component: GradeComponent
 
@@ -51,11 +100,11 @@ struct GradeComponentRow: View
     }
 }
 
-struct GradeCompositionRing: View
+private struct GradeCompositionRing: View
 {
     private struct Segment: Identifiable
     {
-        let id: String
+        let id: Int
         let start: Double
         let end: Double
         let progress: Double
@@ -82,7 +131,7 @@ struct GradeCompositionRing: View
             let end = min(start + weights[index] / denominator, 1)
             cursor = end
             return Segment(
-                id: component.id,
+                id: index,
                 start: start,
                 end: end,
                 progress: component.normalizedScore,
@@ -93,6 +142,7 @@ struct GradeCompositionRing: View
 
     var body: some View
     {
+        let segments = self.segments
         ZStack
         {
             ForEach(segments)

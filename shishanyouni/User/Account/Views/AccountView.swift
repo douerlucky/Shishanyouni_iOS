@@ -2,7 +2,7 @@ import SwiftUI
 
 struct AccountView: View
 {
-    @EnvironmentObject private var userinfo: userInfo
+    @EnvironmentObject private var user: User
     @Environment(\.colorStyle) private var colorStyle
     @State private var showAvatarPicker = false
     @State private var showNicknameAlert = false
@@ -17,7 +17,7 @@ struct AccountView: View
                     showAvatarPicker = true
                 } label: {
                     VStack(spacing: 8) {
-                        AccountAvatar(image: userinfo.avatarImage, size: 100)
+                        AccountAvatar(image: user.account.avatarImage, size: 100)
                             .overlay(alignment: .bottomTrailing) {
                                 Image(systemName: "camera.circle.fill")
                                     .font(.title2)
@@ -35,29 +35,44 @@ struct AccountView: View
 
             Section {
                 Button {
-                    nicknameDraft = userinfo.nickname
+                    nicknameDraft = user.account.nickname
                     showNicknameAlert = true
                 } label: {
                     HStack {
                         Text("昵称").foregroundStyle(.primary)
                         Spacer()
-                        Text(userinfo.nickname.isEmpty ? "未设置" : userinfo.nickname)
+                        Text(user.account.nickname.isEmpty ? "未设置" : user.account.nickname)
                             .foregroundStyle(.secondary)
                         Image(systemName: "pencil").foregroundStyle(.secondary)
                     }
                 }
             }
 
-            Section("学校账号") {
+            Section {
+                LabeledContent("学号", value: user.account.school_id.isEmpty ? "未绑定" : user.account.school_id)
+                if !user.account.school_id.isEmpty {
+                    Picker("学制", selection: $user.account.studyDuration) {
+                        ForEach(StudyPeriod.durations, id: \.self) { years in
+                            Text("\(years) 年").tag(years)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                }
                 NavigationLink {
                     LoginView()
                 } label: {
                     HStack {
                         Label("绑定与管理账号", systemImage: "person.badge.key")
                         Spacer()
-                        Text(userinfo.isCASBound || userinfo.isShishanyouniBound ? "已绑定" : "未绑定")
+                        Text(user.account.isCASBound || user.account.isShishanyouniBound ? "已绑定" : "未绑定")
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
+                }
+            } header: {
+                Text("学校账号")
+            } footer: {
+                if !user.account.school_id.isEmpty {
+                    Text("课表和学业只显示学制内已开始的学期。调整学制不会删除已保存的课程、考试或成绩。")
                 }
             }
 
@@ -73,7 +88,7 @@ struct AccountView: View
         .toolbar(.hidden, for: .tabBar)
         .sheet(isPresented: $showAvatarPicker) {
             AccountAvatarPicker { image in
-                do { try userinfo.saveAvatar(image) } catch { avatarError = true }
+                do { try user.account.saveAvatar(image) } catch { avatarError = true }
             }
             .ignoresSafeArea()
         }
@@ -82,8 +97,8 @@ struct AccountView: View
                 .textInputAutocapitalization(.never)
             Button("取消", role: .cancel) {}
             Button("确定") {
-                userinfo.nickname = nicknameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-                userinfo.saveUserNickname()
+                user.account.nickname = nicknameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                user.account.saveUserNickname()
             }
         } message: {
             Text("请输入你想使用的昵称")

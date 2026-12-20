@@ -19,8 +19,9 @@ enum ShishanyouniCurriculumImporter
 
         let startDate: Date? = payload.startDate.flatMap { dateStr in
             let fmt = DateFormatter()
-            fmt.dateFormat = "yyyy-MM-dd"
             fmt.locale = Locale(identifier: "en_US_POSIX")
+            fmt.timeZone = Calendar.school.timeZone
+            fmt.dateFormat = "yyyy-MM-dd"
             return fmt.date(from: dateStr)
         }
         return (courses, startDate)
@@ -61,7 +62,7 @@ enum ShishanyouniCurriculumImporter
             }
             let id = ["backend", semester, "other", name, teacher, weeks.map(String.init).joined(separator: ",")]
                 .map { "\($0.utf8.count):\($0)" }.joined(separator: "|")
-            if colorMap[name] == nil { colorMap[name] = name.utf8.reduce(0) { ($0 * 31 + Int($1)) % 32 } }
+            if colorMap[name] == nil { colorMap[name] = CoursePalette.index(for: name) }
             courses.append(Course(
                 id: id, name: name, day: 0, start: 0, step: 0, room: nil,
                 teacher: teacher.isEmpty ? nil : teacher, weekList: weeks, weeks: weekText, term: semester,

@@ -71,13 +71,6 @@ class GymCloudAPI: NSObject, URLSessionTaskDelegate
         throw NSError(domain: "CookieNotFound", code: 404)
     }
 
-    private func formEncode(_ str: String) -> String
-    {
-        var allowed = CharacterSet.alphanumerics
-        allowed.insert(charactersIn: "-_.~")
-        return str.addingPercentEncoding(withAllowedCharacters: allowed) ?? str
-    }
-
     private func performMFAIfNeeded(username: String, password: String, mfaCodeProvider: MFACodeProvider?) async throws -> String {
         // Debug 模式可强制触发验证码输入弹窗，便于本地联调 UI 流程
         if CASClientEnvironment.forcePromptEnabled {
@@ -103,9 +96,9 @@ class GymCloudAPI: NSObject, URLSessionTaskDelegate
         detectRequest.setValue(SchoolDirectAPI.casGymLoginURL, forHTTPHeaderField: "Referer")
         detectRequest.setValue(SchoolDirectAPI.casOrigin, forHTTPHeaderField: "Origin")
         detectRequest.httpBody = [
-            "username=\(formEncode(username))",
-            "password=\(formEncode(password))",
-            "fpVisitorId=\(formEncode(CASClientEnvironment.fpVisitorId))",
+            "username=\(HTTPForm.encode(username))",
+            "password=\(HTTPForm.encode(password))",
+            "fpVisitorId=\(HTTPForm.encode(CASClientEnvironment.fpVisitorId))",
         ].joined(separator: "&").data(using: .utf8)
 
         let (detectData, detectResponse) = try await session.data(for: detectRequest)
@@ -247,16 +240,16 @@ class GymCloudAPI: NSObject, URLSessionTaskDelegate
         request2.setValue(getCookieHeader(), forHTTPHeaderField: "Cookie")
 
         let bodyString = [
-            "username=\(formEncode(username))",
-            "password=\(formEncode(rsaPassword))",
+            "username=\(HTTPForm.encode(username))",
+            "password=\(HTTPForm.encode(rsaPassword))",
             "captcha=",
             "currentMenu=1",
             "failN=0",
-            "mfaState=\(formEncode(mfaState))",
-            "execution=\(formEncode(execution))",
+            "mfaState=\(HTTPForm.encode(mfaState))",
+            "execution=\(HTTPForm.encode(execution))",
             "_eventId=submit",
             "geolocation=",
-            "fpVisitorId=\(formEncode(CASClientEnvironment.fpVisitorId))",
+            "fpVisitorId=\(HTTPForm.encode(CASClientEnvironment.fpVisitorId))",
             "submit1=Login1",
         ].joined(separator: "&")
 
@@ -307,7 +300,7 @@ class GymCloudAPI: NSObject, URLSessionTaskDelegate
         let data = try await ShishanyouniV3Session.shared.request(
             .southlake, username: username, encryptedPassword: encryptedPassword, parameters: [:], mfa: mfa
         )
-        let decoded = try JSONDecoder().decode(LionSouthlakeResponse.self, from: data)
+        let decoded = try JSONDecoder().decode(ShishanyouniSouthlakeResponse.self, from: data)
         return (decoded.data?.items ?? []).compactMap
         { item in
             let parts = item.term.split(separator: "-", maxSplits: 2).map(String.init)

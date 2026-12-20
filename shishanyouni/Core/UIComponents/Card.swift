@@ -4,17 +4,14 @@ import SwiftUI
 struct LiquidGlassCard<Content: View>: View
 {
     let cornerRadius: CGFloat
-    let enabled: Bool
     let content: Content
 
     init(
         cornerRadius: CGFloat = 20,
-        enabled: Bool = true,
         @ViewBuilder content: () -> Content
     )
     {
         self.cornerRadius = cornerRadius
-        self.enabled = enabled
         self.content = content()
     }
 
@@ -25,7 +22,6 @@ struct LiquidGlassCard<Content: View>: View
         content
             .clipShape(shape)
             .optionalLiquidGlass(
-                enabled: enabled,
                 in: shape,
                 fallback: Color(uiColor: .secondarySystemBackground)
             )

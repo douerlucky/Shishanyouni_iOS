@@ -50,30 +50,17 @@ struct CurriculumSemester: Codable, Hashable, Comparable, Identifiable
         let parts = raw.split(separator: "-").map(String.init)
         guard let first = parts.first, let year = Int(first) else { return nil }
 
-        let code = parts.count > 1 ? parts[parts.count - 1] : ""
-        let term: Int
-        switch code
-        {
-        case "1", "3":
-            term = 1
-        case "2", "12":
-            term = 2
-        default:
-            return nil
-        }
-        guard (1900 ... 2100).contains(year) else { return nil }
-        self.init(year: year, term: term)
+        guard parts.count > 1, let code = parts.last,
+              let localTerm = SchoolDirectAPI.localTerm(from: code),
+              let term = Int(localTerm) else { return nil }
+        self.init(validatingYear: year, term: term)
     }
 
     /// 按日期推算当前学期：9 月至次年 1 月为第一学期，2 月至 8 月为第二学期。
-    static func inferred(on date: Date, calendar: Calendar = .current) -> CurriculumSemester
+    static func inferred(on date: Date, calendar: Calendar = .school) -> CurriculumSemester
     {
-        let year = calendar.component(.year, from: date)
-        let month = calendar.component(.month, from: date)
-        return CurriculumSemester(
-            year: month >= 9 ? year : year - 1,
-            term: month >= 9 || month == 1 ? 1 : 2
-        )
+        let current = StudyPeriod.currentSemester(on: date, calendar: calendar)
+        return CurriculumSemester(year: current.year, term: current.term)
     }
 
     var storageString: String { "\(year)-\(term)" }
@@ -98,66 +85,11 @@ struct CurriculumSemester: Codable, Hashable, Comparable, Identifiable
         return lhs.term < rhs.term
     }
 
-    /// 以当前学年为中心，往前两个学年、往后两个学年，共 5 个学年。
-    static func nearbyYears(around year: Int) -> [Int]
+    /// 只列出学制内已开始的学期，按时间顺序供导入使用，菜单按相反次序展示。
+    static func candidates(in period: StudyPeriod) -> [CurriculumSemester]
     {
-        Array((year - 2) ... (year + 2))
-    }
-
-    /// 以当前学年为中心的前后各两个学年，共 10 个学期。
-    static func nearbyCandidates(around year: Int) -> [CurriculumSemester]
-    {
-        nearbyYears(around: year).flatMap
-        {
-            [CurriculumSemester(year: $0, term: 1), CurriculumSemester(year: $0, term: 2)]
+        period.years.flatMap { year in
+            period.terms(in: year).map { CurriculumSemester(year: year, term: $0) }
         }
-    }
-
-    /// 从入学学年起连续 5 个学年，确保当前学年也在候选内（用于“入学起 5 年”导入计划）。
-    static func candidateYears(
-        enrollmentYear: Int?,
-        on date: Date = Date(),
-        calendar: Calendar = .current
-    ) -> [Int]
-    {
-        let currentYear = inferred(on: date, calendar: calendar).year
-        let start = enrollmentYear.flatMap
-        {
-            (1990 ... 2100).contains($0) ? $0 : nil
-        } ?? (currentYear - 4)
-
-        var years = Array(start ... (start + 4))
-        if !years.contains(currentYear) { years.append(currentYear) }
-        return years.sorted()
-    }
-
-    /// 入学起 5 年对应的 10 个学期（用于批量导入）；界面选择器使用 `nearbyCandidates`。
-    static func candidates(
-        enrollmentYear: Int?,
-        on date: Date = Date(),
-        calendar: Calendar = .current
-    ) -> [CurriculumSemester]
-    {
-        candidateYears(enrollmentYear: enrollmentYear, on: date, calendar: calendar)
-            .flatMap { [CurriculumSemester(year: $0, term: 1), CurriculumSemester(year: $0, term: 2)] }
-    }
-
-    /// 从入学学年起连续 5 年，共 10 个学期；无法确定入学年时按当前学年向前推 5 年。
-    static func fiveYearPlan(
-        enrollmentYear: Int?,
-        on date: Date = Date(),
-        calendar: Calendar = .current
-    ) -> [CurriculumSemester]
-    {
-        let years: [Int]
-        if let enrollmentYear, (1990 ... 2100).contains(enrollmentYear)
-        {
-            years = Array(enrollmentYear ... (enrollmentYear + 4))
-        }
-        else
-        {
-            years = candidateYears(enrollmentYear: nil, on: date, calendar: calendar)
-        }
-        return years.flatMap { [CurriculumSemester(year: $0, term: 1), CurriculumSemester(year: $0, term: 2)] }
     }
 }

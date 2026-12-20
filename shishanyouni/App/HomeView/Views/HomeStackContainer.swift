@@ -8,7 +8,6 @@ struct HomeStackContainer<FavoriteContent: View, AllFunctionsContent: View>: UIV
     let favoriteContent: FavoriteContent
     let allFunctionsContent: AllFunctionsContent
 
-    @AppStorage(PreferenceKey.enableLiquidGlassEffect) private var liquidGlassEnabled = true
 
     init(
         appearance: HomeStackAppearance,
@@ -86,7 +85,6 @@ struct HomeStackContainer<FavoriteContent: View, AllFunctionsContent: View>: UIV
         {
             // 面板保持清晰；渐进模糊仅作用于它后面的首页。
             Color.clear.optionalLiquidGlass(
-                enabled: liquidGlassEnabled,
                 in: shape,
                 fallback: Color(uiColor: .secondarySystemBackground).opacity(0.35)
             )

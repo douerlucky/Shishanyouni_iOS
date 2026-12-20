@@ -11,7 +11,7 @@ struct SemesterTimetable: Codable, Equatable, Identifiable
     let term: Int
     /// 第一教学周的周一。
     var startDate: Date?
-    /// 可浏览的教学周数。
+    /// 学期教学周数，供周次菜单使用。日期浏览不受此值限制。
     var totalWeeks: Int
     var courses: [Course]
     var importSource: CurriculumImportSource?
@@ -26,10 +26,16 @@ struct SemesterTimetable: Codable, Equatable, Identifiable
 
     var id: CurriculumSemester { semester }
 
-    /// 课程周次可能超出默认值，浏览范围至少覆盖所有已排课程。
+    /// 旧版整学期导入以 20 周兜底。短学期按实际排课推算，手动课也可延长菜单。
     var effectiveTotalWeeks: Int
     {
-        max(totalWeeks, courses.flatMap(\.weekList).max() ?? 0, 1)
+        let lastWeek = courses.lazy.flatMap(\.weekList).max() ?? 0
+        if totalWeeks == Self.defaultTotalWeeks, importSource != nil,
+           lastWeek > 0, courses.contains(where: { !$0.isManual })
+        {
+            return lastWeek
+        }
+        return max(totalWeeks, lastWeek, 1)
     }
 
     init(
@@ -71,65 +77,60 @@ struct SemesterTimetable: Codable, Equatable, Identifiable
         )
     }
 
-    /// 学校所在地的日历：周一开始，使用上海时区。
-    static func schoolCalendar() -> Calendar
+    static func normalizedStartDate(_ date: Date, calendar: Calendar = .school) -> Date
     {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai") ?? .current
-        calendar.firstWeekday = 2
-        return calendar
-    }
-
-    static func monday(of date: Date, calendar: Calendar = schoolCalendar()) -> Date?
-    {
-        var calendar = calendar
-        calendar.firstWeekday = 2
-        return calendar.dateInterval(of: .weekOfYear, for: date)?.start
-    }
-
-    static func normalizedStartDate(_ date: Date, calendar: Calendar = schoolCalendar()) -> Date
-    {
-        monday(of: date, calendar: calendar) ?? date
+        TeachingWeek.monday(of: date, calendar: calendar) ?? date
     }
 
     /// 某一天属于第几教学周；未设置开学日期时为空。
     /// 返回值允许小于 1 或超过总周数，供页面显示开学倒计时等场景使用。
     func academicWeek(
         on date: Date = Date(),
-        calendar: Calendar = SemesterTimetable.schoolCalendar()
+        calendar: Calendar = .school
     ) -> Int?
     {
-        guard let startDate,
-              let firstMonday = Self.monday(of: startDate, calendar: calendar),
-              let currentMonday = Self.monday(of: date, calendar: calendar)
-        else { return nil }
-
-        let days = calendar.dateComponents([.day], from: firstMonday, to: currentMonday).day ?? 0
-        return days / 7 + 1
+        guard let startDate else { return nil }
+        return TeachingWeek.number(on: date, since: startDate, calendar: calendar)
     }
 
-    /// 当前教学周：缺开学日或超出教学周范围时为空。
+    /// 课表浏览可跟随本学期的自然周，涵盖开学前和最后一次排课后的考试周。
+    /// 其他页面默认只取教学周，往年课表也不会把今天算作第几十周。
     func currentWeek(
         on date: Date = Date(),
-        calendar: Calendar = SemesterTimetable.schoolCalendar()
+        calendar: Calendar = .school,
+        includingBreaks: Bool = false
     ) -> Int?
     {
-        guard let week = academicWeek(on: date, calendar: calendar),
-              (1 ... effectiveTotalWeeks).contains(week)
-        else { return nil }
-        return week
+        guard let week = academicWeek(on: date, calendar: calendar) else { return nil }
+        if includingBreaks, semester == CurriculumSemester.inferred(on: date, calendar: calendar)
+        {
+            return week
+        }
+        return (1 ... effectiveTotalWeeks).contains(week) ? week : nil
+    }
+
+    /// 导入只能推算最后排课周，实际已到的考试周也应可选。
+    func selectableWeeks(on date: Date = Date()) -> ClosedRange<Int>
+    {
+        let current = currentWeek(on: date, includingBreaks: true)
+        return 1 ... max(effectiveTotalWeeks, current ?? 1)
     }
 
     /// 第 `week` 教学周的周一；允许负数和超出总周数，用于跨周浏览。
     func weekStartDate(
         for week: Int,
-        calendar: Calendar = SemesterTimetable.schoolCalendar()
+        calendar: Calendar = .school
     ) -> Date?
     {
-        guard let startDate,
-              let firstMonday = Self.monday(of: startDate, calendar: calendar)
-        else { return nil }
-        return calendar.date(byAdding: .weekOfYear, value: week - 1, to: firstMonday)
+        guard let startDate else { return nil }
+        return TeachingWeek.start(of: week, since: startDate, calendar: calendar)
+    }
+
+    /// 页头和导出图片使用同一组日期，跨越首末教学周仍可按周翻页。
+    func dates(forWeek week: Int, calendar: Calendar = .school) -> [Date]
+    {
+        guard let monday = weekStartDate(for: week, calendar: calendar) else { return [] }
+        return (0 ..< 7).compactMap { calendar.date(byAdding: .day, value: $0, to: monday) }
     }
 }
 

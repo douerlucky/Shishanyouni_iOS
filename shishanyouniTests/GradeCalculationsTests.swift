@@ -30,4 +30,27 @@ struct GradeCalculationsTests
         #expect(computeScore(from: "85.5") == 85.5)
         #expect(computeScore(from: "优秀") == nil)
     }
+
+    @Test("汇总与分析共用同一绩点计算，等级成绩只参与绩点，不混进数字平均分")
+    func sharedStatistics() throws
+    {
+        let json = """
+        [
+          {"kcmc":"课程 A","cj":"90","xf":"3","jd":"3.5"},
+          {"kcmc":"课程 B","cj":"70","xf":"1","jd":""},
+          {"kcmc":"课程 C","cj":"优秀","xf":"2","jd":""}
+        ]
+        """
+        let grades = try JSONDecoder().decode([Grade].self, from: Data(json.utf8))
+        let stats = GradeStatistics(grades)
+        #expect(stats.courseCount == 3 && stats.totalCredits == 6)
+        let expectedGPA = (3.5 * 3 + 2 * 1 + 4 * 2) / 6
+        #expect(stats.gpa == expectedGPA)
+        #expect(stats.averageScore == 80)
+        #expect(stats.weightedScore == 85)
+        let onlyLetter = GradeStatistics([grades[2]])
+        #expect(onlyLetter.gpa == 4 && onlyLetter.averageScore == nil && onlyLetter.weightedScore == nil)
+        let empty = GradeStatistics([])
+        #expect(empty.gpa == 0 && empty.totalCredits == 0 && empty.averageScore == nil && empty.weightedScore == nil)
+    }
 }

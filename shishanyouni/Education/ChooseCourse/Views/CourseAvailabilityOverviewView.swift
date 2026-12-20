@@ -157,7 +157,7 @@ struct CourseAvailabilityOverviewView: View
                     Color.clear
                         .frame(width: 24, height: 20)
 
-                    ForEach(Array(Self.weekdayTitles.enumerated()), id: \.offset)
+                    ForEach(Array(Weekday.full.enumerated()), id: \.offset)
                     { _, title in
                         Text(title)
                             .font(.caption2.weight(.medium))
@@ -202,7 +202,7 @@ struct CourseAvailabilityOverviewView: View
             RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .fill(Color.gray.opacity(0.22))
                 .frame(height: 29)
-                .accessibilityLabel("第 \(selectedWeek) 周，\(Self.weekdayTitles[weekday - 1])，第 \(period) 节，空闲")
+                .accessibilityLabel("第 \(selectedWeek) 周，\(Weekday.full[weekday - 1])，第 \(period) 节，空闲")
         }
         else
         {
@@ -231,9 +231,8 @@ struct CourseAvailabilityOverviewView: View
                     .frame(height: 29)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("第 \(selectedWeek) 周，\(Self.weekdayTitles[weekday - 1])，第 \(period) 节，有 \(entries.count) 门课程")
+            .accessibilityLabel("第 \(selectedWeek) 周，\(Weekday.full[weekday - 1])，第 \(period) 节，有 \(entries.count) 门课程")
         }
     }
 
-    private static let weekdayTitles = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
 }

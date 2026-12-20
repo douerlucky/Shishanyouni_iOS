@@ -3,7 +3,7 @@ import SwiftUI
 struct CourseDetailView: View
 {
     let course: CourseInfo
-    @EnvironmentObject var userinfo: userInfo
+    @EnvironmentObject var user: User
     @EnvironmentObject private var curriculumStore: CurriculumStore
     @State private var groupedClasses: [String: [CourseClassInfo]] = [:]
     @State private var isLoading = true
@@ -148,8 +148,8 @@ struct CourseDetailView: View
                 {
                 case .cas:
                     let cookie = try await scheduleQuery.loginAndGetCookie(
-                        username: userinfo.username,
-                        rsaPassword: userinfo.encryptedPasswordSchool,
+                        username: user.account.school_id,
+                        rsaPassword: user.account.encryptedPasswordSchool,
                         mfaCodeProvider: { phone in
                             await requestMFACode(maskedPhone: phone)
                         }
@@ -165,7 +165,7 @@ struct CourseDetailView: View
                     {
                         throw AllCourseQueryError.apiError("缺少 classCode，无法查询狮山有你课程详情。")
                     }
-                    results = try await CourseAPI.shared.fetchLionCourseClasses(classCode: classCode)
+                    results = try await CourseAPI.shared.fetchCourseClassesFromShishanyouni(classCode: classCode)
                 }
 
                 await MainActor.run

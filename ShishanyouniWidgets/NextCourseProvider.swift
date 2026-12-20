@@ -33,14 +33,14 @@ struct NextCourseProvider: TimelineProvider
         )
     }
 
-    private func currentEntry(at date: Date = .now) -> NextCourseEntry
+    private func currentEntry(at date: Date = .now, courses: [WidgetNextCourse]) -> NextCourseEntry
     {
-        let nextCourse = NextCourseWidgetShared.currentOrNextCourse(at: date)
+        let nextCourse = NextCourseWidgetShared.currentOrNextCourse(at: date, in: courses)
         return NextCourseEntry(
             date: date,
             nextCourse: nextCourse,
             // 中号固定展示“今天”的日期卡，右侧单独读取未来将要上的课程。
-            upcomingCourses: NextCourseWidgetShared.upcomingCourses(at: date),
+            upcomingCourses: NextCourseWidgetShared.upcomingCourses(at: date, in: courses),
             isCampusPassActive: IAPWidgetShared.loadStatus(at: date).isActive
         )
     }
@@ -50,7 +50,8 @@ struct NextCourseProvider: TimelineProvider
         completion: @escaping (NextCourseEntry) -> Void
     )
     {
-        let entry = currentEntry()
+        let courses = NextCourseWidgetShared.load() ?? []
+        let entry = currentEntry(courses: courses)
 
         // Canvas 没有 App Group 课程时仍能检查排版；真实组件不会写入这份演示数据。
         if context.isPreview, entry.nextCourse == nil
@@ -68,10 +69,11 @@ struct NextCourseProvider: TimelineProvider
         completion: @escaping (Timeline<NextCourseEntry>) -> Void
     )
     {
-        let entry = currentEntry()
-        let transitionDate = NextCourseWidgetShared.nextRefreshDate(after: entry.date)
+        let courses = NextCourseWidgetShared.load() ?? []
+        let entry = currentEntry(courses: courses)
+        let transitionDate = NextCourseWidgetShared.nextRefreshDate(after: entry.date, in: courses)
         let subscriptionExpiration = IAPWidgetShared.nextExpirationDate(after: entry.date)
-        let countdownRefresh = NextCourseWidgetShared.nextCountdownRefreshDate(after: entry.date)
+        let countdownRefresh = NextCourseWidgetShared.nextCountdownRefreshDate(after: entry.date, for: entry.nextCourse)
 
         // 订阅先到期时，在到期点重新读取状态，届时两个组件都会切到锁定页。
         if let subscriptionExpiration,
@@ -83,14 +85,9 @@ struct NextCourseProvider: TimelineProvider
         }
 
         // 课程开始时从“下一节课”变成“正在上课”，下课后再选出下一门课。
-        let transitionEntry = currentEntry(at: transitionDate)
-        let refreshDate = [
-            NextCourseWidgetShared.nextRefreshDate(after: transitionEntry.date),
-            subscriptionExpiration,
-            countdownRefresh,
-        ]
-        .compactMap { $0 }
-        .min() ?? NextCourseWidgetShared.nextRefreshDate(after: transitionEntry.date)
+        let transitionEntry = currentEntry(at: transitionDate, courses: courses)
+        let nextTransition = NextCourseWidgetShared.nextRefreshDate(after: transitionDate, in: courses)
+        let refreshDate = min(nextTransition, subscriptionExpiration ?? nextTransition, countdownRefresh ?? nextTransition)
 
         completion(Timeline(entries: [entry, transitionEntry], policy: .after(refreshDate)))
     }

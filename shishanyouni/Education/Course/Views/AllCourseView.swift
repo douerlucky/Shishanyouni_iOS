@@ -2,7 +2,7 @@ import SwiftUI
 
 struct AllCourseView: View
 {
-    @EnvironmentObject var userinfo: userInfo
+    @EnvironmentObject var user: User
     @Environment(\.colorStyle) private var colorStyle
     @State private var searchText: String = ""
     @State private var courses: [CourseInfo] = []
@@ -17,14 +17,22 @@ struct AllCourseView: View
     @State private var mfaSendCodeAction: (() async -> String?)?
     // MARK: - Filter States
 
-    @State var selectedYear = "2025"
-    @State var selectedTerm = "2"
+    @State private var selectedYear: String
+    @State private var selectedTerm: String
     @State private var showPicker = false
 
-    let years = ["2023", "2024", "2025", "2026"]
+    private let years: [String]
     let terms = [("秋季学期", "1"), ("春季学期", "2")]
 
     private let scheduleQuery = SchoolAcademicAPI()
+
+    init()
+    {
+        let current = StudyPeriod.currentSemester(on: .now)
+        _selectedYear = State(initialValue: String(current.year))
+        _selectedTerm = State(initialValue: String(current.term))
+        years = ((current.year - 3)...current.year).map(String.init)
+    }
 
     var body: some View
     {
@@ -104,7 +112,7 @@ struct AllCourseView: View
                 performSearch()
             }
             .onChange(of: searchText)
-            { newValue in
+            { _, newValue in
                 // 原生搜索框的清除按钮代表回到初始查询状态，不能继续展示旧关键词的结果。
                 if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 {
@@ -236,8 +244,8 @@ struct AllCourseView: View
                 {
                 case .cas:
                     let cookie = try await scheduleQuery.loginAndGetCookie(
-                        username: userinfo.username,
-                        rsaPassword: userinfo.encryptedPasswordSchool,
+                        username: user.account.school_id,
+                        rsaPassword: user.account.encryptedPasswordSchool,
                         mfaCodeProvider: { phone in
                             await requestMFACode(maskedPhone: phone)
                         }
@@ -250,7 +258,7 @@ struct AllCourseView: View
                         kch: keyword
                     )
                 case .shishanyouni:
-                    result = try await CourseAPI.shared.fetchLionCourses(keyword: keyword)
+                    result = try await CourseAPI.shared.fetchCoursesFromShishanyouni(keyword: keyword)
                 }
 
                 await MainActor.run

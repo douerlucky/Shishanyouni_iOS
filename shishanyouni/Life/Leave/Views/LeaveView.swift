@@ -2,7 +2,7 @@ import SwiftUI
 
 struct LeaveView: View
 {
-    @EnvironmentObject private var userinfo: userInfo
+    @EnvironmentObject private var user: User
     @State private var account = ""
     @State private var requestID = UUID()
     @State private var api: LeaveAPI?
@@ -35,7 +35,7 @@ struct LeaveView: View
     {
         Group
         {
-            if account != userinfo.username || (schema == nil && isLoading)
+            if account != user.account.school_id || (schema == nil && isLoading)
             {
                 ProgressView("正在加载请假信息…")
             }
@@ -79,14 +79,14 @@ struct LeaveView: View
                 }
             }
         }
-        .task(id: userinfo.username)
+        .task(id: user.account.school_id)
         {
-            if account != userinfo.username { reset(for: userinfo.username) }
+            if account != user.account.school_id { reset(for: user.account.school_id) }
             if schema == nil { await load() }
         }
-        .onChange(of: userinfo.encryptedPasswordSchool)
+        .onChange(of: user.account.encryptedPasswordSchool)
         {
-            reset(for: userinfo.username)
+            reset(for: user.account.school_id)
             Task { await load() }
         }
         .onDisappear
@@ -98,7 +98,7 @@ struct LeaveView: View
         }
         .onAppear
         {
-            if account == userinfo.username { submissionState = LeaveSubmissionStore.state(for: account) }
+            if account == user.account.school_id { submissionState = LeaveSubmissionStore.state(for: account) }
         }
         .sheet(isPresented: $showMFASheet)
         {
@@ -295,11 +295,11 @@ struct LeaveView: View
     @MainActor
     private func submit(_ draft: LeaveDraft) async
     {
-        guard !isSubmitting, let api, let schema, account == userinfo.username,
+        guard !isSubmitting, let api, let schema, account == user.account.school_id,
               LeaveSubmissionStore.state(for: account) == nil else { return }
         let currentRequest = requestID
         let currentAccount = account
-        let password = userinfo.encryptedPasswordSchool
+        let password = user.account.encryptedPasswordSchool
         isSubmitting = true
         errorMessage = nil
         var requestSent = false
@@ -348,10 +348,10 @@ struct LeaveView: View
     @MainActor
     private func load() async
     {
-        if account != userinfo.username { reset(for: userinfo.username) }
+        if account != user.account.school_id { reset(for: user.account.school_id) }
         guard !isLoading, !isSubmitting else { return }
-        let currentAccount = userinfo.username
-        let password = userinfo.encryptedPasswordSchool
+        let currentAccount = user.account.school_id
+        let password = user.account.encryptedPasswordSchool
         let currentRequest = UUID()
         requestID = currentRequest
         isLoading = true
@@ -446,14 +446,14 @@ struct LeaveView: View
 
     private func isCurrent(_ request: UUID, account: String, password: String) -> Bool
     {
-        !Task.isCancelled && requestID == request && self.account == account && userinfo.username == account
-            && userinfo.encryptedPasswordSchool == password
+        !Task.isCancelled && requestID == request && self.account == account && user.account.school_id == account
+            && user.account.encryptedPasswordSchool == password
     }
 
     @MainActor
     private func requestMFACode(maskedPhone: String?, request: UUID) async -> String?
     {
-        guard requestID == request, account == userinfo.username else { return nil }
+        guard requestID == request, account == user.account.school_id else { return nil }
         mfaMaskedPhone = maskedPhone ?? ""
         mfaCode = ""
         mfaSendCodeAction = MFACodeContext.activeSendCodeAction

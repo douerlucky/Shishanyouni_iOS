@@ -6,9 +6,8 @@ struct HomeView: View
 {
     /// 每个入口各自对应一个导航开关；功能卡片的 action 只负责把相应开关设为 true。
     /// 这些状态集中在 HomeView，避免 Grid 组件和具体业务页面互相依赖。
-    @State private var navigateToGrades = false
+    @State private var navigateToAcademic = false
     @State private var navigateDebugRoom = false
-    @State private var navigateToExams = false
     @State private var navigateToTeachingEvaluation = false
     @State private var navigateToLeave = false
     @State private var navigateToNanhuRun = false
@@ -43,9 +42,9 @@ struct HomeView: View
     let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     @EnvironmentObject var iapStore: IAPStore
-    @AppStorage("scheduleBackgroundImageFilename") private var backgroundImageFilename = ""
-    @AppStorage("scheduleBackgroundOpacity") private var backgroundOpacity: Double = 0.2
-    @AppStorage("homeBackgroundEnabled") private var homeBackgroundEnabled: Bool = false
+    @AppStorage(PreferenceKey.scheduleBackgroundImageFilename) private var backgroundImageFilename = ""
+    @AppStorage(PreferenceKey.backgroundImageOpacity) private var backgroundOpacity: Double = PaletteTheme.defaultBackgroundOpacity
+    @AppStorage(PreferenceKey.homeBackgroundEnabled) private var homeBackgroundEnabled: Bool = false
     @AppStorage(PreferenceKey.showCampusPassFeatures) private var showCampusPassFeatures = true
 
     private var hidesCampusPassContent: Bool
@@ -60,19 +59,11 @@ struct HomeView: View
         return formatter.string(from: currentTime)
     }
 
-    var dateAndWeekString: String
-    {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = "M月d日 EEEE"
-        return formatter.string(from: currentTime)
-    }
-
-    @EnvironmentObject var userinfo: userInfo
+    @EnvironmentObject var user: User
 
     private var isGuestMode: Bool
     {
-        userinfo.username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        user.account.school_id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var featuredFeatures: [HomeFeatureItem]
@@ -92,51 +83,48 @@ struct HomeView: View
 
         if !isGuestMode
         {
-            items.append(HomeFeatureItem(key: .grades, title: "成绩查询", icon: "graduationcap.fill", color: HomeMenuColor.red1) {
-                openFeature(.grades)
+            items.append(HomeFeatureItem(key: .academic, title: "学业", icon: "graduationcap.fill", color: AdaptiveColors.red1) {
+                openFeature(.academic)
             })
-            items.append(HomeFeatureItem(key: .exams, title: "考试查询", icon: "pencil.line", color: HomeMenuColor.orange1) {
-                openFeature(.exams)
-            })
-            items.append(HomeFeatureItem(key: .teachingEvaluation, title: "学生评教", icon: "text.bubble.fill", color: HomeMenuColor.blue1) {
+            items.append(HomeFeatureItem(key: .teachingEvaluation, title: "学生评教", icon: "text.bubble.fill", color: AdaptiveColors.blue1) {
                 openFeature(.teachingEvaluation)
             })
-            items.append(HomeFeatureItem(key: .leave, title: "请假申请", icon: "envelope.badge.fill", color: HomeMenuColor.orange2) {
+            items.append(HomeFeatureItem(key: .leave, title: "请假申请", icon: "envelope.badge.fill", color: AdaptiveColors.orange2) {
                 openFeature(.leave)
             })
-            items.append(HomeFeatureItem(key: .allCourses, title: "全校课程查询", icon: "mail.and.text.magnifyingglass", color: HomeMenuColor.yellow1) {
+            items.append(HomeFeatureItem(key: .allCourses, title: "全校课程查询", icon: "mail.and.text.magnifyingglass", color: AdaptiveColors.yellow1) {
                 openFeature(.allCourses)
             })
             if !hidesCampusPassContent
             {
-                items.append(HomeFeatureItem(key: .chooseCourse, title: "选课(beta)", icon: "checklist", color: HomeMenuColor.yellow2) {
+                items.append(HomeFeatureItem(key: .chooseCourse, title: "选课(beta)", icon: "checklist", color: AdaptiveColors.yellow2) {
                     openFeature(.chooseCourse)
                 })
             }
         }
 
-        items.append(HomeFeatureItem(key: .classroom, title: "空教室查询", icon: "door.left.hand.open", color: HomeMenuColor.green1) {
+        items.append(HomeFeatureItem(key: .classroom, title: "空教室查询", icon: "door.left.hand.open", color: AdaptiveColors.green1) {
             openFeature(.classroom)
         })
         // 馆藏接口不需要校园账号，因此游客也可以使用此入口。
-        items.append(HomeFeatureItem(key: .libraryCatalog, title: "馆藏检索", icon: "books.vertical.fill", color: HomeMenuColor.purple2) {
+        items.append(HomeFeatureItem(key: .libraryCatalog, title: "馆藏检索", icon: "books.vertical.fill", color: AdaptiveColors.purple2) {
             openFeature(.libraryCatalog)
         })
 
         if !isGuestMode
         {
-            items.append(HomeFeatureItem(key: .nanhuRun, title: "环湖跑查询", icon: "figure.run", color: HomeMenuColor.cyan1) {
+            items.append(HomeFeatureItem(key: .nanhuRun, title: "环湖跑查询", icon: "figure.run", color: AdaptiveColors.cyan1) {
                 openFeature(.nanhuRun)
             })
             if !hidesCampusPassContent
             {
-                items.append(HomeFeatureItem(key: .physicalTest, title: "体测查询", icon: "figure.run.square.stack.fill", color: HomeMenuColor.blue1) {
+                items.append(HomeFeatureItem(key: .physicalTest, title: "体测查询", icon: "figure.run.square.stack.fill", color: AdaptiveColors.blue1) {
                     openFeature(.physicalTest)
                 })
             }
         }
 
-        items.append(HomeFeatureItem(key: .physicalCalculator, title: "体测计算器", icon: "plus.forwardslash.minus", color: HomeMenuColor.blue2) {
+        items.append(HomeFeatureItem(key: .physicalCalculator, title: "体测计算器", icon: "plus.forwardslash.minus", color: AdaptiveColors.blue2) {
             openFeature(.physicalCalculator)
         })
 
@@ -144,39 +132,39 @@ struct HomeView: View
         {
             if !hidesCampusPassContent
             {
-                items.append(HomeFeatureItem(key: .itc, title: "ITC作业平台\n(beta)", icon: "chevron.left.forwardslash.chevron.right", color: HomeMenuColor.green2) {
+                items.append(HomeFeatureItem(key: .itc, title: "ITC作业平台\n(beta)", icon: "chevron.left.forwardslash.chevron.right", color: AdaptiveColors.green2) {
                     openFeature(.itc)
                 })
-                items.append(HomeFeatureItem(key: .library, title: "图书馆预约（beta）", icon: "building.columns.fill", color: HomeMenuColor.cyan2) {
+                items.append(HomeFeatureItem(key: .library, title: "图书馆预约（beta）", icon: "building.columns.fill", color: AdaptiveColors.cyan2) {
                     openFeature(.library)
                 })
             }
-            items.append(HomeFeatureItem(key: .electricity, title: "宿舍电费", icon: "gauge.with.needle.fill", color: HomeMenuColor.purple1) {
+            items.append(HomeFeatureItem(key: .electricity, title: "宿舍电费", icon: "gauge.with.needle.fill", color: AdaptiveColors.purple1) {
                 openFeature(.electricity)
             })
         }
 
-        items.append(HomeFeatureItem(key: .bus, title: "校车查询", icon: "bus", color: HomeMenuColor.red2) {
+        items.append(HomeFeatureItem(key: .bus, title: "校车查询", icon: "bus", color: AdaptiveColors.red2) {
             openFeature(.bus)
         })
-        items.append(HomeFeatureItem(key: .vehicleReserve, title: "入校车辆预约", icon: "car.fill", color: HomeMenuColor.blue2) {
+        items.append(HomeFeatureItem(key: .vehicleReserve, title: "入校车辆预约", icon: "car.fill", color: AdaptiveColors.blue2) {
             openFeature(.vehicleReserve)
         })
-        items.append(HomeFeatureItem(key: .chargingStation, title: "充电桩在哪儿", icon: "bolt.fill", color: HomeMenuColor.green2) {
+        items.append(HomeFeatureItem(key: .chargingStation, title: "充电桩在哪儿", icon: "bolt.fill", color: AdaptiveColors.green2) {
             openFeature(.chargingStation)
         })
-        items.append(HomeFeatureItem(key: .strategy, title: "攻略", icon: "info.bubble", color: HomeMenuColor.orange2) {
+        items.append(HomeFeatureItem(key: .strategy, title: "攻略", icon: "info.bubble", color: AdaptiveColors.orange2) {
             openFeature(.strategy)
         })
-        items.append(HomeFeatureItem(key: .club, title: "社团", icon: "person.2.fill", color: HomeMenuColor.yellow2) {
+        items.append(HomeFeatureItem(key: .club, title: "社团", icon: "person.2.fill", color: AdaptiveColors.yellow2) {
             openFeature(.club)
         })
-//        items.append(HomeFeatureItem(key: .aiAssistant, title: "智学助手\n(beta)", icon: "sparkles", color: HomeMenuColor.purple2) {
+//        items.append(HomeFeatureItem(key: .aiAssistant, title: "智学助手\n(beta)", icon: "sparkles", color: AdaptiveColors.purple2) {
 //            navigateToAIAssistant = true
 //        })
 
         #if DEBUG
-        //items.append(HomeFeatureItem(key: .debug, title: "Debug", icon: "ladybug.fill", color: HomeMenuColor.purple2) {
+        //items.append(HomeFeatureItem(key: .debug, title: "Debug", icon: "ladybug.fill", color: AdaptiveColors.purple2) {
         //    navigateDebugRoom = true
         //})
         #endif
@@ -237,7 +225,7 @@ struct HomeView: View
             return
         }
 
-        if FeatureAuthorizationStore.isAuthorized(scope, account: userinfo.username)
+        if FeatureAuthorizationStore.isAuthorized(scope, account: user.account.school_id)
         {
             pendingFeature = nil
             navigate(to: destination)
@@ -288,8 +276,7 @@ struct HomeView: View
     {
         switch destination
         {
-        case .grades: navigateToGrades = true
-        case .exams: navigateToExams = true
+        case .academic: navigateToAcademic = true
         case .teachingEvaluation: navigateToTeachingEvaluation = true
         case .leave: navigateToLeave = true
         case .nanhuRun: navigateToNanhuRun = true
@@ -340,14 +327,14 @@ struct HomeView: View
         {
             loadHomeBackgroundImage()
             // 覆盖“启动时已自动登录”的场景；已有自定义首页时该调用不会改动顺序。
-            homeLayer.applyFirstLoginDefaultsIfNeeded(for: userinfo.username)
+            homeLayer.applyFirstLoginDefaultsIfNeeded(for: user.account.school_id)
         }
         .onChange(of: backgroundImageFilename)
-        { _ in
+        {
             loadHomeBackgroundImage()
         }
-        .onChange(of: userinfo.username)
-        { username in
+        .onChange(of: user.account.school_id)
+        { _, username in
             // LoginView 登录成功后会更新 username，此处立即切换首次登录的默认入口。
             homeLayer.applyFirstLoginDefaultsIfNeeded(for: username)
         }
@@ -368,7 +355,7 @@ struct HomeView: View
             {
                     FeatureAuthorizationStore.rememberAuthorization(
                         scope,
-                        account: userinfo.username
+                        account: user.account.school_id
                     )
                 }
                 authorizationApproved = true
@@ -396,11 +383,9 @@ struct HomeView: View
             }
         }
         // allFeatures 中的 action 只切换状态，真正的页面路由集中在这里，便于查找和维护。
-        .navigationDestination(isPresented: $navigateToGrades)
-        { GradeInquiry() }
+        .navigationDestination(isPresented: $navigateToAcademic)
+        { AcademicView().id(user.account.school_id) }
         .navigationDestination(isPresented: $navigateDebugRoom) { DebugRoom() }
-        .navigationDestination(isPresented: $navigateToExams)
-        { ExamView() }
         .navigationDestination(isPresented: $navigateToTeachingEvaluation)
         { TeachingEvaluationView() }
         .navigationDestination(isPresented: $navigateToLeave)
@@ -435,7 +420,7 @@ struct HomeView: View
         .navigationDestination(isPresented: $navigateToITC)
         { ITCView() }
         .navigationDestination(isPresented: $navigateToAIAssistant)
-        { AIAssistantView() }
+        { AIAssistantView().id(user.account.school_id) }
     }
 
     private var homeOverviewPage: some View
@@ -449,13 +434,13 @@ struct HomeView: View
                     {
                         HStack(alignment: .top, spacing: 12)
                         {
-                            if userinfo.showClock
+                            if user.account.showClock
                             {
                                 HomeHeaderGlassCard
                                 {
                                     VStack(alignment: .leading, spacing: 2)
                                     {
-                                        Text(dateAndWeekString)
+                                        Text(Weekday.dateTitle(for: currentTime))
                                             .font(.system(size: 12, weight: .semibold))
                                             .foregroundColor(.secondary)
                                             .appTextOpacity()
@@ -476,7 +461,7 @@ struct HomeView: View
                             Spacer()
 
                             // 入学天数圆环
-                            if let days = userinfo.daysSinceEnrollment, userinfo.showEnrollmentDays
+                            if let days = user.account.daysSinceEnrollment, user.account.showEnrollmentDays
                             {
                                 HomeHeaderGlassCard
                                 {
@@ -489,7 +474,7 @@ struct HomeView: View
                         .padding(.top, 10)
 
                         // 游客模式提示（当没有学号时显示）
-                        if userinfo.username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        if user.account.school_id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         {
                             VStack(alignment: .leading, spacing: 8)
                             {
@@ -512,7 +497,7 @@ struct HomeView: View
                     }
 
                     // 接下来3天事件横向滑动卡片
-                    if !isGuestMode, userinfo.showNextEvent
+                    if !isGuestMode, user.account.showNextEvent
                     {
                         VStack(alignment: .leading)
                         {

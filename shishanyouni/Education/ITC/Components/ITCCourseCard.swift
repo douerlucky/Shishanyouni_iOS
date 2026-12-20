@@ -68,5 +68,5 @@ struct CourseCard: View
 }
 
 #Preview {
-    ITCView().environmentObject(userInfo())
+    ITCView().environmentObject(User())
 }

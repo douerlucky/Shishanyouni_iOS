@@ -27,5 +27,5 @@ struct ElectricityBindingButton: View
 #Preview
 {
     ElectricityView()
-        .environmentObject(userInfo())
+        .environmentObject(User())
 }

@@ -2,14 +2,12 @@ import SwiftUI
 
 struct PhysicalTestView: View
 {
-    @EnvironmentObject var userinfo: userInfo
+    @EnvironmentObject var user: User
     @Environment(\.colorStyle) private var colorStyle
     @State private var physicalScore: PhysicalScore? = nil
     @State private var isLoading = false
 
-    // 筛选状态 (参考 ExamView)
-    @State var selectedYear = "2026-2027"
-    @State var selectedTerm = "1"
+    @State private var selectedYear = PhysicalTestYear.recent()[0]
     @State private var showPicker = false
 
     // 弹窗状态
@@ -24,8 +22,6 @@ struct PhysicalTestView: View
     @State private var errorRetryAction: (() -> Void)?
 
     private let gymQuery = GymCloudAPI()
-
-    let years = ["2026-2027", "2025-2026", "2024-2025", "2023-2024", "2022-2023"]
 
     private func normalizedMetricText(_ raw: String, fallbackUnit: String) -> String
     {
@@ -63,7 +59,7 @@ struct PhysicalTestView: View
                     {
                         ScrollView
                         {
-                            VStack(alignment: .leading, spacing: physicalTestSectionSpacing)
+                            VStack(alignment: .leading, spacing: PhysicalTestLayout.sectionSpacing)
                             {
                                 NavigationLink(destination: PhysicalTestCalculatorView())
                                 {
@@ -100,14 +96,14 @@ struct PhysicalTestView: View
                                             .font(.system(size: 14, weight: .semibold))
                                             .foregroundColor(.secondary.opacity(0.5))
                                     }
-                                    .padding(physicalTestCardInnerPadding)
+                                    .padding(PhysicalTestLayout.cardInnerPadding)
                                     .background(
                                         RoundedRectangle(cornerRadius: 20)
                                             .fill(Color(uiColor: .secondarySystemGroupedBackground))
                                             .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 5)
                                     )
                                 }
-                                .padding(.horizontal, physicalTestCardHorizontalPadding)
+                                .padding(.horizontal, PhysicalTestLayout.cardHorizontalPadding)
                                 .padding(.top, 10) // 距离顶部的间距
 
                                 // 顶部总分大圆环
@@ -134,20 +130,20 @@ struct PhysicalTestView: View
                                         }
                                     }
                                 }
-                                .padding(physicalTestCardInnerPadding)
+                                .padding(PhysicalTestLayout.cardInnerPadding)
                                 .frame(maxWidth: .infinity)
                                 .background(
                                     RoundedRectangle(cornerRadius: 20)
                                         .fill(Color(uiColor: .secondarySystemGroupedBackground))
                                         .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 5)
                                 )
-                                .padding(.horizontal, physicalTestCardHorizontalPadding)
+                                .padding(.horizontal, PhysicalTestLayout.cardHorizontalPadding)
 
                                 VStack(alignment: .leading, spacing: 6)
                                 {
                                     Text("本功能仅用于参考，不构成任何医疗或健康建议")
                                         .font(.system(size: 14))
-                                    Text("数据来源：\(physicalTestReferenceTitle)")
+                                    Text("数据来源：\(PhysicalTestLayout.referenceTitle)")
                                         .font(.system(size: 12))
                                         .foregroundColor(.secondary.opacity(0.8))
                                     Text("体测成绩展示及其中涉及的 BMI 相关信息均以该标准为依据。")
@@ -157,14 +153,14 @@ struct PhysicalTestView: View
                                         .font(.system(size: 12))
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(physicalTestCardInnerPadding)
+                                .padding(PhysicalTestLayout.cardInnerPadding)
                                 .frame(maxWidth: .infinity)
                                 .background(
                                     RoundedRectangle(cornerRadius: 20)
                                         .fill(Color(uiColor: .secondarySystemGroupedBackground))
                                         .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 5)
                                 )
-                                .padding(.horizontal, physicalTestCardHorizontalPadding)
+                                .padding(.horizontal, PhysicalTestLayout.cardHorizontalPadding)
 
                                 // 单项数据网格两列布局
                                 VStack(alignment: .leading, spacing: 16)
@@ -192,24 +188,24 @@ struct PhysicalTestView: View
                                             .font(.system(size: 20, weight: .bold, design: .rounded))
                                             .foregroundColor(.primary)
                                     }
-                                    .padding(physicalTestCardInnerPadding)
+                                    .padding(PhysicalTestLayout.cardInnerPadding)
                                     .frame(maxWidth: .infinity)
                                     .background(
                                         RoundedRectangle(cornerRadius: 20)
                                             .fill(Color(uiColor: .secondarySystemGroupedBackground))
                                             .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 5)
                                     )
-                                    .padding(.horizontal, physicalTestCardHorizontalPadding)
+                                    .padding(.horizontal, PhysicalTestLayout.cardHorizontalPadding)
 
                                     Text("单项成绩")
                                         .font(.title2.bold())
                                         .foregroundColor(.primary)
-                                        .padding(.horizontal, physicalTestCardHorizontalPadding)
+                                        .padding(.horizontal, PhysicalTestLayout.cardHorizontalPadding)
 
                                     if let bmiDetail
                                     {
                                         BMIDetailRow(detail: bmiDetail)
-                                            .padding(.horizontal, physicalTestCardHorizontalPadding)
+                                            .padding(.horizontal, PhysicalTestLayout.cardHorizontalPadding)
                                     }
 
                                     let columns = [
@@ -223,7 +219,7 @@ struct PhysicalTestView: View
                                             DetailCard(detail: detail)
                                         }
                                     }
-                                    .padding(.horizontal, physicalTestCardHorizontalPadding)
+                                    .padding(.horizontal, PhysicalTestLayout.cardHorizontalPadding)
                                 }
                             }
                             .padding(.bottom, 100)
@@ -308,7 +304,7 @@ struct PhysicalTestView: View
             {
                 Picker("年份", selection: $selectedYear)
                 {
-                    ForEach(years, id: \.self) { Text($0).tag($0) }
+                    ForEach(PhysicalTestYear.recent(), id: \.self) { Text($0).tag($0) }
                 }.pickerStyle(.wheel)
             }
             AcceptButton("确定")
@@ -349,8 +345,8 @@ struct PhysicalTestView: View
             do
             {
                 let cookie = try await gymQuery.loginAndGetRunCookie(
-                    username: userinfo.username,
-                    rsaPassword: userinfo.encryptedPasswordSchool,
+                    username: user.account.school_id,
+                    rsaPassword: user.account.encryptedPasswordSchool,
                     mfaCodeProvider: { phone in
                         await requestMFACode(maskedPhone: phone)
                     }
@@ -378,7 +374,7 @@ struct PhysicalTestView: View
                 {
                     self.isLoading = false
                     self.alertTitle = "查询失败"
-                    if userinfo.username.isEmpty && userinfo.plainPassword.isEmpty
+                    if user.account.school_id.isEmpty && user.account.plainPassword.isEmpty
                     {
                         self.alertMessage = "好像忘记了登录，请先去登录吧！"
                     }

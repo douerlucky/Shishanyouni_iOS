@@ -3,7 +3,7 @@ import WebKit
 
 struct LibraryFlowView: View
 {
-    @EnvironmentObject var userinfo: userInfo
+    @EnvironmentObject var user: User
 
     var body: some View
     {
@@ -19,6 +19,6 @@ struct LibraryFlowView: View
     NavigationStack
     {
         LibraryFlowView()
-            .environmentObject(userInfo())
+            .environmentObject(User())
     }
 }

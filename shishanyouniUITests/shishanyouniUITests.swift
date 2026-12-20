@@ -61,7 +61,7 @@ final class shishanyouniUITests: XCTestCase {
     }
 
     @MainActor
-    func testSchoolDataQueryDoesNotShowInlineDisclaimer() throws {
+    private func launchPastWelcome() -> XCUIApplication {
         let app = XCUIApplication()
         app.launch()
 
@@ -73,6 +73,51 @@ final class shishanyouniUITests: XCTestCase {
         }
         let startButton = app.buttons["开始使用"]
         if startButton.waitForExistence(timeout: 3) { startButton.tap() }
+
+        return app
+    }
+
+    @MainActor
+    func testWeekControlsRespondNearEdges() throws {
+        let app = launchPastWelcome()
+        let tab = app.tabBars.buttons["课表"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 5))
+        tab.tap()
+
+        let expand = app.buttons["展开周数"]
+        let collapse = app.buttons["隐藏周数"]
+        let wasCollapsed = expand.exists
+        if wasCollapsed { expand.tap() }
+        let menu = app.buttons["跳转到教学周"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 3))
+        let original = try XCTUnwrap(menu.value as? String)
+
+        // 落点在圆内、箭头笔画之外，核对动作结果，而非仅检查按钮是否可见。
+        func tapEdge(_ button: XCUIElement, x: CGFloat) {
+            XCTAssertTrue(button.waitForExistence(timeout: 3))
+            XCTAssertGreaterThanOrEqual(button.frame.width, 44)
+            XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+            button.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).tap()
+        }
+
+        for x: CGFloat in [0.2, 0.8] {
+            tapEdge(app.buttons["下一周"], x: x)
+            XCTAssertNotEqual(try XCTUnwrap(menu.value as? String), original)
+            tapEdge(app.buttons["上一周"], x: x)
+            XCTAssertEqual(menu.value as? String, original)
+            tapEdge(collapse, x: x)
+            XCTAssertTrue(expand.waitForExistence(timeout: 3))
+            XCTAssertFalse(menu.exists)
+            tapEdge(expand, x: x)
+            XCTAssertTrue(menu.waitForExistence(timeout: 3))
+            XCTAssertEqual(menu.value as? String, original)
+        }
+        if wasCollapsed { collapse.tap() }
+    }
+
+    @MainActor
+    func testSchoolDataQueryDoesNotShowInlineDisclaimer() throws {
+        let app = launchPastWelcome()
 
         let homeTab = app.tabBars.buttons["首页"]
         XCTAssertTrue(homeTab.waitForExistence(timeout: 5))
@@ -96,18 +141,7 @@ final class shishanyouniUITests: XCTestCase {
 
     @MainActor
     func testCurriculumScaleSliderRemainsResponsive() throws {
-        let app = XCUIApplication()
-        app.launch()
-
-        // 首次启动先确认使用声明，再处理通知授权和更新说明。
-        let agreeButton = app.alerts["使用声明"].buttons["同意，继续"]
-        if agreeButton.waitForExistence(timeout: 3) { agreeButton.tap() }
-        for title in ["允许", "Allow", "不允许", "Don’t Allow"] {
-            let button = app.alerts.buttons[title]
-            if button.waitForExistence(timeout: 1) { button.tap(); break }
-        }
-        let startButton = app.buttons["开始使用"]
-        if startButton.waitForExistence(timeout: 3) { startButton.tap() }
+        let app = launchPastWelcome()
 
         let profileTab = app.tabBars.buttons["我的"]
         XCTAssertTrue(profileTab.waitForExistence(timeout: 5))

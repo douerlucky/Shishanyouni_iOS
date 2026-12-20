@@ -10,12 +10,13 @@ import Foundation
 struct FunMessage {
     
     /// 获取根据日期和用户信息生成的随机寄语
-    static func getDailyMessage(for user: userInfo) -> String {
+    @MainActor
+    static func getDailyMessage(for user: User) -> String {
         let calendar = Calendar.current
         let weekday = calendar.component(.weekday, from: Date()) // 1是周日, 2是周一...
         
         // 当前寄语使用学号作为称呼。
-        let displayName = user.username
+        let displayName = user.account.school_id
         
         let messages: [Int: [String]] = [
             2: [

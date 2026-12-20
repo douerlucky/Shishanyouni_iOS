@@ -1,45 +1,18 @@
 import SwiftUI
 
-/// 所有主要蓝色操作共用系统蓝，保持课表和查询页面一致。
-let appActionBlue = Color.blue
-
 enum QueryControlMetrics
 {
     static let height: CGFloat = 42
-}
-
-/// 将业务端的形状选择映射到系统 ButtonBorderShape，兼容最低 iOS 16。
-enum AppButtonShape
-{
-    case capsule
-    case circle
-    case roundedRectangle(radius: CGFloat)
-
-    static var roundedRectangle: Self { .roundedRectangle(radius: 12) }
-
-    var borderShape: ButtonBorderShape
-    {
-        switch self
-        {
-        case .capsule: return .capsule
-        case .circle:
-            if #available(iOS 17.0, *) { return .circle }
-            return .capsule
-        case .roundedRectangle(let radius):
-            if #available(iOS 17.0, *) { return .roundedRectangle(radius: radius) }
-            return .roundedRectangle
-        }
-    }
 }
 
 /// 只选择 Apple 自带样式；不重画底板、不改按压行为，也不给整个按钮叠加 opacity。
 private struct NativeGlassButtonStyle: PrimitiveButtonStyle
 {
     let prominent: Bool
-    let shape: AppButtonShape
+    let shape: ButtonBorderShape
     let fillsWidth: Bool
     let backgroundTint: Color?
-    @AppStorage(PreferenceKey.enableLiquidGlassEffect) private var glassEnabled = true
+    @AppStorage(PreferenceKey.enableLiquidGlassEffect) private var glassEnabled = PreferenceDefaults.liquidGlassEnabled
     @Environment(\.colorStyle) private var colorStyle
 
     private var resolvedTint: Color?
@@ -55,14 +28,14 @@ private struct NativeGlassButtonStyle: PrimitiveButtonStyle
         if #available(iOS 26.0, *), glassEnabled
         {
             glassButton(configuration)
-                .buttonBorderShape(shape.borderShape)
+                .buttonBorderShape(shape)
                 .buttonSizing(fillsWidth ? .flexible : .fitted)
                 .environment(\.isInsideLiquidGlassSurface, true)
         }
         else
         {
             borderedButton(configuration)
-                .buttonBorderShape(shape.borderShape)
+                .buttonBorderShape(shape)
         }
     }
 
@@ -120,7 +93,7 @@ extension View
     /// 页面内独立操作使用原生玻璃按钮；系统工具栏、菜单、Alert 不需要再套一层。
     func nativeGlassButtonStyle(
         prominent: Bool = false,
-        shape: AppButtonShape = .capsule,
+        shape: ButtonBorderShape = .capsule,
         fillsWidth: Bool = false,
         backgroundTint: Color? = nil
     ) -> some View
@@ -257,6 +230,8 @@ struct NextButton: View
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(prominent ? .white : resolvedTint)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // 让细箭头周围的留白也响应点击。
+                .contentShape(Rectangle())
         }
         .nativeGlassButtonStyle(
             prominent: prominent,

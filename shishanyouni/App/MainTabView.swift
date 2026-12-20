@@ -11,7 +11,7 @@ import UIKit
 
 struct MainTabView: View
 {
-    @EnvironmentObject var userinfo: userInfo
+    @EnvironmentObject var user: User
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorStyle) private var colorStyle
     @AppStorage(PreferenceKey.lastShownWhatsNewVersion) private var lastShownWhatsNewVersion = ""
@@ -46,7 +46,7 @@ struct MainTabView: View
 
     var body: some View
     {
-        TabView(selection: $userinfo.selectedTab)
+        TabView(selection: $user.account.selectedTab)
         {
             if isScheduleTabVisible
             {
@@ -96,7 +96,7 @@ struct MainTabView: View
         .accentColor(colorStyle.resolve(.blue))
         .modifier(MainTabBarBehavior())
         .onChange(of: scenePhase)
-        { phase in
+        { _, phase in
             guard phase == .active else { return }
             Task
             {
@@ -110,30 +110,20 @@ struct MainTabView: View
             showWhatsNewIfNeeded()
         }
         .onChange(of: showScheduleTab)
-        { _ in
+        {
             keepSelectionAvailableInCurrentMode()
         }
         // 无论点「开始使用」还是下滑关闭，都记为已展示。
         .sheet(isPresented: $showWhatsNew, onDismiss: markWhatsNewShown)
         {
-            if #available(iOS 17.0, *)
+            WhatsNewView
             {
-                WhatsNewView
-                {
-                    markWhatsNewShown()
-                    showWhatsNew = false
-                }
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
+                markWhatsNewShown()
+                showWhatsNew = false
             }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
         }
-    }
-
-    private var currentWhatsNewVersion: String
-    {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
-        return "\(version)-\(build)"
     }
 
     /// 升级自旧版“简洁模式 / 无通行证内容”时，补齐新增的独立通行证开关。
@@ -155,8 +145,7 @@ struct MainTabView: View
 
     private func showWhatsNewIfNeeded()
     {
-        guard #available(iOS 17.0, *) else { return }
-        guard lastShownWhatsNewVersion != currentWhatsNewVersion else { return }
+        guard lastShownWhatsNewVersion != AppVersion.updateID else { return }
 
         // 弹出时立即记录：即使 Sheet 还开着时 App 被划掉，下次启动也不会再弹。
         markWhatsNewShown()
@@ -165,21 +154,21 @@ struct MainTabView: View
 
     private func markWhatsNewShown()
     {
-        lastShownWhatsNewVersion = currentWhatsNewVersion
+        lastShownWhatsNewVersion = AppVersion.updateID
     }
 
     private func keepSelectionAvailableInCurrentMode()
     {
         guard !isScheduleTabVisible else { return }
 
-        if userinfo.selectedTab == 0
+        if user.account.selectedTab == 0
         {
-            userinfo.selectedTab = 1
+            user.account.selectedTab = 1
         }
 
-        if userinfo.defaultTab == 0
+        if user.account.defaultTab == 0
         {
-            userinfo.defaultTab = 1
+            user.account.defaultTab = 1
         }
     }
 }
@@ -187,7 +176,7 @@ struct MainTabView: View
 #Preview
 {
     MainTabView()
-        .environmentObject(userInfo())
+        .environmentObject(User())
         .environmentObject(IAPStore.preview(hasActiveSubscription: false))
 }
 

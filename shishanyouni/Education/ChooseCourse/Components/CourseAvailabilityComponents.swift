@@ -34,7 +34,7 @@ struct CourseAvailabilitySlotDetailView: View
             {
                 Section
                 {
-                    Text("第 \(slot.week) 周 · \(Self.weekdayTitles[slot.weekday - 1]) · 第 \(slot.period) 节")
+                    Text("第 \(slot.week) 周 · \(Weekday.full[slot.weekday - 1]) · 第 \(slot.period) 节")
                         .font(.headline)
                 }
 
@@ -80,5 +80,4 @@ struct CourseAvailabilitySlotDetailView: View
         }
     }
 
-    private static let weekdayTitles = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
 }

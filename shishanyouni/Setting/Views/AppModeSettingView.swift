@@ -5,7 +5,7 @@ import SwiftUI
 /// App 模式统一设置：页面、通行证内容和首页信息在这里管理。
 struct AppModeSettingView: View
 {
-    @EnvironmentObject private var userinfo: userInfo
+    @EnvironmentObject private var user: User
     @AppStorage(PreferenceKey.appDisplayMode) private var displayModeRaw = AppDisplayMode.all.rawValue
     @AppStorage(PreferenceKey.showScheduleTab) private var showScheduleTab = true
     @AppStorage(PreferenceKey.showPersonalSchedule) private var showPersonalSchedule = true
@@ -60,9 +60,9 @@ struct AppModeSettingView: View
 
             Section
             {
-                Toggle("显示日期与时钟", isOn: $userinfo.showClock)
-                Toggle("显示入校天数", isOn: $userinfo.showEnrollmentDays)
-                Toggle("显示下一个安排", isOn: $userinfo.showNextEvent)
+                Toggle("显示日期与时钟", isOn: $user.account.showClock)
+                Toggle("显示入校天数", isOn: $user.account.showEnrollmentDays)
+                Toggle("显示下一个安排", isOn: $user.account.showNextEvent)
             } header: {
                 Text("首页内容")
             } footer: {
@@ -93,7 +93,7 @@ struct AppModeSettingView: View
             migrateLegacyModeIfNeeded()
         }
         .onChange(of: displayModeRaw)
-        { _ in
+        {
             applySelectedMode()
         }
     }
@@ -124,17 +124,17 @@ struct AppModeSettingView: View
             showCampusPassCard = true
             showScheduleTab = true
             showPersonalSchedule = true
-            userinfo.showClock = true
-            userinfo.showEnrollmentDays = true
-            userinfo.showNextEvent = true
+            user.account.showClock = true
+            user.account.showEnrollmentDays = true
+            user.account.showNextEvent = true
         case .noCampusPassContent:
             showCampusPassFeatures = false
             showCampusPassCard = false
             showScheduleTab = false
             showPersonalSchedule = false
-            userinfo.showClock = true
-            userinfo.showEnrollmentDays = true
-            userinfo.showNextEvent = true
+            user.account.showClock = true
+            user.account.showEnrollmentDays = true
+            user.account.showNextEvent = true
         case .custom:
             break
         }

@@ -21,8 +21,8 @@ enum CurriculumAssessmentAPI
         request.setValue(cookie, forHTTPHeaderField: "Cookie")
 
         // 不传 `zs`，本研教学一体化平台才会返回整学期，而不是只返回某一周。
-        let encodedYear = formEncode(year)
-        let encodedTerm = formEncode(try SchoolDirectAPI.academicTermCode(from: term))
+        let encodedYear = HTTPForm.encode(year)
+        let encodedTerm = HTTPForm.encode(try SchoolDirectAPI.academicTermCode(from: term))
         request.httpBody = "xnm=\(encodedYear)&xqm=\(encodedTerm)&doType=app&kblx="
             .data(using: .utf8)
 
@@ -38,12 +38,4 @@ enum CurriculumAssessmentAPI
 
         return data
     }
-
-    private static func formEncode(_ value: String) -> String
-    {
-        var allowed = CharacterSet.alphanumerics
-        allowed.insert(charactersIn: "-_.~")
-        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
-    }
-
 }

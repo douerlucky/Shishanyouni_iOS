@@ -3,7 +3,7 @@ import UIKit
 
 struct ChooseCourseView: View
 {
-    @EnvironmentObject var userinfo: userInfo
+    @EnvironmentObject var user: User
     @EnvironmentObject var iapStore: IAPStore
 
     @State private var selectedCourses: [SelectedCourse] = []
@@ -160,7 +160,7 @@ struct ChooseCourseView: View
             submitCatalogSearch()
         }
         .onChange(of: catalogSearchText)
-        { newValue in
+        { _, newValue in
             // 系统搜索框点清除后立即恢复该分类的完整目录，不保留已经提交的旧关键词。
             if newValue.isEmpty, !appliedCatalogSearch.isEmpty
             {
@@ -212,12 +212,12 @@ struct ChooseCourseView: View
                 await reloadCatalog()
             }
         }
-        .onChange(of: userinfo.username)
-        { _ in
+        .onChange(of: user.account.school_id)
+        {
             _ = resetAccountBoundStateIfNeeded()
         }
         .onChange(of: catalogCategory)
-        { _ in
+        {
             categoryDidChange()
         }
         .navigationDestination(isPresented: $showSelectedCourses)
@@ -729,7 +729,7 @@ struct ChooseCourseView: View
 
     private var currentAccountIdentifier: String
     {
-        userinfo.username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        user.account.school_id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
     /// 每次目录刷新和账号切换都会生成新的标识。异步读取或写操作返回时必须核对它，
@@ -1268,8 +1268,8 @@ struct ChooseCourseView: View
         // 在切换学号后把上一位同学的负载均衡 Cookie 带入本次选课页面。
         let currentAccountQuery = SchoolAcademicAPI()
         let cookie = try await currentAccountQuery.loginAndGetCookie(
-            username: userinfo.username,
-            rsaPassword: userinfo.encryptedPasswordSchool,
+            username: user.account.school_id,
+            rsaPassword: user.account.encryptedPasswordSchool,
             mfaCodeProvider: { phone in
                 await requestMFACode(maskedPhone: phone)
             }

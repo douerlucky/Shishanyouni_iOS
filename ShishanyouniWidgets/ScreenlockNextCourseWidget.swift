@@ -40,7 +40,7 @@ private struct ScreenlockNextCourseWidgetView: View
             }
             else if let course = entry.nextCourse
             {
-                ScreenlockNextCourseCourseView(course: course)
+                ScreenlockNextCourseCourseView(course: course, referenceDate: entry.date)
             }
             else
             {
@@ -60,6 +60,7 @@ private struct ScreenlockNextCourseWidgetView: View
 private struct ScreenlockNextCourseCourseView: View
 {
     let course: WidgetNextCourse
+    let referenceDate: Date
 
     var body: some View
     {
@@ -105,18 +106,10 @@ private struct ScreenlockNextCourseCourseView: View
             .font(.caption2)
             .foregroundStyle(.secondary)
 
-            HStack(spacing: 4)
-            {
-                Text(course.startDate, style: .time)
-                    .font(.caption2.monospacedDigit())
-
-                Text("-")
-                    .font(.caption2)
-
-                Text(course.endDate, style: .time)
-                    .font(.caption2.monospacedDigit())
-            }
-            .lineLimit(1)
+            Text(course.timeText(relativeTo: referenceDate))
+                .font(.caption2.monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
     }
 }

@@ -26,6 +26,7 @@ final class CurriculumStore: ObservableObject
     typealias CurrentTimetableSync = @MainActor (CurriculumSemester, SemesterTimetable?, Bool) -> Void
 
     @Published private(set) var semesters: [SemesterTimetable] = []
+    @Published private(set) var studyPeriod: StudyPeriod
     /// 旧版课表学期无法确认时暂存的课程，等待用户确认归档学期。
     @Published private(set) var pendingLegacyTimetable: PendingLegacyTimetable?
     /// 课表自己的当前学期（与学业筛选、全局偏好解耦）。
@@ -59,12 +60,15 @@ final class CurriculumStore: ObservableObject
                 )
             }
 
-        let inferred = CurriculumSemester.inferred(on: now())
+        let date = now()
+        studyPeriod = StudyPeriod(username: "", date: date)
+        let inferred = CurriculumSemester.inferred(on: date)
         let manuallySelected = Self.loadManualSemester(defaults: defaults)
         // 旧版本可能把手选的旧学年一直当作“当前学期”，导致日期已经进入新学期后
         // 仍停留在过去。升级后首次启动时纠正一次，之后用户的手选仍按原逻辑保留。
-        let shouldRebaseStaleManualSemester = !defaults.bool(forKey: Self.currentSemesterRebaseKey)
-            && manuallySelected.map { $0 < inferred } == true
+        let shouldRebaseStaleManualSemester = manuallySelected.map {
+            $0 > inferred || ($0 < inferred && !defaults.bool(forKey: Self.currentSemesterRebaseKey))
+        } ?? false
 
         if let manuallySelected, !shouldRebaseStaleManualSemester
         {
@@ -90,6 +94,26 @@ final class CurriculumStore: ObservableObject
     }
 
     // MARK: - 读取
+
+    /// 选择器的范围只取决于账号与日期，切换当前学年或读取旧缓存不扩大范围。
+    var availableSemesters: [CurriculumSemester]
+    {
+        CurriculumSemester.candidates(in: studyPeriod).reversed()
+    }
+
+    var automaticSemester: CurriculumSemester
+    {
+        CurriculumSemester(year: studyPeriod.latestYear, term: studyPeriod.latestTerm)
+    }
+
+    /// 学制缩短或日期变化时只校正选择，不修改存档。有效的手选学期继续保留。
+    func updateStudyPeriod(_ period: StudyPeriod)
+    {
+        if studyPeriod != period { studyPeriod = period }
+        if !isUsingAutomaticSemester && period.contains(year: currentYear, term: currentTerm) { return }
+        guard !isUsingAutomaticSemester || currentSemester != automaticSemester else { return }
+        useAutomaticSemester()
+    }
 
     /// 当前课表学期。设置页切换后与 currentYear/currentTerm 成对变化。
     var currentSemester: CurriculumSemester
@@ -117,7 +141,8 @@ final class CurriculumStore: ObservableObject
     @discardableResult
     func setCurrentSemester(year: Int, term: Int) -> Bool
     {
-        guard let semester = CurriculumSemester(validatingYear: year, term: term) else { return false }
+        guard studyPeriod.contains(year: year, term: term),
+              let semester = CurriculumSemester(validatingYear: year, term: term) else { return false }
 
         currentYear = semester.year
         currentTerm = semester.term
@@ -134,23 +159,24 @@ final class CurriculumStore: ObservableObject
         setCurrentSemester(year: semester.year, term: semester.term)
     }
 
-    /// 切换当前学年时沿用当前的上/下学期，并立即刷新所有课表联动。
+    /// 切换学年尽量保留上/下学期。新学年下学期尚未开始时改用上学期。
     @discardableResult
     func setCurrentYear(_ year: Int) -> Bool
     {
-        setCurrentSemester(year: year, term: currentTerm)
+        guard let lastTerm = studyPeriod.terms(in: year).last else { return false }
+        return setCurrentSemester(year: year, term: min(currentTerm, lastTerm))
     }
 
     /// 恢复按日期自动推算当前学期。
     func useAutomaticSemester()
     {
-        let inferred = CurriculumSemester.inferred(on: now())
+        let inferred = automaticSemester
         isUsingAutomaticSemester = true
         defaults.removeObject(forKey: PreferenceKey.curriculumCurrentYear)
         defaults.removeObject(forKey: PreferenceKey.curriculumCurrentTerm)
         currentYear = inferred.year
         currentTerm = inferred.term
-        refreshCurrentTimetableDependents(resetSharedWeek: true)
+        if !hasUnmigratedLegacyData { refreshCurrentTimetableDependents(resetSharedWeek: true) }
     }
 
     private static func loadManualSemester(defaults: UserDefaults) -> CurriculumSemester?
@@ -184,10 +210,6 @@ final class CurriculumStore: ObservableObject
         {
             timetable.startDate = SemesterTimetable.normalizedStartDate(semesterStart)
         }
-        timetable.totalWeeks = max(
-            timetable.totalWeeks,
-            courses.flatMap(\.weekList).max() ?? 0
-        )
         if let importSource { timetable.importSource = importSource }
         if let importedAt { timetable.importedAt = importedAt }
 
@@ -234,10 +256,8 @@ final class CurriculumStore: ObservableObject
             // 已确认过的开学日期优先于后续导入结果。
             timetable.startDate = SemesterTimetable.normalizedStartDate(semesterStart)
         }
-        timetable.totalWeeks = max(
-            timetable.totalWeeks,
-            merged.flatMap(\.weekList).max() ?? 0
-        )
+        // 两个来源都只给排课周次。每次整学期重导都重新估算，避免沿用上次的较大值。
+        timetable.totalWeeks = imported.lazy.flatMap(\.weekList).max() ?? SemesterTimetable.defaultTotalWeeks
         timetable.importSource = source
         timetable.importedAt = importedAt ?? now()
 
@@ -331,17 +351,6 @@ final class CurriculumStore: ObservableObject
         return true
     }
 
-    /// 未手选学期时，App 回到前台若已跨入新学期则自动跟随并补一次刷新。
-    func refreshIfAutomaticSemesterChanged()
-    {
-        guard !hasUnmigratedLegacyData, isUsingAutomaticSemester else { return }
-        let inferred = CurriculumSemester.inferred(on: now())
-        guard inferred != currentSemester else { return }
-        currentYear = inferred.year
-        currentTerm = inferred.term
-        refreshCurrentTimetableDependents(resetSharedWeek: true)
-    }
-
     private func refreshIfCurrent(_ semester: CurriculumSemester)
     {
         guard semester == currentSemester else { return }
@@ -357,23 +366,7 @@ final class CurriculumStore: ObservableObject
     {
         let courses = timetable?.courses ?? []
 
-        CurriculumWidgetSync.saveCourses(courses)
-        CurriculumWidgetSync.saveSemesterLabel(semester.shortTitle)
-        CurriculumWidgetSync.saveTotalWeeks(timetable?.effectiveTotalWeeks ?? 0)
-        if let startDate = timetable?.startDate
-        {
-            CurriculumWidgetSync.saveSemesterStartTimestamp(startDate.timeIntervalSince1970)
-        }
-        else
-        {
-            CurriculumWidgetSync.clearSemesterStartTimestamp()
-        }
-        if resetSharedWeek
-        {
-            // Widget 在缺开学日期或超出教学周时使用该值兜底；切学期时不能沿用上学期周次。
-            CurriculumWidgetSync.saveCurrentWeek(timetable?.currentWeek() ?? 1)
-        }
-
+        CurriculumWidgetSync.sync(semester: semester, timetable: timetable, resetWeek: resetSharedWeek)
         NextCourseSync.sync(courses: courses, semesterStart: timetable?.startDate)
         CurriculumNotificationManager.shared.rescheduleAllNotifications(
             courses: courses,
@@ -412,7 +405,7 @@ final class CurriculumStore: ObservableObject
             return
         }
 
-        let legacyData = defaults.data(forKey: WidgetAppGroup.Key.savedCourses)
+        let legacyData = defaults.data(forKey: PreferenceKey.legacyCourses)
         var legacyCourses: [Course] = []
         if let legacyData
         {
@@ -452,7 +445,7 @@ final class CurriculumStore: ObservableObject
 
     private func legacySemesterStartDate() -> Date?
     {
-        let timestamp = defaults.double(forKey: WidgetAppGroup.Key.semesterStartTimestamp)
+        let timestamp = defaults.double(forKey: PreferenceKey.semesterStartDateTimestamp)
         guard timestamp > 0 else { return nil }
         return Date(timeIntervalSince1970: timestamp)
     }

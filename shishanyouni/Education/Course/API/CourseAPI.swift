@@ -27,11 +27,11 @@ class CourseAPI
 
         request.httpBody = buildBody(params)
         let (data, _) = try await NetworkService.perform(request: request)
-        let response = try JSONDecoder().decode(AllCourseResponse.self, from: data)
+        let response = try JSONDecoder().decode(DirectCourseSearchResponse.self, from: data)
         return response.items
     }
 
-    func fetchLionCourses(keyword: String) async throws -> [CourseInfo]
+    func fetchCoursesFromShishanyouni(keyword: String) async throws -> [CourseInfo]
     {
         var components = URLComponents(string: ShishanyouniAPI.courseSearchURL)
         components?.queryItems = [URLQueryItem(name: "keyword", value: keyword)]
@@ -51,7 +51,7 @@ class CourseAPI
 
         try ShishanyouniAPIError.throwIfMFAResponse(data)
 
-        let decoded = try JSONDecoder().decode(LionRubKeywordResponse.self, from: data)
+        let decoded = try JSONDecoder().decode(ShishanyouniCourseSearchResponse.self, from: data)
         guard decoded.isSuccess else
         {
             throw AllCourseQueryError.apiError(decoded.msg ?? "狮山有你课程查询失败。")
@@ -78,11 +78,11 @@ class CourseAPI
 
         request.httpBody = buildBody(params)
         let (data, _) = try await NetworkService.perform(request: request)
-        let response = try JSONDecoder().decode(CourseClassResponse.self, from: data)
+        let response = try JSONDecoder().decode(DirectCourseDetailResponse.self, from: data)
         return response.kbList
     }
 
-    func fetchLionCourseClasses(classCode: String) async throws -> [CourseClassInfo]
+    func fetchCourseClassesFromShishanyouni(classCode: String) async throws -> [CourseClassInfo]
     {
         var components = URLComponents(string: ShishanyouniAPI.courseDetailURL)
         components?.queryItems = [URLQueryItem(name: "classCode", value: classCode)]
@@ -102,7 +102,7 @@ class CourseAPI
 
         try ShishanyouniAPIError.throwIfMFAResponse(data)
 
-        let decoded = try JSONDecoder().decode(LionRubDetailResponse.self, from: data)
+        let decoded = try JSONDecoder().decode(ShishanyouniCourseDetailResponse.self, from: data)
         guard decoded.isSuccess, let payload = decoded.data else
         {
             throw AllCourseQueryError.apiError(decoded.msg ?? "狮山有你课程详情查询失败。")
@@ -127,7 +127,7 @@ class CourseAPI
                     zcmc: nil,
                     cdmc: item.room,
                     zcd: item.week,
-                    xqjmc: weekdayText(for: item.day),
+                    xqjmc: Weekday.title(for: item.day, prefix: "星期") ?? "未知",
                     jc: "\(item.period)-\(item.period + item.length - 1)节",
                     xkrs: nil,
                     jxbzc: className,
@@ -172,20 +172,5 @@ class CourseAPI
         params.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? $0.value)" }
             .joined(separator: "&")
             .data(using: .utf8)
-    }
-
-    private func weekdayText(for day: Int) -> String
-    {
-        switch day
-        {
-        case 1: return "星期一"
-        case 2: return "星期二"
-        case 3: return "星期三"
-        case 4: return "星期四"
-        case 5: return "星期五"
-        case 6: return "星期六"
-        case 7: return "星期日"
-        default: return "未知"
-        }
     }
 }

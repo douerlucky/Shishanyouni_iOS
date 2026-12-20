@@ -11,15 +11,18 @@ shishanyouni/
 │   ├── Widgets/                 主 App 向小组件同步数据
 │   └── Debug/                   调试页面
 ├── User/                        用户
+│   ├── User.swift               根对象，持有当前用户的学业档案
 │   ├── Account/                 个人资料、账号认证和验证码弹窗
 │   ├── Authorization/           功能授权
 │   └── IAP/                     校园通行证与 StoreKit 配置
 ├── Education/                   学习教务
 │   ├── Academic/                学业
-│   │   ├── Models/              学期定义和查询缓存格式
-│   │   ├── Service/             学业查询缓存工具
-│   │   ├── Exam/                考试安排
-│   │   └── Grade/               成绩、组成、分析与导出
+│   │   ├── Models/              统一学业记录、查询时间和学期查询计划
+│   │   ├── Service/             一键导入、双源合并、归档迁移与长图保存
+│   │   ├── Views/               学业总览和页面跳转
+│   │   ├── Components/          导入与结果 Sheet、工具栏、学期选择、手动表单和导出长图
+│   │   ├── Exam/                考试接口、响应和排考卡片
+│   │   └── Grade/               成绩接口、响应、成绩卡、组成与分析
 │   ├── TeachingEvaluation/      教学评价
 │   ├── Course/                  全校课程查询
 │   ├── ChooseCourse/            选课与退课
@@ -50,20 +53,26 @@ shishanyouni/
 │   ├── CurriculumView/          课表页面
 │   ├── CurriculumSetting/       课表设置
 │   ├── importCurriculum/        课表导入
-│   ├── Models/                  课程与接口模型
+│   ├── Models/                  课程、教学周、节次、实际上课时间与接口模型
 │   └── Service/                 存储、周次解析和课程提醒
 ├── Setting/                     偏好与外观设置
 ├── AI/                          智学助手
 ├── Core/                        跨业务通用能力
-│   ├── Configuration/           固定地址、RSA 公钥、服务名称和偏好键名
-│   ├── Networking/              URLSession 传输、超时与重试
+│   ├── Configuration/           固定地址、公钥、服务名、App 版本、偏好键和默认值
+│   ├── Constants/               学校日历和星期编号
+│   ├── Theme/                   主题、课程色板、深浅色和颜色转换
+│   ├── Networking/              URLSession 传输、超时、重试与通用表单编码
 │   ├── Storage/                 系统钥匙串读写
-│   └── UIComponents/            全局按钮、选择器、卡片和主题样式
+│   └── UIComponents/            全局按钮、选择器、卡片和玻璃效果
 ├── Assets.xcassets/             图片、图标和颜色
 └── ThirdPartyNotices/           第三方许可与署名
 ```
 
-独立的小组件 target 位于仓库根目录的 `ShishanyouniWidgets/`，跨 target 共享类型在 `SharedWidget/`。
+[ShishanyouniWidgets](../ShishanyouniWidgets/) 维护小组件界面与时间线，[SharedWidget](../SharedWidget/) 维护快照模型与 App Group 读写，[App/Widgets](../shishanyouni/App/Widgets/) 负责从主 App 同步。需要共用计算规则时，把源文件同时加入两个 target，仍由原功能目录维护。
+
+- [Core/Constants](../shishanyouni/Core/Constants/) 的 `Calendar.school` 统一使用上海时区、公历和周一开周。`Weekday` 把系统星期转换为周一 1 至周日 7。个人日程使用设备日历。
+- [Core/Theme](../shishanyouni/Core/Theme/) 的 `CoursePalette` 按单课自定义色、主题课程色、默认 32 色的顺序取色，保留已有编号。`ColorStyle` 与 `PaletteList` 只在主 App 使用，Widget 读取已同步的主题。
+- [课表模型](../shishanyouni/Curriculum/Models/) 的 `TeachingWeek`、`CurriculumClassSchedule` 由课表和 Widget 共用。实际日期由主 App 的 `CourseOccurrence` 生成，Widget 无需读取完整的 `Course`。
 
 功能目录按实际需要增加子目录，不创建空的模板文件，也不要求一个类型对应一个文件。
 多个相关的小组件可以放在同一个明确命名的组件文件中。页面较多时放入 `Views`；只有一个简单页面的功能可以保留在功能根目录。
@@ -80,6 +89,8 @@ shishanyouni/
 
 不为了分层增加空壳 Service：简单页面可以调用本功能 API；存在转换、组合或持久化规则时，再由 Service 协调。
 同一 App target 内直接引用 Swift 类型，不按目录增加模块 `import`。
+
+同一功能有两个数据源时，学校直连响应使用 `Direct` 前缀，狮山有你响应使用 `Shishanyouni` 前缀。例如 [考试接口模型](../shishanyouni/Education/Academic/Exam/API/ExamAPIModels.swift) 中的 `DirectExamResponse` 和 `ShishanyouniExamResponse` 最终都提供同一个业务模型 `Exam`。
 
 界面优先使用系统已有的 `Button`、`Picker`、`Toggle`、`DisclosureGroup`、`Form`、`Sheet` 和工具栏。
 共用组件只封装重复规格，不重写系统已有的按压动画、选择菜单、弹窗遮罩或控件状态机。
@@ -99,32 +110,55 @@ shishanyouni/
 | [PublicKeys.swift](../shishanyouni/Core/Configuration/PublicKeys.swift) | 学校和狮山有你各自的 RSA 公钥。加密逻辑留在账号模块 |
 | [SchoolServiceName.swift](../shishanyouni/Core/Configuration/SchoolServiceName.swift) | 统一管理数据源选项、授权说明和错误提示使用的服务显示名，例如“健康云”。名称可以独立于接口参数和存储标识调整 |
 | [PreferenceKey.swift](../shishanyouni/Core/Configuration/PreferenceKey.swift) | 集中定义偏好键名。例如设置页和日程页通过 `@AppStorage(PreferenceKey.showPersonalSchedule)` 读写同一个开关，实际值保存在 UserDefaults 中 |
+| [PreferenceDefaults.swift](../shishanyouni/Core/Configuration/PreferenceDefaults.swift) | 在 App 启动时注册缺省值，保留已保存的设置 |
+| [AppVersion.swift](../shishanyouni/Core/Configuration/AppVersion.swift) | 关于页显示版本号，新功能提示按版本号与构建号标记 |
 
 以 [考试查询](../shishanyouni/Education/Academic/Exam/API/ExamAPI.swift) 为例，两个数据源的固定地址分别是 `SchoolDirectAPI.examURL` 和 `ShishanyouniAPI.examURL`。后端请求向会话传入 `.exam`，由 `ShishanyouniV3API` 选取地址并校验允许的字段。学年、学期、请求体和两种响应的解码由考试模块负责。后端认证、续期和通用响应处理由账号模块复用。服务器动态返回的验证地址、会话和用户输入不写入配置。
 
-[NetworkService](../shishanyouni/Core/Networking/NetworkService.swift) 处理通用传输、超时和重试。[KeychainHelper](../shishanyouni/Core/Storage/KeychainHelper.swift) 封装钥匙串读写。验证码弹窗归 `User/Account/Components`。跨功能基础控件和主题归 `Core/UIComponents`。
+[NetworkService](../shishanyouni/Core/Networking/NetworkService.swift) 处理通用传输、超时和重试。[KeychainHelper](../shishanyouni/Core/Storage/KeychainHelper.swift) 封装钥匙串读写。验证码弹窗归 `User/Account/Components`。跨功能基础控件放在 `Core/UIComponents`。相同规则的 URL 表单统一使用 [HTTPForm](../shishanyouni/Core/Networking/HTTPForm.swift)，保留参数顺序、重复字段和原有转义规则。
 
-[学业模型](../shishanyouni/Education/Academic/Models/)定义学期和考试、成绩的缓存格式，[学业服务](../shishanyouni/Education/Academic/Service/)保留查询缓存工具。导入课表时只复用学期推算规则。考试、成绩和课表各自维护数据，查询考试或成绩无需先导入课表。
+## 学业
+
+- [学业入口](../shishanyouni/Education/Academic/Views/AcademicView.swift) 通过 `PreferenceKey.academicPage` 和 `PreferenceKey.academicPeriod` 记住上次的分段和学期筛选。考试和成绩共用这一筛选，超出在校范围时回到「全部学期」。学期筛选在工具栏首位，「最近导入」随内容滚动。考试和成绩共用系统搜索栏，在所选学期内匹配关键词并展开命中的学期。右上角「＋」提供「从学校导入」和「手动添加」。[导入面板](../shishanyouni/Education/Academic/Components/OneTimeImportSheet.swift)默认选择全部内容和已开始的全部学期，高级选项可单选考试、成绩和学年学期。按学号和所选功能检查授权，多项可在一次确认中同意。
+- [一键导入服务](../shishanyouni/Education/Academic/Service/OneTimeImport.swift)先查考试再查总评，逐学期保存。「导入成绩组成」位于数据源下方，默认关闭。开启时切换到学校直连，切回狮山有你时关闭。默认跳过已有组成，开启「重新导入成绩组成」会刷新所选学期本轮返回的全部成绩组成。仅导入考试时隐藏这两个开关。在同一面板内继续时跳过已成功项，[导入结果](../shishanyouni/Education/Academic/Components/ImportResultsSheet.swift)只显示本轮新增或更新的场次与成绩。切换来源、内容或学期后开始新一轮。
+- [手动表单](../shishanyouni/Education/Academic/Components/ManualAcademicForm.swift)用于新建和编辑，长按卡片可以编辑或确认删除手动记录。学校记录禁止手动改写，可以二次确认后移除本地某场考试或某门课的总评。长按校内或手动记录可分别置顶考试和成绩，原分组保留，搜索和下载不重复。[成绩页](../shishanyouni/Education/Academic/Grade/Components/GradeResults.swift)先展示置顶成绩和校内汇总，再按学期分组。置顶区和学期内均先放手动成绩，再放校内双列卡片。
+- [分析和下载按钮](../shishanyouni/Education/Academic/Components/AcademicToolbar.swift)只在总览显示。长按校内成绩卡片时显示[成绩组成预览](../shishanyouni/Education/Academic/Grade/Components/GradeDetailComponents.swift)，仅展示本地内容。卡片内只有 GPA 勾选框响应单击。没有分项时显示原成绩卡并提示重新导入。预览不读取账号环境，不启动网络或弹窗。导入时复用[学校登录与短信验证](../shishanyouni/Education/Academic/Components/AcademicLogin.swift)。总览、[长图](../shishanyouni/Education/Academic/Components/AcademicExport.swift)和 GPA 分析共用[成绩统计](../shishanyouni/Education/Academic/Grade/Service/GradeCalculations.swift)，只计算勾选的校内课程。勾选状态跟随修读记录保存，切换学期、重启和重新导入后保留。智学助手也使用相同的勾选和统计规则。
+- [AcademicModel.swift](../shishanyouni/Education/Academic/Models/AcademicModel.swift) 集中定义业务类型。`user.academic.records` 存每次修读的多场考试和一份可选总评。`user.academic.queries` 按学年、学期、考试或成绩、数据源保存最近成功查询时间。考试与成绩接口的响应类型分别在 [Exam/API](../shishanyouni/Education/Academic/Exam/API/ExamAPIModels.swift) 和 [Grade/API](../shishanyouni/Education/Academic/Grade/API/GradeAPIModels.swift)。
+- [User](../shishanyouni/User/User.swift) 的 `saveExams`、`saveGrades`、`saveGradeComponents`、`saveManualEntry`、`setPinned`、`setGradeIncludedInGPA` 和 `deleteAcademicItem` 负责校验学号并在保存成功后更新页面。[AcademicStore](../shishanyouni/Education/Academic/Service/AcademicStore.swift) 负责持久化与旧缓存迁移。[AcademicMerge](../shishanyouni/Education/Academic/Service/AcademicMerge.swift)处理校内记录关联、去重与本轮变更。[ManualAcademicEntry](../shishanyouni/Education/Academic/Models/ManualAcademicEntry.swift)负责手动记录的校验、新增和编辑。删除由 `Academic.delete` 按记录 ID 和场次 ID 定位。旧的全局最近考试缓存没有学号，迁移时跳过。首页与智学助手分别读取学制内的考试和校内成绩，原始档案保存在 `user.academic`。
+- 课表独立保存。查询考试或成绩无需导入课表，学业筛选也不会修改课表当前学期。字段、匹配条件和迁移细节见[学业数据结构](狮山有你数据结构重构.md#4-学业)。
 
 ## 账号与设置
 
-- `User/Account/Service/UserInfo.swift` 是现有账号状态与本地凭据的共用入口；保留 `userInfo` 类型、UserDefaults 键和 Keychain 账户名。
+- [空教室查询](../shishanyouni/Life/Classroom/Models/ClassroomModels.swift)在关闭位置选择器时用 `PreferenceKey.classroomLocation` 保存教学楼、栋号和楼层。下次进入时先校验位置，再查询当天的空教室。
+
+- [账号设置](../shishanyouni/User/Account/Views/AccountView.swift)显示学号，学制 `studyDuration` 可选 2 至 5 年，默认 5 年。[StudyPeriod](../shishanyouni/User/Account/Models/StudyPeriod.swift) 按入学年、学制和日期计算已开始的学期。课表与学业使用相同范围，各自保留选中的学期。
+
+- [App 入口](../shishanyouni/App/shishanyouniApp.swift) 只创建一个 [User](../shishanyouni/User/User.swift)。页面用 `@EnvironmentObject var user: User` 获取它，统一通过 `user.account.school_id` 和 `user.account.nickname` 读写账号信息。双向绑定可直接使用 `$user.account.school_id`。
+- [Account](../shishanyouni/User/Account/Service/Account.swift) 管理账号状态和本地凭据，`User` 转发账号变化。学号在接口层仍按协议传入 `username`，本地沿用 `saved_username` 和原有 Keychain 账户名。
 - 学校直连与狮山有你后端的认证请求、响应模型和会话辅助代码分别放在对应子目录，不互相代替登录。
 - 设置页面、偏好设置和背景图片管理属于 `Setting`。课程、成绩、日程等业务数据的唯一存储入口仍由对应功能的 Service 维护，不复制第二套缓存。
 - 新增凭据继续使用 Keychain；不把真实账号、Cookie、Token 或密码写进测试、文档和日志。
 
 ## 课表导入
 
+[课表和所有课程的顶部菜单](../shishanyouni/Curriculum/CurriculumView/Components/CurriculumSemesterMenu.swift)、当前学年、各学年设置和导入范围均受在校学期限制。每年 2 月 1 日开放下学期，9 月 1 日开放新学年。历史缓存不会增加可选学期，修改学制也不会删除课表。
+
 `Curriculum/importCurriculum/API` 只维护请求；`Service` 负责把响应转换为本地课程、匹配考核方式。
 
 - `AcademicCurriculumAPI` + `AcademicCurriculumImporter`：学校直连，不访问狮山有你服务器。
 - `ShishanyouniCurriculumAPI` + `ShishanyouniCurriculumImporter`：狮山有你后端导入。
-- App 使用 `1` 表示上学期，`2` 表示下学期。`0` 仅表示查询范围。狮山有你请求直接使用 `1/2`，学校直连在组包时调用 `SchoolDirectAPI.academicTermCode(from:)` 转成 `3/12`。从学校响应或旧缓存读取学期时，`localTerm(from:)` 可识别两套编码。选课系统下发的轮次参数仍按原值提交。
+- App 使用 `1` 表示上学期，`2` 表示下学期。学业导入用可选值表示范围，旧缓存中的 `0` 只表示全部学期。狮山有你请求直接使用 `1/2`，学校直连在组包时调用 `SchoolDirectAPI.academicTermCode(from:)` 转成 `3/12`。从学校响应或旧缓存读取学期时，`localTerm(from:)` 可识别两套编码。选课系统下发的轮次参数仍按原值提交。
 - 新导入的课表沿用现有 `Course.term` 字符串格式，例如 `2025-2`。生成课程 ID 时保持旧算法，避免已有课程提醒失去关联。课程替换规则和默认开学日期保持不变。
 
 后端个人业务已接入 V3：成绩、考试、课表和环湖跑共用门户凭据及按需续期；公开查询仍使用原路径。
 课表 V3 的 `others` 转成没有固定节次的“其他课程”；两种来源仅共享纯文本周次解析，不共享登录或网络请求。
 协议边界、凭据生命周期和离线验证方式见 [ios-v3-integration.md](ios-v3-integration.md)。
+
+### 教学周与下节课
+
+- `TeachingWeek.number` 在开学前可以返回 0 或负数，供课表显示开学倒计时。未设置开学日时，课表 Widget 可显示上次浏览的周次。
+- [CourseOccurrence](../shishanyouni/Curriculum/Models/CourseOccurrence.swift) 只展开 `weekList` 中的正周次。首页、上课提醒、日历和“下节课”都从这份实际时间取数据。未排课、没有开学日或已经下课时，不生成对应的候选课程。
+- [NextCourseSync](../shishanyouni/App/Widgets/Service/NextCourseSync.swift) 同步未来 90 天内最多 300 条记录。[NextCourseWidgetShared](../SharedWidget/NextCourseShared.swift) 用 48 小时窗口筛选，按时间线条目确定今天、明天和后天。桌面小号和锁屏可展示正在上的课，桌面中号展示接下来三节。
 
 ## 全局按钮
 
@@ -143,8 +177,9 @@ shishanyouni/
 - 原生玻璃按钮同样建立材质边界，避免 label 内的普通装饰再次绘制玻璃；关闭开关时不新增边界。
 
 不要在业务页面重复拼接同一种确认、取消或搜索按钮的底色、圆角和固定宽度。
-数据源使用系统 Menu + Picker，并明确 `.menuStyle(.button)`，直接给 Menu 应用官方 `.glass` / `.bordered` 样式，不经过 `Button(configuration)` 的 PrimitiveButtonStyle 转发封装；触发文字保持单行并自动缩小。日程和校历共用 [Schedule/Shared](../shishanyouni/Schedule/Shared/) 中的月份导航控件和滑动手势。
-数据源触发器使用深色的常规玻璃染色，与外层浅色底栏区分；成绩、考试底栏默认是 Capsule，空教室多行底栏显式保留圆角矩形。
+数据源菜单和独立选择器复用 [Selector.swift](../shishanyouni/Core/UIComponents/Selector.swift) 的 `selectorCapsule()`。独立显示时使用常规玻璃，置于玻璃底栏内时使用系统填充，避免重复绘制玻璃。页内的双来源切换也可用 `DataSourceTabs`。
+日程和校历共用 [Schedule/Shared](../shishanyouni/Schedule/Shared/) 中的月份导航控件和滑动手势。
+
 首页两套入口共用 `MenuGridItem`，结构为上方 60×60 图标 Button、下方独立 Text，玻璃不包住标题。
 首页入口保留同色染色，玻璃底的 tint 使用图标色的 18% alpha；图标使用原色，两者浓淡分开。
 常用功能与全部功能共用 `HomeFeatureGridView`，使用系统 `UICollectionView` 拖放代理及三列组合布局；全部功能保留分类，在分类内排序。
@@ -152,6 +187,8 @@ shishanyouni/
 长按图标直接进入真实编辑态并显示圆形加减号；拖放期间只刷新编辑标记，不重载或替换排序中的数组。
 
 ## Liquid Glass 与系统设置
+
+`PreferenceDefaults.liquidGlassEnabled` 是唯一默认值，当前为 `true`。设置页修改 `PreferenceKey.enableLiquidGlassEffect`，原生按钮样式和玻璃背景组件直接读取它。业务页面无需再保存或传递这个开关。曾经主动关闭的用户升级后仍为关闭。背景图默认不透明度为 20%，文字和组件底板各为 100%。
 
 原生 Liquid Glass 自动适配系统外观和辅助功能偏好，不需要把系统滑杆值复制到 App 设置中。
 代码中的 `.regular` / `.clear` 是材质变体，不是系统用户偏好的枚举值。

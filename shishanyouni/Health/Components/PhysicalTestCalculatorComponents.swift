@@ -1,10 +1,5 @@
 import SwiftUI
 
-let physicalTestCitationTitle = "《国家学生体质健康标准（2014年修订）》"
-let physicalTestCalcSectionSpacing: CGFloat = 20
-let physicalTestCalcCardHorizontalPadding: CGFloat = 16
-let physicalTestCalcCardInnerPadding: CGFloat = 16
-
 // 跑步分秒输入组件
 
 struct TimeInputBox: View
@@ -30,7 +25,7 @@ struct TimeInputBox: View
                 .background(Color(.tertiarySystemGroupedBackground))
                 .clipShape(Capsule())
                 .onChange(of: minutes)
-                { newValue in
+                { _, newValue in
                     minutes = newValue.filter { "0123456789".contains($0) }
                     syncToTotal()
                 }
@@ -47,7 +42,7 @@ struct TimeInputBox: View
                 .background(Color(.tertiarySystemGroupedBackground))
                 .clipShape(Capsule())
                 .onChange(of: seconds)
-                { newValue in
+                { _, newValue in
                     seconds = newValue.filter { "0123456789".contains($0) }
                     syncToTotal()
                 }
@@ -96,7 +91,7 @@ struct InputBox: View
                 .background(Color(.tertiarySystemGroupedBackground))
                 .clipShape(Capsule())
                 .onChange(of: value)
-                { newValue in
+                { _, newValue in
                     // 允许数字、小数点，以及坐位体前屈可能出现的负号 "-"
                     let filtered = newValue.filter { "0123456789.-".contains($0) }
                     if filtered != newValue { value = filtered }
@@ -144,7 +139,7 @@ struct CalcDetailCard: View
                         .background(Color(.tertiarySystemGroupedBackground))
                         .clipShape(Capsule())
                         .onChange(of: detail.result)
-                        { newValue in
+                        { _, newValue in
                             // 定义支持小数和负号的项目
                             let decimalProjects = ["身高", "体重", "50米跑", "BMI"]
                             let minusProjects = ["坐位体前屈"]
@@ -179,7 +174,7 @@ struct CalcDetailCard: View
                     .padding(5).background(gradeColor(detail.grade).opacity(0.15)).clipShape(Capsule())
             }
         }
-        .padding(physicalTestCalcCardInnerPadding)
+        .padding(PhysicalTestLayout.cardInnerPadding)
         .background(RoundedRectangle(cornerRadius: 20).fill(Color(uiColor: .secondarySystemGroupedBackground)).shadow(color: .black.opacity(0.05), radius: 8))
     }
 
@@ -322,7 +317,7 @@ struct CalcBMICard: View
 
             VStack(alignment: .leading, spacing: 6)
             {
-                Text("BMI 信息依据：\(physicalTestCitationTitle)")
+                Text("BMI 信息依据：\(PhysicalTestLayout.referenceTitle)")
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
                 Link("查看 BMI 官方标准说明", destination: SchoolDirectAPI.physicalTestStandard)
@@ -331,7 +326,7 @@ struct CalcBMICard: View
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
 
         }
-        .padding(physicalTestCalcCardInnerPadding)
+        .padding(PhysicalTestLayout.cardInnerPadding)
         .background(RoundedRectangle(cornerRadius: 20).fill(Color(uiColor: .secondarySystemGroupedBackground)).shadow(color: .black.opacity(0.05), radius: 8))
     }
 }

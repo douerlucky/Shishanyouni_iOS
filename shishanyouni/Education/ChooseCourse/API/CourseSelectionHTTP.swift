@@ -53,7 +53,7 @@ enum CourseSelectionHTTP
 
         if method.uppercased() == "POST"
         {
-            request.httpBody = formEncodedData(parameters)
+            request.httpBody = HTTPForm.data(parameters)
         }
 
         ChooseCourseDebug.request(
@@ -98,21 +98,6 @@ enum CourseSelectionHTTP
             throw CourseSelectionServiceError.invalidURL
         }
         return url
-    }
-
-    static func formEncodedData(_ parameters: [(String, String)]) -> Data?
-    {
-        parameters
-            .map { "\(formEncode($0.0))=\(formEncode($0.1))" }
-            .joined(separator: "&")
-            .data(using: .utf8)
-    }
-
-    static func formEncode(_ value: String) -> String
-    {
-        var allowed = CharacterSet.alphanumerics
-        allowed.insert(charactersIn: "-._~")
-        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
     }
 
     static func validate(httpResponse: HTTPURLResponse, data: Data, expectsJSON: Bool) throws

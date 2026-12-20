@@ -24,18 +24,14 @@ enum NextCourseSync
         now: Date = .now
     )
     {
-        guard let semesterStart else
+        if let semesterStart
         {
-            clear()
-            return
+            NextCourseWidgetShared.save(makeItems(courses: courses, semesterStart: semesterStart, now: now))
         }
-
-        let items = makeItems(
-            courses: courses,
-            semesterStart: semesterStart,
-            now: now
-        )
-        NextCourseWidgetShared.save(items)
+        else
+        {
+            NextCourseWidgetShared.clear()
+        }
         WidgetCenter.shared.reloadTimelines(ofKind: WidgetAppGroup.Kind.nextCourse)
         WidgetCenter.shared.reloadTimelines(ofKind: WidgetAppGroup.Kind.screenlockNextCourse)
     }
@@ -48,128 +44,34 @@ enum NextCourseSync
         sync(courses: timetable?.courses ?? [], semesterStart: timetable?.startDate)
     }
 
-    static func clear()
-    {
-        NextCourseWidgetShared.clear()
-        WidgetCenter.shared.reloadTimelines(ofKind: WidgetAppGroup.Kind.nextCourse)
-        WidgetCenter.shared.reloadTimelines(ofKind: WidgetAppGroup.Kind.screenlockNextCourse)
-    }
-
     /// 独立为纯转换函数，便于用固定日期验证周次、两天窗口和节次边界。
     static func makeItems(
         courses: [Course],
         semesterStart: Date,
         now: Date,
-        calendar: Calendar = .current
+        calendar: Calendar = .school
     ) -> [WidgetNextCourse]
     {
-        let startOfToday = calendar.startOfDay(for: now)
-        let lastDay = calendar.date(byAdding: .day, value: futureDays, to: startOfToday) ?? startOfToday
-        let dayCount = max(calendar.dateComponents([.day], from: startOfToday, to: lastDay).day ?? 0, 0)
-
-        var items: [WidgetNextCourse] = []
-        for offset in 0 ... dayCount
-        {
-            guard let candidateDay = calendar.date(byAdding: .day, value: offset, to: startOfToday) else
-            {
-                continue
-            }
-
-            let weekday = normalizedWeekday(for: candidateDay, calendar: calendar)
-            let week = academicWeek(for: candidateDay, semesterStart: semesterStart, calendar: calendar)
-
-            for course in courses
-            {
-                guard course.hasScheduledTime, course.day == weekday,
-                      course.weekList.contains(week),
-                      let startPeriod = CurriculumClassSchedule.period(number: course.start),
-                      let endPeriod = CurriculumClassSchedule.period(number: course.endPeriod),
-                      let startDate = date(
-                        on: candidateDay,
-                        hour: startPeriod.startHour,
-                        minute: startPeriod.startMinute,
-                        calendar: calendar
-                      ),
-                      let endDate = date(
-                        on: candidateDay,
-                        hour: endPeriod.endHour,
-                        minute: endPeriod.endMinute,
-                        calendar: calendar
-                      ),
-                      endDate > startDate
-                else
-                {
-                    continue
-                }
-
-                let shortName = course.shortName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-
-                items.append(
-                    WidgetNextCourse(
-                        id: "course-\(course.id)-\(startDate.timeIntervalSince1970)",
-                        name: shortName.isEmpty ? course.name : shortName,
-                        startDate: startDate,
-                        endDate: endDate,
-                        room: course.room,
-                        teacher: course.teacher,
-                        periodText: CurriculumClassSchedule.periodText(
-                            start: course.start,
-                            end: course.endPeriod
-                        ),
-                        // 下节课桌面／锁屏组件也必须遵循用户在课表中选定的优先级。
-                        priority: course.priority
-                    )
-                )
-            }
-        }
-
-        return Array(
-            items
-                .filter { $0.endDate > now }
-                .sorted
-                {
-                    if $0.startDate != $1.startDate { return $0.startDate < $1.startDate }
-                    return $0.id < $1.id
-                }
-                .prefix(maximumItemCount)
+        let lastDay = calendar.date(byAdding: .day, value: futureDays, to: now) ?? now
+        let occurrences = CourseOccurrence.upcoming(
+            for: courses, semesterStart: semesterStart, now: now, through: lastDay, calendar: calendar
         )
-    }
-
-    private static func date(
-        on day: Date,
-        hour: Int,
-        minute: Int,
-        calendar: Calendar
-    ) -> Date?
-    {
-        var components = calendar.dateComponents([.year, .month, .day], from: day)
-        components.hour = hour
-        components.minute = minute
-        return calendar.date(from: components)
-    }
-
-    private static func academicWeek(for date: Date, semesterStart: Date, calendar: Calendar) -> Int
-    {
-        var mondayCalendar = calendar
-        mondayCalendar.firstWeekday = 2
-        let startComponents = mondayCalendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: semesterStart)
-        let dateComponents = mondayCalendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: date)
-
-        guard let semesterMonday = mondayCalendar.date(from: startComponents),
-              let currentMonday = mondayCalendar.date(from: dateComponents)
-        else
-        {
-            return 1
+        let items = occurrences.map { item in
+            let course = item.course
+            return WidgetNextCourse(
+                id: "course-\(course.id)-\(item.startDate.timeIntervalSince1970)",
+                name: course.displayName,
+                startDate: item.startDate,
+                endDate: item.endDate,
+                room: course.room,
+                teacher: course.teacher,
+                periodText: CurriculumClassSchedule.periodText(start: course.start, end: course.endPeriod),
+                priority: course.priority
+            )
         }
-
-        let difference = mondayCalendar.dateComponents([.weekOfYear], from: semesterMonday, to: currentMonday)
-        return max((difference.weekOfYear ?? 0) + 1, 1)
+        return Array(items.sorted {
+            if $0.startDate != $1.startDate { return $0.startDate < $1.startDate }
+            return $0.id < $1.id
+        }.prefix(maximumItemCount))
     }
-
-    private static func normalizedWeekday(for date: Date, calendar: Calendar) -> Int
-    {
-        let weekday = calendar.component(.weekday, from: date)
-        return weekday == 1 ? 7 : weekday - 1
-    }
-
 }

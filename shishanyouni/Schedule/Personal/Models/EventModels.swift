@@ -17,9 +17,9 @@ enum EventCategory: String, Codable, CaseIterable, Equatable {
 
     var defaultColor: Color {
         switch self {
-        case .trip: return Color.adaptive(light: Color(red: 0.20, green: 0.49, blue: 0.92), dark: Color(red: 0.38, green: 0.62, blue: 0.95))
-        case .todo: return Color.adaptive(light: Color(red: 0.95, green: 0.47, blue: 0.18), dark: Color(red: 0.98, green: 0.60, blue: 0.35))
-        case .memo: return Color.adaptive(light: Color(red: 0.50, green: 0.34, blue: 0.86), dark: Color(red: 0.60, green: 0.48, blue: 0.92))
+        case .trip: return AdaptiveColors.blue1
+        case .todo: return AdaptiveColors.orange1
+        case .memo: return AdaptiveColors.purple1
         }
     }
 }
@@ -27,20 +27,21 @@ enum EventCategory: String, Codable, CaseIterable, Equatable {
 // MARK: - 自定义颜色选项
 struct EventColorPalette {
     static let colors: [Color] = [
-        Color.adaptive(light: Color(red: 0.20, green: 0.49, blue: 0.92), dark: Color(red: 0.38, green: 0.62, blue: 0.95)),
-        Color.adaptive(light: Color(red: 0.95, green: 0.47, blue: 0.18), dark: Color(red: 0.98, green: 0.60, blue: 0.35)),
-        Color.adaptive(light: Color(red: 0.50, green: 0.34, blue: 0.86), dark: Color(red: 0.60, green: 0.48, blue: 0.92)),
-        Color.adaptive(light: Color(red: 0.26, green: 0.69, blue: 0.31), dark: Color(red: 0.35, green: 0.75, blue: 0.40)),
-        Color.adaptive(light: Color(red: 0.89, green: 0.24, blue: 0.22), dark: Color(red: 0.95, green: 0.40, blue: 0.38)),
-        Color.adaptive(light: Color(red: 0.12, green: 0.70, blue: 0.74), dark: Color(red: 0.28, green: 0.78, blue: 0.80)),
-        Color.adaptive(light: Color(red: 0.90, green: 0.58, blue: 0.16), dark: Color(red: 0.94, green: 0.68, blue: 0.32)),
-        Color.adaptive(light: Color(red: 0.69, green: 0.34, blue: 0.78), dark: Color(red: 0.78, green: 0.48, blue: 0.85)),
+        AdaptiveColors.blue1,
+        AdaptiveColors.orange1,
+        AdaptiveColors.purple1,
+        AdaptiveColors.green1,
+        AdaptiveColors.red1,
+        AdaptiveColors.cyan1,
+        AdaptiveColors.orange2,
+        AdaptiveColors.purple2,
         Color.adaptive(light: Color(red: 0.70, green: 0.55, blue: 0.40), dark: Color(red: 0.80, green: 0.65, blue: 0.50)),
         Color.adaptive(light: Color(red: 0.45, green: 0.45, blue: 0.55), dark: Color(red: 0.60, green: 0.60, blue: 0.70)),
     ]
 
     static func color(for index: Int) -> Color {
-        colors[index % colors.count]
+        let offset = index % colors.count
+        return colors[offset < 0 ? offset + colors.count : offset]
     }
 }
 

@@ -13,16 +13,17 @@ class AIAssistantViewModel: ObservableObject
     @Published var chatMessages: [AIChatMessage] = []
     @Published var isChatLoading = false
 
-    @Published var gpaDataCount = 0
+    @Published private var semesters: [AISemesterGradeData] = []
+    var gpaDataCount: Int { semesters.count }
     @Published var courseDataCount = 0
 
     private var chatTask: Task<Void, Never>?
 
     var hasAPIKey: Bool { AIKeyStore.hasAPIKey }
 
-    func refreshData(username: String)
+    func refreshData(grades: [Grade])
     {
-        gpaDataCount = AIAnalysis.collectGradeData(username: username).count
+        semesters = AIAnalysis.collectGradeData(grades)
         courseDataCount = AIAnalysis.collectCourseData().count
     }
 
@@ -30,8 +31,6 @@ class AIAssistantViewModel: ObservableObject
 
     func analyzeGPA(username: String) async
     {
-        let semesters = AIAnalysis.collectGradeData(username: username)
-        gpaDataCount = semesters.count
         guard !semesters.isEmpty else
         {
             gpaResult = ""
@@ -74,7 +73,6 @@ class AIAssistantViewModel: ObservableObject
     func analyzeCourses(username: String) async
     {
         let courses = AIAnalysis.collectCourseData()
-        let semesters = AIAnalysis.collectGradeData(username: username)
         courseDataCount = courses.count
         guard !courses.isEmpty || !semesters.isEmpty else
         {
@@ -115,7 +113,7 @@ class AIAssistantViewModel: ObservableObject
 
     // MARK: - 自由对话
 
-    func sendChat(_ text: String, username: String) async
+    func sendChat(_ text: String) async
     {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isChatLoading else { return }
@@ -125,7 +123,7 @@ class AIAssistantViewModel: ObservableObject
 
         var history: [ChatAPIMessage] = chatMessages.map { ChatAPIMessage(role: $0.role == "agent" ? "assistant" : "user", content: $0.content) }
         history = Array(history.suffix(20))
-        let systemPrompt = AIAnalysis.buildChatSystemPrompt(semesters: AIAnalysis.collectGradeData(username: username))
+        let systemPrompt = AIAnalysis.buildChatSystemPrompt(semesters: semesters)
 
         chatTask = Task
         {

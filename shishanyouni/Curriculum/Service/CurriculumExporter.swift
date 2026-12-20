@@ -12,7 +12,7 @@ func exportCurriculumAsImage(
     courses: [Course],
     week: Int,
     datesCurWeek: [Int],
-    month: Int,
+    month: Int?,
     completion: @escaping () -> Void
 ) {
     let view = CurriculumExportView(
@@ -51,18 +51,17 @@ struct CurriculumExportView: View {
     let courses: [Course]
     let week: Int
     let datesCurWeek: [Int]
-    let month: Int
+    let month: Int?
 
-    let weekDays = ["一", "二", "三", "四", "五", "六", "日"]
 
     var body: some View {
         VStack(spacing: 0) {
             // 标题栏
             HStack {
-                Text("第 \(week) 周课表")
+                Text(week < 1 ? "开学前 \(1 - week) 周课表" : "第 \(week) 周课表")
                     .font(.headline)
                 Spacer()
-                Text("\(month)月")
+                Text(month.map { "\($0)月" } ?? "—")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
             }
@@ -75,10 +74,10 @@ struct CurriculumExportView: View {
                 Color.clear.frame(width: 44)
                 ForEach(0..<7, id: \.self) { i in
                     VStack(spacing: 2) {
-                        Text(weekDays[i])
+                        Text(Weekday.short[i])
                             .font(.system(size: 11, weight: .medium))
                             .foregroundColor(.secondary)
-                        Text("\(datesCurWeek[i])")
+                        Text(datesCurWeek.indices.contains(i) ? "\(datesCurWeek[i])" : "—")
                             .font(.system(size: 10))
                             .foregroundColor(.secondary)
                     }

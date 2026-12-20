@@ -7,7 +7,6 @@ struct PersonalScheduleView: View
 {
     @EnvironmentObject var iapStore: IAPStore
     @Environment(\.colorStyle) private var colorStyle
-    @AppStorage("enableLiquidGlassEffect") private var enableLiquidGlassEffect: Bool = false
 
     @State private var currentMonth: Date
     @State private var selectedDate: Date
@@ -100,7 +99,6 @@ struct PersonalScheduleView: View
                     )
                     .padding(16)
                     .optionalLiquidGlass(
-                        enabled: enableLiquidGlassEffect,
                         cornerRadius: 20,
                         fallback: Color(.secondarySystemGroupedBackground).opacity(0.88)
                     )
@@ -136,7 +134,7 @@ struct PersonalScheduleView: View
             loadEventData()
         }
         .onChange(of: selectedDate)
-        { _ in
+        {
             loadEventData()
         }
         .sheet(isPresented: $navigateToSubscription)
@@ -152,11 +150,11 @@ struct PersonalScheduleView: View
             EventEditView(events: $personalEvents, mode: .edit(event))
         }
         .onChange(of: showingAddEvent)
-        { newValue in
+        { _, newValue in
             if !newValue { loadEventData() }
         }
         .onChange(of: editingEvent)
-        { newValue in
+        { _, newValue in
             if newValue == nil { loadEventData() }
         }
     }
@@ -226,7 +224,6 @@ struct PersonalScheduleView: View
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .optionalLiquidGlass(
-            enabled: enableLiquidGlassEffect,
             cornerRadius: 16,
             fallback: Color(.secondarySystemBackground).opacity(0.82)
         )
@@ -239,7 +236,7 @@ struct PersonalScheduleView: View
         {
             HStack
             {
-                Text(formattedSelectedDate)
+                Text(Weekday.dateTitle(for: selectedDate))
                     .font(.system(size: 16, weight: .semibold))
                     .appTextOpacity()
 
@@ -476,14 +473,6 @@ struct PersonalScheduleView: View
     private var groupedPersonalEvents: [String: [Event]]
     {
         Dictionary(grouping: filteredPersonalInstances) { $0.formattedDate() }
-    }
-
-    private var formattedSelectedDate: String
-    {
-        let fmt = DateFormatter()
-        fmt.locale = Locale(identifier: "zh_CN")
-        fmt.dateFormat = "M月d日 EEEE"
-        return fmt.string(from: selectedDate)
     }
 
     private func loadEventData()

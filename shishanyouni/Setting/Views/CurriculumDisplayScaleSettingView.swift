@@ -9,12 +9,12 @@ struct CurriculumDisplayScaleSettingView: View
 
     private var previewScale: CGFloat
     {
-        CGFloat(min(max(draftScale, 0.65), 1.5))
+        CurriculumLayout.scale(draftScale)
     }
 
     private var previewRowHeight: CGFloat
     {
-        curriculumCellHeight(for: draftScale)
+        CurriculumLayout.cellHeight(for: draftScale)
     }
 
     var body: some View
@@ -24,7 +24,7 @@ struct CurriculumDisplayScaleSettingView: View
             geometry in
 
             // 从完整页面宽度计算真实课表的单日列宽，预览只占时段列和两列课程。
-            let courseWidth = max(1, (geometry.size.width - curriculumGridPadding * 2 - curriculumTimeColumnWidth) / 7)
+            let courseWidth = max(1, (geometry.size.width - CurriculumLayout.gridPadding * 2 - CurriculumLayout.timeColumnWidth) / 7)
 
             List
             {
@@ -34,12 +34,11 @@ struct CurriculumDisplayScaleSettingView: View
                     {
                         VStack(spacing: 0)
                         {
-                            previewPeriod(1, start: "8:00", end: "8:45")
-                            previewPeriod(2, start: "8:55", end: "9:40")
-                            previewPeriod(3, start: "10:00", end: "10:45")
-                            previewPeriod(4, start: "10:55", end: "11:40")
+                            ForEach(CurriculumClassSchedule.periods.prefix(4)) { period in
+                                previewPeriod(period.number, start: period.startTime, end: period.endTime)
+                            }
                         }
-                        .frame(width: curriculumTimeColumnWidth)
+                        .frame(width: CurriculumLayout.timeColumnWidth)
                         .background(Color(.secondarySystemBackground).opacity(0.5), in: Capsule())
                         .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 1))
 
@@ -59,9 +58,9 @@ struct CurriculumDisplayScaleSettingView: View
                         }
                         .frame(width: courseWidth)
                     }
-                    .frame(width: curriculumTimeColumnWidth + courseWidth * 2)
+                    .frame(width: CurriculumLayout.timeColumnWidth + courseWidth * 2)
                     // 保留最大预览高度，拖动时滑块不会随着上一行的高度上下移动。
-                    .frame(height: (curriculumCellHeight(for: 1.5) + 2) * 4)
+                    .frame(height: (CurriculumLayout.cellHeight(for: CurriculumLayout.scaleRange.upperBound) + 2) * 4)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 4)
                 }
@@ -72,7 +71,7 @@ struct CurriculumDisplayScaleSettingView: View
                     {
                         Text("显示比例：\(Int((draftScale * 100).rounded()))%")
                             .font(.subheadline)
-                        Slider(value: $draftScale, in: 0.65 ... 1.5, step: 0.05)
+                        Slider(value: $draftScale, in: CurriculumLayout.scaleRange, step: 0.05)
                         { isEditing in
                             // 拖动只更新本页预览，松手后再通知真实课表并保存。
                             if !isEditing { curriculumFontScale = draftScale }
@@ -99,7 +98,7 @@ struct CurriculumDisplayScaleSettingView: View
         .toolbar(.hidden, for: .tabBar)
         .onAppear
         {
-            draftScale = min(max(curriculumFontScale, 0.65), 1.5)
+            draftScale = Double(CurriculumLayout.scale(curriculumFontScale))
         }
         .onDisappear
         {
@@ -185,6 +184,6 @@ struct CurriculumDisplayScaleSettingView: View
 #Preview
 {
     ProfileView()
-        .environmentObject(userInfo())
+        .environmentObject(User())
         .environmentObject(IAPStore.preview(hasActiveSubscription: false))
 }

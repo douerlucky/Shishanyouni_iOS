@@ -6,7 +6,7 @@ struct LeaveRecordsView: View
     let account: String
     let onSessionExpired: () -> Void
 
-    @EnvironmentObject private var userinfo: userInfo
+    @EnvironmentObject private var user: User
     @State private var records: [LeaveRecord] = []
     @State private var errorMessage: String?
     @State private var isLoading = false
@@ -16,7 +16,7 @@ struct LeaveRecordsView: View
     {
         Group
         {
-            if userinfo.username != account
+            if user.account.school_id != account
             {
                 ContentUnavailableView("账号已切换", systemImage: "person.crop.circle.badge.exclamationmark")
             }
@@ -77,9 +77,9 @@ struct LeaveRecordsView: View
         .navigationTitle("我的请假")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
-        .task(id: userinfo.username)
+        .task(id: user.account.school_id)
         {
-            guard userinfo.username == account else
+            guard user.account.school_id == account else
             {
                 records = []
                 return
@@ -100,7 +100,7 @@ struct LeaveRecordsView: View
     @MainActor
     private func load() async
     {
-        guard !isLoading, userinfo.username == account else { return }
+        guard !isLoading, user.account.school_id == account else { return }
         let request = UUID()
         requestID = request
         isLoading = true
@@ -109,12 +109,12 @@ struct LeaveRecordsView: View
         do
         {
             let result = try await api.fetchRecords()
-            guard requestID == request, userinfo.username == account, !Task.isCancelled else { return }
+            guard requestID == request, user.account.school_id == account, !Task.isCancelled else { return }
             records = result
         }
         catch
         {
-            guard requestID == request, userinfo.username == account, !Task.isCancelled else { return }
+            guard requestID == request, user.account.school_id == account, !Task.isCancelled else { return }
             if case LeaveAPIError.sessionUnavailable = error { onSessionExpired() }
             errorMessage = error.localizedDescription
         }

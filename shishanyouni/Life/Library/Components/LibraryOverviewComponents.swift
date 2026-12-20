@@ -49,6 +49,6 @@ struct RuleRow: View
     NavigationStack
     {
         LibraryOverviewView()
-            .environmentObject(userInfo())
+            .environmentObject(User())
     }
 }

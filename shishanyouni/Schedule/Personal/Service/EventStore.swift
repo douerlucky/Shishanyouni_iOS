@@ -5,8 +5,8 @@ import Foundation
 // MARK: - 数据持久化
 //Event 保存和读取日程的仓库
 class EventStore {
-    private let userDefaultsKey = "saved_events"
-    private let completionKey = "event_completions"
+    private let userDefaultsKey = PreferenceKey.savedEvents
+    private let completionKey = PreferenceKey.eventCompletions
 
     static let shared = EventStore()
 

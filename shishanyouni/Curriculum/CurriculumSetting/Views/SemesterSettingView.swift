@@ -3,31 +3,8 @@ import SwiftUI
 /// 课表当前学期设置。与全局偏好、学业筛选隔离，只影响课表及其联动。
 struct SemesterSettingView: View
 {
-    @EnvironmentObject private var userinfo: userInfo
     @EnvironmentObject private var curriculum: CurriculumStore
     @State private var pendingArchiveSemester: CurriculumSemester?
-
-    private var automaticSemester: CurriculumSemester
-    {
-        CurriculumSemester.inferred(on: Date())
-    }
-
-    private var enrollmentYear: Int?
-    {
-        guard userinfo.username.count >= 4,
-              let year = Int(userinfo.username.prefix(4)),
-              (2000 ... 2100).contains(year)
-        else { return nil }
-        return year
-    }
-
-    private var availableSemesters: [CurriculumSemester]
-    {
-        var result = Set(CurriculumSemester.nearbyCandidates(around: curriculum.currentYear))
-        result.formUnion(curriculum.semesters.map(\.semester))
-        result.insert(curriculum.currentSemester)
-        return result.sorted(by: >)
-    }
 
     var body: some View
     {
@@ -37,7 +14,7 @@ struct SemesterSettingView: View
             {
                 selectionRow(
                     title: "跟随日期自动",
-                    subtitle: "当前识别为 \(automaticSemester.title)",
+                    subtitle: "当前识别为 \(curriculum.automaticSemester.title)",
                     isSelected: curriculum.isUsingAutomaticSemester
                 )
                 {
@@ -60,7 +37,7 @@ struct SemesterSettingView: View
                     Text("检测到 \(pending.courseCount) 门旧版课程无法确定所属学期。请选择归档到的学期。")
                     Menu
                     {
-                        ForEach(availableSemesters)
+                        ForEach(curriculum.availableSemesters)
                         { semester in
                             Button(semester.title)
                             {
@@ -74,7 +51,7 @@ struct SemesterSettingView: View
                     }
                     if let startDate = pending.startDate
                     {
-                        Text("旧版开学日期：\(startDate.formatted(date: .abbreviated, time: .omitted))")
+                        Text("旧版开学日期：\(startDate.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: Calendar.school.timeZone)))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -91,7 +68,7 @@ struct SemesterSettingView: View
 
             Section("选择学期")
             {
-                ForEach(availableSemesters)
+                ForEach(curriculum.availableSemesters)
                 { semester in
                     selectionRow(
                         title: semester.title,
@@ -191,6 +168,6 @@ struct SemesterSettingView: View
     {
         SemesterSettingView()
     }
-    .environmentObject(userInfo())
+    .environmentObject(User())
     .environmentObject(CurriculumStore.shared)
 }

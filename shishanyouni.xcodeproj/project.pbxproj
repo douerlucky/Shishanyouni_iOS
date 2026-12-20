@@ -97,6 +97,20 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		BBF14DF5D2EC4440A330DF49 /* Exceptions for "shishanyouni" folder in "ScheduleWidgetExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Core/Constants/SchoolCalendar.swift,
+				Core/Constants/Weekday.swift,
+				Core/Theme/AdaptiveColors.swift,
+				"Core/Theme/Color+Hex.swift",
+				Core/Theme/CoursePalette.swift,
+				Core/Theme/PaletteTheme.swift,
+				Curriculum/Models/CurriculumClassSchedule.swift,
+				Curriculum/Models/TeachingWeek.swift,
+			);
+			target = FE406C1D2F9A4C4E007039C2 /* ScheduleWidgetExtension */;
+		};
 		FE406C322F9A4C53007039C2 /* Exceptions for "ShishanyouniWidgets" folder in "ScheduleWidgetExtension" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -131,6 +145,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				FE4D98432F3311EA0087BCAE /* Exceptions for "shishanyouni" folder in "shishanyouni" target */,
+				BBF14DF5D2EC4440A330DF49 /* Exceptions for "shishanyouni" folder in "ScheduleWidgetExtension" target */,
 			);
 			path = shishanyouni;
 			sourceTree = "<group>";
@@ -891,7 +906,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.7.5;
+				MARKETING_VERSION = 1.8;
 				PRODUCT_BUNDLE_IDENTIFIER = cn.edu.hzau.shishanyouni.ScheduleWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -924,7 +939,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.7.5;
+				MARKETING_VERSION = 1.8;
 				PRODUCT_BUNDLE_IDENTIFIER = cn.edu.hzau.shishanyouni.ScheduleWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1077,7 +1092,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "用于将课程和考试安排添加到系统日历。";
 				INFOPLIST_KEY_NSCalendarsUsageDescription = "用于将课程和考试安排添加到系统日历。";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "用于将成绩长图保存到相册。";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "用于将考试安排和成绩长图保存到相册。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -1088,7 +1103,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.7.5;
+				MARKETING_VERSION = 1.8;
 				PRODUCT_BUNDLE_IDENTIFIER = cn.edu.hzau.shishanyouni;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1115,7 +1130,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "用于将课程和考试安排添加到系统日历。";
 				INFOPLIST_KEY_NSCalendarsUsageDescription = "用于将课程和考试安排添加到系统日历。";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "用于将成绩长图保存到相册。";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "用于将考试安排和成绩长图保存到相册。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -1126,7 +1141,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.7.5;
+				MARKETING_VERSION = 1.8;
 				PRODUCT_BUNDLE_IDENTIFIER = cn.edu.hzau.shishanyouni;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";

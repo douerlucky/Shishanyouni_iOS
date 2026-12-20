@@ -1,16 +1,14 @@
 import Foundation
 
-class ExamAPI
+struct ExamAPI
 {
-    static let shared = ExamAPI()
     private let backendSession: ShishanyouniV3Session
 
     init(backendSession: ShishanyouniV3Session = .shared) { self.backendSession = backendSession }
 
     func fetchExams(cookie: String, xnm: String, term: String) async throws -> [Exam]
     {
-        let urlString = SchoolDirectAPI.examURL
-        guard let url = URL(string: urlString) else { throw NSError(domain: "URLError", code: 400) }
+        guard let url = URL(string: SchoolDirectAPI.examURL) else { throw ExamQueryError.invalidURL }
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -22,20 +20,17 @@ class ExamAPI
         request.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
         request.setValue(cookie, forHTTPHeaderField: "Cookie")
 
-        let params = [
-            "xnm": xnm,
-            "xqm": try SchoolDirectAPI.academicTermCode(from: term),
-            "queryModel.showCount": "100",
-            "queryModel.currentPage": "1",
-        ]
+        request.httpBody = HTTPForm.data([
+            ("xnm", xnm),
+            ("xqm", try SchoolDirectAPI.academicTermCode(from: term)),
+            ("queryModel.showCount", "100"),
+            ("queryModel.currentPage", "1"),
+        ])
 
-        request.httpBody = params
-            .map { "\($0.key)=\($0.value)" }
-            .joined(separator: "&")
-            .data(using: .utf8)
-
-        let (data, _) = try await NetworkService.perform(request: request)
-        let response = try JSONDecoder().decode(ExamResponse.self, from: data)
+        let (data, responseInfo) = try await NetworkService.perform(request: request)
+        guard let http = responseInfo as? HTTPURLResponse else { throw ExamQueryError.invalidResponse }
+        guard (200..<300).contains(http.statusCode) else { throw ExamQueryError.httpStatus(http.statusCode) }
+        let response = try JSONDecoder().decode(DirectExamResponse.self, from: data)
         return response.items
     }
 
@@ -48,9 +43,10 @@ class ExamAPI
             .exam, username: username, encryptedPassword: encryptedPassword,
             parameters: ["xnm": xnm, "xqm": xqm], mfa: mfa
         )
-        let decoded = try JSONDecoder().decode(LionExamResponse.self, from: data)
-        return (decoded.data ?? [])
-            .map { Exam(from: $0) }
-            .sorted { $0.kssj < $1.kssj }
+        let decoded = try JSONDecoder().decode(ShishanyouniExamResponse.self, from: data)
+        guard decoded.isSuccess, let items = decoded.data else {
+            throw ExamQueryError.apiError(decoded.msg)
+        }
+        return items.map(Exam.init(from:))
     }
 }

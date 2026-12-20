@@ -9,6 +9,7 @@ struct CourseGroupEditorView: View
     let mode: CourseGroupEditorMode
     /// 本次编辑属于哪个学期的课表；用于写入存储与按学期处理提醒。
     let semester: CurriculumSemester
+    private let semesterWeeks: ClosedRange<Int>
 
     @State private var courseName = ""
     @State private var courseShortName = ""
@@ -24,7 +25,6 @@ struct CourseGroupEditorView: View
     @State private var showSubscription = false
     @AppStorage(PreferenceKey.showCampusPassFeatures) private var showCampusPassFeatures = true
 
-    private let weekdays = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
     /// 与课表网格共用同一顺序：1–4 节后显示中午，5–8 节后显示晚上。
     private let periods = CurriculumClassSchedule.displayOrder
 
@@ -33,6 +33,8 @@ struct CourseGroupEditorView: View
         _courses = courses
         self.mode = mode
         self.semester = semester
+        semesterWeeks = CurriculumStore.shared.timetable(for: semester)?.selectableWeeks()
+            ?? 1 ... SemesterTimetable.defaultTotalWeeks
 
         switch mode
         {
@@ -43,7 +45,7 @@ struct CourseGroupEditorView: View
                         weekday: weekday,
                         startPeriod: period,
                         endPeriod: CurriculumClassSchedule.defaultEndPeriod(for: period),
-                        weeks: Set(1 ... 20)
+                        weeks: Set(semesterWeeks)
                     )
                 ]
             )
@@ -115,7 +117,7 @@ struct CourseGroupEditorView: View
                         )
                         .labelsHidden()
                         .onChange(of: selectedColor)
-                        { _ in
+                        {
                             hasCustomColor = true
                         }
                     }
@@ -160,7 +162,7 @@ struct CourseGroupEditorView: View
             {
                 if let slotID = weekPickerSlotID
                 {
-                    CourseWeekPickerSheet(selectedWeeks: weeksBinding(for: slotID))
+                    CourseWeekPickerSheet(selectedWeeks: weeksBinding(for: slotID), semesterWeeks: semesterWeeks)
                 }
             }
             .alert("删除时间段", isPresented: deleteSlotAlertIsPresented)
@@ -255,49 +257,13 @@ struct CourseGroupEditorView: View
             {
                 HStack(spacing: 10)
                 {
-                    timeMenu(title: "星期", value: weekdays[slot.wrappedValue.weekday - 1])
-                    {
-                        ForEach(1 ... 7, id: \.self)
-                        { day in
-                            Button(weekdays[day - 1])
-                            {
-                                slot.wrappedValue.weekday = day
-                            }
-                        }
-                    }
-
-                    timeMenu(
-                        title: "开始节次",
-                        value: CurriculumClassSchedule.displayName(for: slot.wrappedValue.startPeriod)
-                    )
-                    {
-                        ForEach(periods, id: \.self)
-                        { period in
-                            Button(CurriculumClassSchedule.displayName(for: period))
-                            {
-                                updateStartPeriod(period, for: slot)
-                            }
-                        }
-                    }
-
-                    timeMenu(
-                        title: "结束节次",
-                        value: CurriculumClassSchedule.displayName(for: slot.wrappedValue.endPeriod)
-                    )
-                    {
-                        ForEach(
-                            CurriculumClassSchedule.validEndPeriods(
-                                for: slot.wrappedValue.startPeriod
-                            ),
-                            id: \.self
-                        )
-                        { period in
-                            Button(CurriculumClassSchedule.displayName(for: period))
-                            {
-                                slot.wrappedValue.endPeriod = period
-                            }
-                        }
-                    }
+                    timePicker("星期", selection: slot.weekday, options: Array(1 ... 7)) { Weekday.title(for: $0) ?? "—" }
+                    timePicker("开始节次", selection: Binding(
+                        get: { slot.wrappedValue.startPeriod },
+                        set: { updateStartPeriod($0, for: slot) }
+                    ), options: periods)
+                    timePicker("结束节次", selection: slot.endPeriod,
+                               options: CurriculumClassSchedule.validEndPeriods(for: slot.wrappedValue.startPeriod))
                 }
             }
 
@@ -329,7 +295,7 @@ struct CourseGroupEditorView: View
                 .frame(maxWidth: .infinity, minHeight: 40)
                 .contentShape(Rectangle())
             }
-            .nativeGlassButtonStyle(shape: .roundedRectangle, fillsWidth: true)
+            .nativeGlassButtonStyle(shape: .roundedRectangle(radius: 12), fillsWidth: true)
 
             if courseType == .regular && !CurriculumClassSchedule.isValidCourseRange(
                 start: slot.wrappedValue.startPeriod,
@@ -344,36 +310,22 @@ struct CourseGroupEditorView: View
         .padding(.vertical, 4)
     }
 
-    /// 用系统 Menu 提供明确的可点击时段选择控件。
-    private func timeMenu<Content: View>(
-        title: String,
-        value: String,
-        @ViewBuilder content: @escaping () -> Content
+    private func timePicker(
+        _ title: String, selection: Binding<Int>, options: [Int],
+        name: @escaping (Int) -> String = CurriculumClassSchedule.displayName(for:)
     ) -> some View
     {
-        Menu(content: content)
+        VStack(spacing: 3)
         {
-            VStack(alignment: .leading, spacing: 3)
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            Picker(title, selection: selection)
             {
-                Text(title)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                HStack(spacing: 4)
-                {
-                    Text(value)
-                        .font(.callout.weight(.semibold))
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                }
+                ForEach(options, id: \.self) { value in Text(name(value)).tag(value) }
             }
-            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-            .contentShape(Rectangle())
+            .pickerStyle(.menu)
+            .labelsHidden()
         }
-        .nativeGlassButtonStyle(shape: .roundedRectangle, fillsWidth: true)
+        .frame(maxWidth: .infinity)
     }
 
     /// 开始节次变更时，保证结束节次仍处于允许范围。
@@ -480,7 +432,7 @@ struct CourseGroupEditorView: View
                 weekday: reference?.weekday ?? 1,
                 startPeriod: start,
                 endPeriod: CurriculumClassSchedule.defaultEndPeriod(for: start),
-                weeks: reference?.weeks ?? Set(1 ... 20)
+                weeks: reference?.weeks ?? Set(semesterWeeks)
             )
         )
     }
@@ -525,7 +477,7 @@ struct CourseGroupEditorView: View
         let teacher = normalizedOptionalText(teacherName)
         let customColorHex = hasCustomColor ? selectedColor.toHex() : nil
         let originalCourses = existingGroup?.courses ?? []
-        let colorRandom = originalCourses.first?.colorRandom ?? Int.random(in: 0 ... 31)
+        let colorRandom = originalCourses.first?.colorRandom ?? CoursePalette.randomIndex()
         let term = originalCourses.first?.term
 
         let retainedSources = timeSlots.compactMap(\.source)

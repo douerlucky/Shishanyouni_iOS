@@ -51,13 +51,6 @@ class ITCAPI: NSObject, URLSessionTaskDelegate
         cookieJar.map { "\($0.key)=\($0.value)" }.joined(separator: "; ")
     }
 
-    private func formEncode(_ str: String) -> String
-    {
-        var allowed = CharacterSet.alphanumerics
-        allowed.insert(charactersIn: "-_.~")
-        return str.addingPercentEncoding(withAllowedCharacters: allowed) ?? str
-    }
-
     private func makeRequest(_ path: String) -> URLRequest
     {
         var request = URLRequest(url: URL(string: "\(SchoolDirectAPI.itcOrigin)\(path)")!)
@@ -122,16 +115,16 @@ class ITCAPI: NSObject, URLSessionTaskDelegate
         }
 
         let bodyString = [
-            "username=\(formEncode(username))",
-            "password=\(formEncode(rsaPassword))",
+            "username=\(HTTPForm.encode(username))",
+            "password=\(HTTPForm.encode(rsaPassword))",
             "captcha=",
             "currentMenu=1",
             "failN=0",
             "mfaState=",
-            "execution=\(formEncode(execution))",
+            "execution=\(HTTPForm.encode(execution))",
             "_eventId=submit",
             "geolocation=",
-            "fpVisitorId=\(formEncode(CASClientEnvironment.fpVisitorId))",
+            "fpVisitorId=\(HTTPForm.encode(CASClientEnvironment.fpVisitorId))",
             "submit1=Login1",
         ].joined(separator: "&")
         request2.httpBody = bodyString.data(using: .utf8)

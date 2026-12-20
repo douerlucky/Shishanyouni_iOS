@@ -7,28 +7,9 @@ import UIKit
 // 2. 通过 HomeLayer 选出首页常用入口；
 // 3. 用两段连续的滚动叠层承载收藏和全部功能，避免分页器与嵌套滚动抢手势。
 
-enum HomeMenuColor
-{
-    static let red1 = Color.adaptive(light: Color(red: 0.89, green: 0.24, blue: 0.22), dark: Color(red: 0.95, green: 0.40, blue: 0.38))
-    static let red2 = Color.adaptive(light: Color(red: 0.80, green: 0.18, blue: 0.30), dark: Color(red: 0.88, green: 0.35, blue: 0.45))
-    static let orange1 = Color.adaptive(light: Color(red: 0.95, green: 0.47, blue: 0.18), dark: Color(red: 0.98, green: 0.60, blue: 0.35))
-    static let orange2 = Color.adaptive(light: Color(red: 0.90, green: 0.58, blue: 0.16), dark: Color(red: 0.94, green: 0.68, blue: 0.32))
-    static let yellow1 = Color.adaptive(light: Color(red: 0.86, green: 0.73, blue: 0.16), dark: Color(red: 0.90, green: 0.78, blue: 0.30))
-    static let yellow2 = Color.adaptive(light: Color(red: 0.72, green: 0.76, blue: 0.18), dark: Color(red: 0.78, green: 0.80, blue: 0.32))
-    static let green1 = Color.adaptive(light: Color(red: 0.26, green: 0.69, blue: 0.31), dark: Color(red: 0.35, green: 0.75, blue: 0.40))
-    static let green2 = Color.adaptive(light: Color(red: 0.15, green: 0.71, blue: 0.47), dark: Color(red: 0.28, green: 0.76, blue: 0.55))
-    static let cyan1 = Color.adaptive(light: Color(red: 0.12, green: 0.70, blue: 0.74), dark: Color(red: 0.28, green: 0.78, blue: 0.80))
-    static let cyan2 = Color.adaptive(light: Color(red: 0.13, green: 0.63, blue: 0.86), dark: Color(red: 0.30, green: 0.72, blue: 0.90))
-    static let blue1 = Color.adaptive(light: Color(red: 0.20, green: 0.49, blue: 0.92), dark: Color(red: 0.38, green: 0.62, blue: 0.95))
-    static let blue2 = Color.adaptive(light: Color(red: 0.30, green: 0.40, blue: 0.88), dark: Color(red: 0.45, green: 0.52, blue: 0.92))
-    static let purple1 = Color.adaptive(light: Color(red: 0.50, green: 0.34, blue: 0.86), dark: Color(red: 0.60, green: 0.48, blue: 0.92))
-    static let purple2 = Color.adaptive(light: Color(red: 0.69, green: 0.34, blue: 0.78), dark: Color(red: 0.78, green: 0.48, blue: 0.85))
-}
-
 enum HomeFeatureDestination
 {
-    case grades
-    case exams
+    case academic
     case teachingEvaluation
     case leave
     case nanhuRun
@@ -54,8 +35,8 @@ enum HomeFeatureDestination
     {
         switch self
         {
-        case .grades: return .grades
-        case .exams: return .exams
+        // 学业总览只读本地记录，查询前由 AcademicView 分别申请考试或成绩授权。
+        case .academic: return nil
         case .teachingEvaluation: return .teachingEvaluation
         case .leave: return .leave
         case .nanhuRun: return .nanhuRun
@@ -202,6 +183,6 @@ struct DaysRing: View
 #Preview
 {
     HomeView()
-        .environmentObject(userInfo())
+        .environmentObject(User())
         .environmentObject(IAPStore.preview(hasActiveSubscription: false))
 }

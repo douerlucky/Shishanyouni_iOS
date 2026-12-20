@@ -10,11 +10,11 @@ import Foundation
 
 
 // RunScore 和 PhysicalScore 是业务 / 缓存模型，仍保留在 GymCloud 模块。
-struct LionSouthlakeResponse: Decodable
+struct ShishanyouniSouthlakeResponse: Decodable
 {
     let msg: String?
     let code: Int
-    let data: LionSouthlakeData?
+    let data: ShishanyouniSouthlakeData?
     let success: Bool?
 
     var isSuccess: Bool
@@ -23,12 +23,12 @@ struct LionSouthlakeResponse: Decodable
     }
 }
 
-struct LionSouthlakeData: Decodable
+struct ShishanyouniSouthlakeData: Decodable
 {
-    let items: [LionSouthlakeItem]?
+    let items: [ShishanyouniSouthlakeItem]?
 }
 
-struct LionSouthlakeItem: Decodable
+struct ShishanyouniSouthlakeItem: Decodable
 {
     let term: String
     let num: String

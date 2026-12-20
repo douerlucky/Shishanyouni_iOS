@@ -21,93 +21,63 @@ struct DataSourceTabs<Source: QuerySourceOption>: View
     }
 }
 
+extension View
+{
+    /// 独立选择器使用原色玻璃。已在玻璃底栏内时，复用底栏材质，只加系统填充。
+    func selectorCapsule() -> some View
+    {
+        foregroundStyle(.primary)
+            .contentShape(Capsule())
+            .optionalLiquidGlass(in: Capsule(), fallback: Color(uiColor: .tertiarySystemFill), interactive: true)
+    }
+}
+
+private struct QuerySelectorLabel: View
+{
+    let title: String
+    var fontSize: CGFloat = 14
+
+    var body: some View
+    {
+        Text(title)
+            .font(.system(size: fontSize, weight: .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .allowsTightening(true)
+            .appTextOpacity()
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity)
+            .frame(height: QueryControlMetrics.height)
+            .selectorCapsule()
+    }
+}
+
 struct DataSourceSelector<Source: QuerySourceOption>: View
 {
     @Binding var selection: Source
     var fontSize: CGFloat = 14
-    var foreground: Color = .primary
-    var selectionTitle: String = "选择数据源"
-    var onSelect: ((Source) -> Void)? = nil
+    var selectionTitle = "选择数据源"
 
     var body: some View
     {
         Menu
         {
-            Picker(selectionTitle, selection: Binding(
-                get: { selection },
-                set: { source in
-                    if let onSelect { onSelect(source) }
-                    else { selection = source }
-                }
-            ))
+            Picker(selectionTitle, selection: $selection)
             {
                 ForEach(Array(Source.allCases)) { source in Text(source.title).tag(source) }
             }
+            .pickerStyle(.inline)
+        } label: {
+            QuerySelectorLabel(title: selection.title, fontSize: fontSize)
         }
-        label:
-        {
-            HStack(spacing: 6)
-            {
-                Text(selection.title)
-                    .font(.system(size: fontSize, weight: .bold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .allowsTightening(true)
-                    .appTextOpacity()
-                    .frame(maxWidth: .infinity)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 10, weight: .bold))
-            }
-            .foregroundStyle(foreground)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Capsule())
-        }
-        // Menu 直接接收 Apple 的样式，不经过 Button(configuration) 的按钮转发封装。
         .menuStyle(.button)
-        .modifier(DataSourceMenuButtonStyle())
-        .controlSize(.mini)
-        .frame(height: QueryControlMetrics.height)
+        .buttonStyle(.plain)
         .accessibilityLabel(selectionTitle)
         .accessibilityValue(selection.title)
     }
 }
 
-/// Menu 的原生触发器单独配置；不是额外绘制一个背景。
-private struct DataSourceMenuButtonStyle: ViewModifier
-{
-    @AppStorage(PreferenceKey.enableLiquidGlassEffect) private var glassEnabled = true
-    @Environment(\.colorStyle) private var colorStyle
-    private var tint: Color { (colorStyle.accentColor ?? .primary).opacity(0.18) }
-
-    @ViewBuilder
-    func body(content: Content) -> some View
-    {
-        if #available(iOS 26.1, *), glassEnabled
-        {
-            content
-                .buttonStyle(.glass(.regular.tint(tint)))
-                .buttonBorderShape(.capsule)
-                .buttonSizing(.flexible)
-        }
-        else if #available(iOS 26.0, *), glassEnabled
-        {
-            content
-                .buttonStyle(.glass)
-                .tint(tint)
-                .buttonBorderShape(.capsule)
-                .buttonSizing(.flexible)
-        }
-        else
-        {
-            content
-                .buttonStyle(.bordered)
-                .tint(tint)
-                .buttonBorderShape(.capsule)
-        }
-    }
-}
-
-/// 年份/学期按钮的统一外观；年份和学期的 wheel 内容由业务页面提供。
+/// 年份和学期共用紧凑宽度，具体选择内容由页面提供。
 struct SemesterSelector: View
 {
     let title: String
@@ -116,30 +86,12 @@ struct SemesterSelector: View
 
     var body: some View
     {
-        Button(action: action)
-        {
-            HStack(spacing: 4)
-            {
-                Text(title)
-                    .font(.system(size: 14, weight: .bold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-                    .allowsTightening(true)
-                    .appTextOpacity()
-                Image(systemName: "chevron.up")
-                    .font(.system(size: 10, weight: .bold))
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .foregroundStyle(.primary)
-            .contentShape(Capsule())
-        }
-        .nativeGlassButtonStyle(fillsWidth: true)
-        .controlSize(.mini)
-        .frame(width: width, height: QueryControlMetrics.height)
+        Button(action: action) { QuerySelectorLabel(title: title) }
+            .buttonStyle(.plain)
+            .frame(width: width)
     }
 }
 
-/// 教学楼位置选择器的通用触发按钮。
 struct TeachingBuildingSelector: View
 {
     let title: String
@@ -147,25 +99,7 @@ struct TeachingBuildingSelector: View
 
     var body: some View
     {
-        Button(action: action)
-        {
-            HStack(spacing: 4)
-            {
-                Text(title)
-                    .font(.system(size: 14, weight: .bold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .appTextOpacity()
-                Image(systemName: "chevron.up")
-                    .font(.system(size: 8, weight: .bold))
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .foregroundStyle(.primary)
-            .contentShape(Capsule())
-        }
-        .nativeGlassButtonStyle(fillsWidth: true)
-        .controlSize(.mini)
-        .frame(height: QueryControlMetrics.height)
+        Button(action: action) { QuerySelectorLabel(title: title) }
+            .buttonStyle(.plain)
     }
 }
-

@@ -25,7 +25,7 @@ enum CurriculumCourseType: String, Codable, CaseIterable, Identifiable
 ///
 /// `Course` 是课程在本地存储中的稳定格式。新增可选字段时应保留默认值，
 /// 从而让已保存的旧课表仍可解码。
-struct Course: Identifiable, Codable, Equatable
+struct Course: TimetableSlot, Codable, Equatable
 {
     let id: String
     /// 教务系统的完整课程名；用于分组、统计和数据匹配，不会被简称替换。
@@ -52,9 +52,14 @@ struct Course: Identifiable, Codable, Equatable
     var priority: Int? = nil
     var courseType: CurriculumCourseType = .regular
 
-    var endPeriod: Int { start + step - 1 }
+    /// 只改变展示，匹配和统计仍使用完整课程名。
+    var displayName: String
+    {
+        let trimmed = shortName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? name : trimmed
+    }
+
     var parsedWeeks: Set<Int> { Set(weekList) }
-    var displayPriority: Int { priority ?? 0 }
     var hasScheduledTime: Bool
     {
         (1 ... 7).contains(day) && start > 0 && step > 0
@@ -65,7 +70,6 @@ struct Course: Identifiable, Codable, Equatable
         case id, name, shortName, day, start, step, room, teacher, weekList, weeks, term
         case colorRandom, customColorHex, isManual, assessmentMethod, priority, courseType
     }
-
 }
 
 extension Course
@@ -151,7 +155,7 @@ extension Course
             weekList: sortedWeeks,
             weeks: weeksText,
             term: nil,
-            colorRandom: Int.random(in: 0 ... 31),
+            colorRandom: CoursePalette.randomIndex(),
             customColorHex: customColorHex,
             isManual: true
         )
@@ -234,10 +238,12 @@ struct CourseGroup: Identifiable
     let courses: [Course]
 
     var courseType: CurriculumCourseType { id.courseType }
+    var representative: Course { courses[0] }
+    var displayName: String { representative.displayName }
 
     var shortName: String?
     {
-        courses.first?.shortName
+        representative.shortName
     }
 
     /// 一门课程的各时间段共用考查形式；旧数据没有该字段时显示“未指定”。

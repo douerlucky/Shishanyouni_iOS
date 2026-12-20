@@ -89,8 +89,7 @@ final class GradeTranscriptAPI
             request.httpMethod = "POST"
             request.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
             request.setValue("application/x-www-form-urlencoded; charset=UTF-8", forHTTPHeaderField: "Content-Type")
-            request.httpBody = fields.map { "\(Self.formEncode($0.0))=\(Self.formEncode($0.1))" }
-                .joined(separator: "&").data(using: .utf8)
+            request.httpBody = HTTPForm.data(fields)
         }
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw GradeTranscriptError.invalidResponse }
@@ -101,13 +100,6 @@ final class GradeTranscriptAPI
             throw GradeTranscriptError.sessionUnavailable
         }
         return data
-    }
-
-    private static func formEncode(_ value: String) -> String
-    {
-        var allowed = CharacterSet.alphanumerics
-        allowed.insert(charactersIn: "-._~")
-        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
     }
 }
 

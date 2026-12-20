@@ -7,7 +7,6 @@ struct CalendarMonthView: View {
     @Binding var selectedDate: Date
     
     private let calendar = Calendar.current
-    private let weekdays = ["一", "二", "三", "四", "五", "六", "日"]
     
     private var year: Int { calendar.component(.year, from: month) }
     private var monthNumber: Int { calendar.component(.month, from: month) }
@@ -31,7 +30,7 @@ struct CalendarMonthView: View {
     
     private var weekdayHeader: some View {
         HStack(spacing: 0) {
-            ForEach(weekdays, id: \.self) { day in
+            ForEach(Weekday.short, id: \.self) { day in
                 Text(day)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundColor(day == "六" || day == "日" ? .secondary : .primary)
@@ -66,8 +65,7 @@ struct CalendarMonthView: View {
             return days
         }
         
-        let weekday = calendar.component(.weekday, from: firstDay)
-        let offsetFromMonday = (weekday + 5) % 7
+        let offsetFromMonday = Weekday.number(on: firstDay, calendar: calendar) - 1
         
         let today = calendar.startOfDay(for: Date())
         

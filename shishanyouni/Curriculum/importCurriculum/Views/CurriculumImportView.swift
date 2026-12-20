@@ -13,8 +13,8 @@ private enum CurriculumImportScope: String, CaseIterable, Identifiable
         switch self
         {
         case .single: return "单个学期"
-        case .academicYear: return "整个学年"
-        case .enrollmentPlan: return "入学起 5 年"
+        case .academicYear: return "所选学年"
+        case .enrollmentPlan: return "全部学期"
         }
     }
 }
@@ -24,17 +24,15 @@ struct CurriculumImportView: View
 {
     @StateObject private var backendMFA = ShishanyouniMFAPresenter()
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var userinfo: userInfo
+    @EnvironmentObject private var user: User
     @EnvironmentObject private var curriculumStore: CurriculumStore
 
-    let initialSemester: CurriculumSemester
     /// 导入成功后回报目标学期与导入来源提供的开学日期。
     let onImported: (CurriculumSemester, Date?) -> Void
 
     @AppStorage(PreferenceKey.curriculumImportSource) private var importSourceRawValue = CurriculumImportSource.shishanyouni.rawValue
     @State private var scope: CurriculumImportScope = .single
-    @State private var year: String
-    @State private var term: String
+    @State private var selectedSemester: CurriculumSemester
     @State private var isImporting = false
     @State private var progressText = ""
     @State private var resultMessage = ""
@@ -54,10 +52,8 @@ struct CurriculumImportView: View
 
     init(initialSemester: CurriculumSemester, onImported: @escaping (CurriculumSemester, Date?) -> Void)
     {
-        self.initialSemester = initialSemester
         self.onImported = onImported
-        _year = State(initialValue: String(initialSemester.year))
-        _term = State(initialValue: String(initialSemester.term))
+        _selectedSemester = State(initialValue: initialSemester)
     }
 
     /// 记住上次选择的导入来源，避免每次重复切换。
@@ -72,71 +68,44 @@ struct CurriculumImportView: View
         Binding(get: { source }, set: { source = $0 })
     }
 
-    private var enrollmentYear: Int?
+    private var availableSemesters: [CurriculumSemester]
     {
-        guard userinfo.username.count >= 4,
-              let year = Int(userinfo.username.prefix(4)),
-              (2000 ... 2100).contains(year)
-        else { return nil }
-        return year
+        CurriculumSemester.candidates(in: user.account.studyPeriod)
     }
 
-    private var availableYears: [String]
-    {
-        var years = Set(CurriculumSemester.nearbyYears(around: curriculumStore.currentYear))
-        years.insert(initialSemester.year)
-        years.formUnion(curriculumStore.semesters.map(\.year))
-        return years.sorted().map(String.init)
-    }
-
-    private var targetSemester: CurriculumSemester
-    {
-        CurriculumSemester(
-            year: Int(year) ?? initialSemester.year,
-            term: Int(term) ?? initialSemester.term
-        )
-    }
-
-    /// 发起导入时固定这些学期；单个学期、整学年或从入学起的 5 个学年。
+    /// 沿用各学年设置的选择。旧选项超出学制或尚未开学时，回到最近可选的学期。
     private var targetSemesters: [CurriculumSemester]
     {
+        let available = availableSemesters
+        guard let latest = available.last else { return [] }
+        let selected = available.contains(selectedSemester) ? selectedSemester : latest
         switch scope
         {
         case .single:
-            return [targetSemester]
-
+            return [selected]
         case .academicYear:
-            let selectedYear = Int(year) ?? initialSemester.year
-            return [CurriculumSemester(year: selectedYear, term: 1), CurriculumSemester(year: selectedYear, term: 2)]
-
+            return available.filter { $0.year == selected.year }
         case .enrollmentPlan:
-            return CurriculumSemester.fiveYearPlan(enrollmentYear: enrollmentYear)
+            return available
         }
     }
 
     /// 单个学期成功导入后可一键继续下一个学期；完成第二学期后接下一学年的第一学期。
     private var nextImportSemester: CurriculumSemester?
     {
+        let available = availableSemesters
         guard scope == .single, !isImporting,
               importedSemesters.count == 1,
-              let imported = importedSemesters.first
+              let imported = importedSemesters.first,
+              available.contains(imported)
         else { return nil }
-
-        if imported.term == 1
-        {
-            return CurriculumSemester(year: imported.year, term: 2)
-        }
-
-        let nextYear = imported.year + 1
-        guard availableYears.contains(String(nextYear)) else { return nil }
-        return CurriculumSemester(year: nextYear, term: 1)
+        return available.first { $0 > imported }
     }
 
     private func continueImportingNextSemester()
     {
         guard let next = nextImportSemester else { return }
-        year = String(next.year)
-        term = String(next.term)
+        selectedSemester = next
         beginImport()
     }
 
@@ -147,9 +116,9 @@ struct CurriculumImportView: View
         case .single:
             return "只导入当前选中的学期。"
         case .academicYear:
-            return "连续导入当前学年的第一、第二学期。"
+            return "只导入所选学年中已开始的学期。"
         case .enrollmentPlan:
-            return "从入学学年开始连续 5 年，共 10 个学期。"
+            return "按 \(user.account.studyPeriod.duration) 年学制，导入已开始的 \(targetSemesters.count) 个学期。"
         }
     }
 
@@ -190,17 +159,21 @@ struct CurriculumImportView: View
                 // 目标学期已在“各学年设置”页选好，这里只读展示，不再重复选择学年。
                 Section("导入目标")
                 {
-                    switch scope
+                    if let first = targetSemesters.first, let last = targetSemesters.last
                     {
-                    case .single:
-                        LabeledContent("学期", value: targetSemester.title)
-                    case .academicYear:
-                        LabeledContent("学年", value: "\(targetSemester.year)-\(targetSemester.year + 1) 学年")
-                    case .enrollmentPlan:
-                        if let first = targetSemesters.first, let last = targetSemesters.last
+                        if first == last
+                        {
+                            LabeledContent("学期", value: first.title)
+                        }
+                        else
                         {
                             Text("\(first.title) 至 \(last.title)")
                         }
+                    }
+                    else
+                    {
+                        Text("暂无可导入的学期。")
+                            .foregroundStyle(.secondary)
                     }
                 }
 
@@ -210,7 +183,7 @@ struct CurriculumImportView: View
                     {
                         beginImport()
                     }
-                    .disabled(isImporting)
+                    .disabled(isImporting || targetSemesters.isEmpty)
                     .listRowBackground(Color.clear)
                 }
                 footer:
@@ -311,7 +284,7 @@ struct CurriculumImportView: View
                 )
             }
             .onChange(of: resultMessage)
-            { newValue in
+            { _, newValue in
                 guard !newValue.isEmpty else { return }
                 withAnimation(.easeOut(duration: 0.25))
                 {
@@ -334,15 +307,17 @@ struct CurriculumImportView: View
     @MainActor
     private func beginImport()
     {
-        guard !isImporting else { return }
+        // 选择与实际请求共用同一范围，发起请求后固定导入目标。
+        let targets = targetSemesters
+        guard !isImporting, !targets.isEmpty else { return }
+        let username = user.account.school_id
+        let selectedSource = source
         isImporting = true
         progressText = "准备导入…"
         resultMessage = ""
         importedSemesters = []
         importedCourseIDsBySemester = [:]
 
-        // 发起请求时固定目标学期列表，避免请求过程中界面选择变化导致写错学期。
-        let targets = targetSemesters
         importTask = Task
         {
             defer
@@ -350,14 +325,13 @@ struct CurriculumImportView: View
                 isImporting = false
                 progressText = ""
             }
-            let username = userinfo.username
-            let selectedSource = source
             var emptySemesters: [String] = []
             var failures: [String] = []
 
             do
             {
                 guard !username.isEmpty else { throw CurriculumError.apiError("请先登录账号。") }
+                guard username == user.account.school_id else { throw CancellationError() }
 
                 // 直连只需登录一次，随后逐学期读取；狮山有你按学期分别取数。
                 let directCookie: String?
@@ -373,10 +347,11 @@ struct CurriculumImportView: View
                 for (index, target) in targets.enumerated()
                 {
                     try Task.checkCancellation()
-                    guard username == userinfo.username else
+                    guard username == user.account.school_id else
                     {
                         throw CurriculumError.apiError("账号已更换，已停止导入，请重新导入。")
                     }
+                    guard availableSemesters.contains(target) else { throw CancellationError() }
                     progressText = "正在导入 \(target.title)（\(index + 1)/\(targets.count)）"
 
                     do
@@ -387,7 +362,8 @@ struct CurriculumImportView: View
                             directCookie: directCookie
                         )
                         try Task.checkCancellation()
-                        guard username == userinfo.username else
+                        guard availableSemesters.contains(target) else { throw CancellationError() }
+                        guard username == user.account.school_id else
                         {
                             throw CurriculumError.apiError("账号已更换，已停止导入，请重新导入。")
                         }
@@ -563,21 +539,21 @@ struct CurriculumImportView: View
     @MainActor
     private func fetchFromShishanyouni(year: String, term: String) async throws -> (courses: [Course], startDate: Date?)
     {
-        let username = userinfo.username
+        let username = user.account.school_id
         let result = try await ShishanyouniCurriculumImporter.fetchCourses(
-            username: username, encryptedPassword: userinfo.encryptedPasswordShishanyouni,
+            username: username, encryptedPassword: user.account.encryptedPasswordShishanyouni,
             year: year, term: term, mfa: backendMFA.provider
         )
-        guard username == userinfo.username else { throw CancellationError() }
+        guard username == user.account.school_id else { throw CancellationError() }
         return result
     }
 
     @MainActor
     private func academicCookie() async throws -> String
     {
-        guard !userinfo.encryptedPasswordSchool.isEmpty else { throw CurriculumError.apiError("缺少\(SchoolServiceName.unifiedIdentity)登录信息，请先绑定账号。") }
+        guard !user.account.encryptedPasswordSchool.isEmpty else { throw CurriculumError.apiError("缺少\(SchoolServiceName.unifiedIdentity)登录信息，请先绑定账号。") }
         return try await SchoolAcademicAPI().loginAndGetCookie(
-            username: userinfo.username, rsaPassword: userinfo.encryptedPasswordSchool,
+            username: user.account.school_id, rsaPassword: user.account.encryptedPasswordSchool,
             mfaCodeProvider: { phone in
                 await requestCode(phone: phone ?? "", fromBackend: false, send: MFACodeContext.activeSendCodeAction)
             }
@@ -594,8 +570,9 @@ struct CurriculumImportView: View
             isImporting = false
             progressText = ""
         }
-        let username = userinfo.username
-        let targets = importedSemesters
+        let username = user.account.school_id
+        let targets = importedSemesters.filter { availableSemesters.contains($0) }
+        guard !targets.isEmpty else { return }
         do
         {
             let cookie = try await academicCookie()
@@ -605,7 +582,8 @@ struct CurriculumImportView: View
             for target in targets
             {
                 try Task.checkCancellation()
-                guard username == userinfo.username else { throw CurriculumError.apiError("账号已更换，未补充考核方式。") }
+                guard username == user.account.school_id else { throw CurriculumError.apiError("账号已更换，未补充考核方式。") }
+                guard availableSemesters.contains(target) else { throw CancellationError() }
                 progressText = "正在补充 \(target.title) 的考核方式"
                 do
                 {
@@ -614,6 +592,8 @@ struct CurriculumImportView: View
                         year: String(target.year),
                         appTerm: String(target.term)
                     )
+                    try Task.checkCancellation()
+                    guard username == user.account.school_id, availableSemesters.contains(target) else { throw CancellationError() }
                     let importedIDs = importedCourseIDsBySemester[target] ?? []
                     total += curriculumStore.supplementAssessmentMethods(
                         methods,
@@ -654,6 +634,7 @@ struct CurriculumImportView: View
     {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "zh_CN")
+        formatter.timeZone = Calendar.school.timeZone
         formatter.dateFormat = "yyyy年M月d日"
         return formatter.string(from: date)
     }

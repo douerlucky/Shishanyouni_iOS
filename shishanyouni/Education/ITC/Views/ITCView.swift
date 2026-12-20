@@ -2,7 +2,7 @@ import SwiftUI
 
 struct ITCView: View
 {
-    @EnvironmentObject var userinfo: userInfo
+    @EnvironmentObject var user: User
     @Environment(\.colorStyle) private var colorStyle
     @State private var courses: [ITC_Course] = []
     @State private var isLoading = false
@@ -123,8 +123,8 @@ struct ITCView: View
         do
         {
             let result = try await ITCAPI.shared.loginAndFetchCourses(
-                username: userinfo.username,
-                rsaPassword: userinfo.encryptedPasswordSchool
+                username: user.account.school_id,
+                rsaPassword: user.account.encryptedPasswordSchool
             )
             await MainActor.run
             {

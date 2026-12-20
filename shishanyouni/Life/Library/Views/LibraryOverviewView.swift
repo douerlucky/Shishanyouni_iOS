@@ -2,7 +2,7 @@ import SwiftUI
 
 struct LibraryOverviewView: View
 {
-    @EnvironmentObject var userinfo: userInfo
+    @EnvironmentObject var user: User
     @Environment(\.colorStyle) private var colorStyle
     @State private var stats: LibrarySeatStats?
     @State private var isLoading = true
@@ -39,7 +39,7 @@ struct LibraryOverviewView: View
         .navigationDestination(isPresented: $navigateToReserve)
         {
             LibraryFlowView()
-                .environmentObject(userinfo)
+                .environmentObject(user)
         }
         .task { await loadStats() }
     }
@@ -52,7 +52,7 @@ struct LibraryOverviewView: View
             {
                 Image(systemName: "building.columns.fill")
                     .font(.title2)
-                    .foregroundColor(AdaptiveColors.statGreen)
+                    .foregroundColor(AdaptiveColors.green1)
                 Text("实时座位状态")
                     .font(.title3)
                     .fontWeight(.bold)

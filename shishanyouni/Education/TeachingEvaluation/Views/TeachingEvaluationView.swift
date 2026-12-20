@@ -2,7 +2,7 @@ import SwiftUI
 
 struct TeachingEvaluationView: View
 {
-    @EnvironmentObject private var userinfo: userInfo
+    @EnvironmentObject private var user: User
     @State private var account = ""
     @State private var requestID = UUID()
     @State private var api: TeachingEvaluationAPI?
@@ -22,7 +22,7 @@ struct TeachingEvaluationView: View
     {
         Group
         {
-            if account != userinfo.username
+            if account != user.account.school_id
             {
                 ProgressView("正在切换账号…")
             }
@@ -47,7 +47,7 @@ struct TeachingEvaluationView: View
                     {
                         Button("进入教务评教页面") { openBrowser() }
                     }
-                    if !userinfo.username.isEmpty
+                    if !user.account.school_id.isEmpty
                     {
                         Button("在教务网页登录") { openManualLogin() }
                     }
@@ -70,17 +70,17 @@ struct TeachingEvaluationView: View
                 .accessibilityLabel("刷新评教信息")
             }
         }
-        .task(id: userinfo.username)
+        .task(id: user.account.school_id)
         {
-            if account != userinfo.username
+            if account != user.account.school_id
             {
-                reset(for: userinfo.username)
+                reset(for: user.account.school_id)
             }
             if snapshot == nil { await reload() }
         }
-        .onChange(of: userinfo.encryptedPasswordSchool)
+        .onChange(of: user.account.encryptedPasswordSchool)
         {
-            reset(for: userinfo.username)
+            reset(for: user.account.school_id)
             Task { await reload() }
         }
         .onDisappear
@@ -108,7 +108,7 @@ struct TeachingEvaluationView: View
             )
             { cookies in
                 if let browserAPI = context.api, account == context.account,
-                   userinfo.username == context.account, api === browserAPI
+                   user.account.school_id == context.account, api === browserAPI
                 {
                     browserAPI.replaceCookiesFromWeb(cookies)
                 }
@@ -262,10 +262,10 @@ struct TeachingEvaluationView: View
     @MainActor
     private func reload() async
     {
-        if account != userinfo.username { reset(for: userinfo.username) }
+        if account != user.account.school_id { reset(for: user.account.school_id) }
         guard !isLoading else { return }
-        let currentAccount = userinfo.username
-        let password = userinfo.encryptedPasswordSchool
+        let currentAccount = user.account.school_id
+        let password = user.account.encryptedPasswordSchool
         let currentRequest = UUID()
         requestID = currentRequest
         isLoading = true
@@ -316,14 +316,14 @@ struct TeachingEvaluationView: View
 
     private func isCurrent(_ request: UUID, account: String, password: String) -> Bool
     {
-        !Task.isCancelled && requestID == request && userinfo.username == account && self.account == account
-            && userinfo.encryptedPasswordSchool == password
+        !Task.isCancelled && requestID == request && user.account.school_id == account && self.account == account
+            && user.account.encryptedPasswordSchool == password
     }
 
     @MainActor
     private func openBrowser()
     {
-        guard let api, account == userinfo.username else { return }
+        guard let api, account == user.account.school_id else { return }
         refreshAfterBrowser = true
         browser = EvaluationBrowserContext(account: account, api: api, initialURL: SchoolDirectAPI.teachingEvaluationPageURL)
     }
@@ -331,7 +331,7 @@ struct TeachingEvaluationView: View
     @MainActor
     private func openManualLogin()
     {
-        guard account == userinfo.username, !account.isEmpty else { return }
+        guard account == user.account.school_id, !account.isEmpty else { return }
         refreshAfterBrowser = false
         browser = EvaluationBrowserContext(account: account, api: nil, initialURL: SchoolDirectAPI.teachingSystemLoginURL)
     }
@@ -339,7 +339,7 @@ struct TeachingEvaluationView: View
     @MainActor
     private func browserDidDismiss()
     {
-        guard refreshAfterBrowser, account == userinfo.username, api != nil else { return }
+        guard refreshAfterBrowser, account == user.account.school_id, api != nil else { return }
         refreshAfterBrowser = false
         Task { await reload() }
     }
@@ -347,7 +347,7 @@ struct TeachingEvaluationView: View
     @MainActor
     private func requestMFACode(maskedPhone: String?, request: UUID) async -> String?
     {
-        guard requestID == request, account == userinfo.username else { return nil }
+        guard requestID == request, account == user.account.school_id else { return nil }
         mfaMaskedPhone = maskedPhone ?? ""
         mfaCode = ""
         mfaSendCodeAction = MFACodeContext.activeSendCodeAction

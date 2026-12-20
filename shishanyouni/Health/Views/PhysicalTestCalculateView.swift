@@ -28,15 +28,13 @@ struct PhysicalTestCalculatorView: View
     @State private var totalGrade: String = "-"
 
     // 交互状态
-    @State private var selectedYear = "2026-2027"
+    @State private var selectedYear = PhysicalTestYear.recent()[0]
+    @State private var years = PhysicalTestYear.recent()
     @State private var showPicker = false
     @State private var showAlert = false
     @State private var alertMessage = ""
     @State private var showSaveFeedback = false
     @State private var isLoadingDefaults = false  // 防止 onChange 干扰读取
-
-    let years = ["2026-2027", "2025-2026", "2024-2025", "2023-2024", "2022-2023"]
-    let gradeLevels = ["大一", "大二", "大三", "大四", "大五"]
 
     // BMI 逻辑计算
     var bmiValue: Double
@@ -59,7 +57,7 @@ struct PhysicalTestCalculatorView: View
 
             ScrollView
             {
-                VStack(alignment: .leading, spacing: physicalTestCalcSectionSpacing)
+                VStack(alignment: .leading, spacing: PhysicalTestLayout.sectionSpacing)
                 {
                     // MARK: 1. 顶部总分环 (Reactive!)
 
@@ -78,20 +76,20 @@ struct PhysicalTestCalculatorView: View
                                 .foregroundColor(.secondary.opacity(0.7))
                         }
                     }
-                    .padding(physicalTestCalcCardInnerPadding)
+                    .padding(PhysicalTestLayout.cardInnerPadding)
                     .frame(maxWidth: .infinity)
                     .background(
                         RoundedRectangle(cornerRadius: 20)
                             .fill(Color(uiColor: .secondarySystemGroupedBackground))
                             .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 5)
                     )
-                    .padding(.horizontal, physicalTestCalcCardHorizontalPadding)
+                    .padding(.horizontal, PhysicalTestLayout.cardHorizontalPadding)
 
                     VStack(alignment: .leading, spacing: 6)
                     {
                         Text("本功能仅用于参考，不构成任何医疗或健康建议")
                             .font(.system(size: 14))
-                        Text("数据来源：\(physicalTestCitationTitle)")
+                        Text("数据来源：\(PhysicalTestLayout.referenceTitle)")
                             .font(.system(size: 12))
                             .foregroundColor(.secondary.opacity(0.8))
                         Text("其中 BMI 分类与分值计算同样依据该标准执行。")
@@ -101,14 +99,14 @@ struct PhysicalTestCalculatorView: View
                             .font(.system(size: 12))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(physicalTestCalcCardInnerPadding)
+                    .padding(PhysicalTestLayout.cardInnerPadding)
                     .frame(maxWidth: .infinity)
                     .background(
                         RoundedRectangle(cornerRadius: 20)
                             .fill(Color(uiColor: .secondarySystemGroupedBackground))
                             .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 5)
                     )
-                    .padding(.horizontal, physicalTestCalcCardHorizontalPadding)
+                    .padding(.horizontal, PhysicalTestLayout.cardHorizontalPadding)
 
                     // MARK: 2. 基础信息区 (身高体重放一排)
 
@@ -127,7 +125,7 @@ struct PhysicalTestCalculatorView: View
                             }
                             .pickerStyle(.segmented)
                             .frame(width: 200)
-                            .onChange(of: gender) { _ in if !isLoadingDefaults { resetAndCalculate() } }
+                            .onChange(of: gender) { if !isLoadingDefaults { resetAndCalculate() } }
                         }
 
                         Divider()
@@ -139,11 +137,10 @@ struct PhysicalTestCalculatorView: View
                             Spacer()
                             Picker("年级", selection: $gradeLevel)
                             {
-                                ForEach(gradeLevels, id: \.self) { Text($0).tag($0) }
+                                ForEach(AccountGrade.titles, id: \.self) { Text($0).tag($0) }
                             }
                             .pickerStyle(.menu)
-                            .tint(.primary)
-                            .onChange(of: gradeLevel) { _ in calculateScore() }
+                            .onChange(of: gradeLevel) { calculateScore() }
                         }
 
                         Divider()
@@ -168,15 +165,15 @@ struct PhysicalTestCalculatorView: View
                             .opacity(gender == "未选择" ? 0.35 : 1.0)
                         }
                     }
-                    .padding(physicalTestCalcCardInnerPadding)
+                    .padding(PhysicalTestLayout.cardInnerPadding)
                     .background(RoundedRectangle(cornerRadius: 15).fill(Color(uiColor: .secondarySystemGroupedBackground)))
-                    .padding(.horizontal, physicalTestCalcCardHorizontalPadding)
+                    .padding(.horizontal, PhysicalTestLayout.cardHorizontalPadding)
 
                     // MARK: 3. 单项成绩网格
 
                     VStack(alignment: .leading, spacing: 16)
                     {
-                        Text("单项成绩").font(.title2.bold()).padding(.horizontal, physicalTestCalcCardHorizontalPadding)
+                        Text("单项成绩").font(.title2.bold()).padding(.horizontal, PhysicalTestLayout.cardHorizontalPadding)
 
                         if gender == "未选择"
                         {
@@ -192,7 +189,7 @@ struct PhysicalTestCalculatorView: View
                         else
                         {
                             CalcBMICard(bmiValue: bmiValue, bmiResult: bmiResult, gender: gender)
-                                .padding(.horizontal, physicalTestCalcCardHorizontalPadding)
+                                .padding(.horizontal, PhysicalTestLayout.cardHorizontalPadding)
 
                             let columns = [GridItem(.flexible(), spacing: 16), GridItem(.flexible())]
                             LazyVGrid(columns: columns, spacing: 16)
@@ -217,7 +214,7 @@ struct PhysicalTestCalculatorView: View
                                     }
                                 }
                             }
-                            .padding(.horizontal, physicalTestCalcCardHorizontalPadding)
+                            .padding(.horizontal, PhysicalTestLayout.cardHorizontalPadding)
                         }
                     }
                 }
@@ -248,7 +245,6 @@ struct PhysicalTestCalculatorView: View
             AcceptButton("确定") { showPicker = false }.padding()
         }.presentationDetents([.height(300)])
     }
-
 
     // MARK: - UserDefaults Keys
     private enum UDKey
@@ -290,7 +286,11 @@ struct PhysicalTestCalculatorView: View
         // 设置 flag，阻止 onChange(of: gender) 触发 resetAndCalculate
         isLoadingDefaults = true
 
-        selectedYear = ud.string(forKey: UDKey.selectedYear) ?? selectedYear
+        if let saved = ud.string(forKey: UDKey.selectedYear), !saved.isEmpty
+        {
+            years = PhysicalTestYear.recent(including: saved)
+            selectedYear = saved
+        }
         gender       = ud.string(forKey: UDKey.gender)       ?? gender
         gradeLevel   = ud.string(forKey: UDKey.gradeLevel)   ?? gradeLevel
         height       = ud.string(forKey: UDKey.height)       ?? ""

@@ -176,13 +176,6 @@ class SchoolAcademicAPI: NSObject, URLSessionTaskDelegate
         throw NSError(domain: "CookieNotFound", code: 404)
     }
 
-    private func formEncode(_ str: String) -> String
-    {
-        var allowed = CharacterSet.alphanumerics
-        allowed.insert(charactersIn: "-_.~")
-        return str.addingPercentEncoding(withAllowedCharacters: allowed) ?? str
-    }
-
     private func performMFAIfNeeded(username: String, password: String, mfaCodeProvider: MFACodeProvider?) async throws -> String
     {
         if CASClientEnvironment.forcePromptEnabled
@@ -211,9 +204,9 @@ class SchoolAcademicAPI: NSObject, URLSessionTaskDelegate
         detectRequest.setValue(step1And2URL, forHTTPHeaderField: "Referer")
         detectRequest.setValue(SchoolDirectAPI.casOrigin, forHTTPHeaderField: "Origin")
         detectRequest.httpBody = [
-            "username=\(formEncode(username))",
-            "password=\(formEncode(password))",
-            "fpVisitorId=\(formEncode(CASClientEnvironment.fpVisitorId))",
+            "username=\(HTTPForm.encode(username))",
+            "password=\(HTTPForm.encode(password))",
+            "fpVisitorId=\(HTTPForm.encode(CASClientEnvironment.fpVisitorId))",
         ].joined(separator: "&").data(using: .utf8)
 
         let (detectData, detectResponse) = try await session.data(for: detectRequest)
@@ -394,17 +387,17 @@ class SchoolAcademicAPI: NSObject, URLSessionTaskDelegate
         }
         
         let bodyString = [
-            "username=\(formEncode(username))",
-            "password=\(formEncode(rsaPassword))",
+            "username=\(HTTPForm.encode(username))",
+            "password=\(HTTPForm.encode(rsaPassword))",
             "captcha=",
             "currentMenu=1",
             "failN=0",
-            "mfaState=\(formEncode(mfaState))",
-            "execution=\(formEncode(execution))",
+            "mfaState=\(HTTPForm.encode(mfaState))",
+            "execution=\(HTTPForm.encode(execution))",
             "_eventId=submit",
             "geolocation=",
             "submit1=Login1",
-            "fpVisitorId=\(formEncode(CASClientEnvironment.fpVisitorId))",
+            "fpVisitorId=\(HTTPForm.encode(CASClientEnvironment.fpVisitorId))",
         ].joined(separator: "&")
         
         request2.httpBody = bodyString.data(using: .utf8)

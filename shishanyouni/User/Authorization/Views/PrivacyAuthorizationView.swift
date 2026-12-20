@@ -3,14 +3,14 @@ import SwiftUI
 /// 管理各功能在本机为当前账号记住的授权，不修改学校系统中的登录状态。
 struct PrivacyAuthorizationView: View
 {
-    @EnvironmentObject private var userinfo: userInfo
+    @EnvironmentObject private var user: User
     @State private var rememberedScopes: Set<FeatureAuthorizationScope> = []
     @State private var pendingAuthorization: PendingAuthorization?
     @State private var showRevokeAllAlert = false
 
     private var hasAccount: Bool
     {
-        !userinfo.username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !user.account.school_id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var body: some View
@@ -65,12 +65,12 @@ struct PrivacyAuthorizationView: View
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .onAppear(perform: refresh)
-        .onChange(of: userinfo.username) { _ in refresh() }
+        .onChange(of: user.account.school_id) { refresh() }
         .sheet(item: $pendingAuthorization)
         { pending in
             FeatureAuthorizationSheet(scope: pending.scope, remembersOnApproval: true)
             { _ in
-                guard userinfo.username == pending.account else { return }
+                guard user.account.school_id == pending.account else { return }
                 FeatureAuthorizationStore.rememberAuthorization(pending.scope, account: pending.account)
                 refresh()
             }
@@ -95,11 +95,11 @@ struct PrivacyAuthorizationView: View
             set: { enabled in
                 if enabled
                 {
-                    pendingAuthorization = PendingAuthorization(scope: scope, account: userinfo.username)
+                    pendingAuthorization = PendingAuthorization(scope: scope, account: user.account.school_id)
                 }
                 else
                 {
-                    FeatureAuthorizationStore.revoke(scope, account: userinfo.username)
+                    FeatureAuthorizationStore.revoke(scope, account: user.account.school_id)
                     refresh()
                 }
             }
@@ -110,7 +110,7 @@ struct PrivacyAuthorizationView: View
     {
         rememberedScopes = Set(FeatureAuthorizationScope.allCases.filter
         {
-            FeatureAuthorizationStore.isAuthorized($0, account: userinfo.username)
+            FeatureAuthorizationStore.isAuthorized($0, account: user.account.school_id)
         })
     }
 

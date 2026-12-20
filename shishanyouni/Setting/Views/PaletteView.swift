@@ -27,7 +27,6 @@ struct PaletteView: View
 
     private var imageDescription: String
     {
-        if #unavailable(iOS 17) { return "需要 iOS 17 或更高版本" }
         if !iapStore.hasActiveSubscription { return "校园通行证专享" }
         if backgroundFilename.isEmpty { return "请先选择背景图片" }
         if isExtracting { return "正在从背景图片提取颜色…" }
@@ -84,9 +83,7 @@ struct PaletteView: View
         }
         .listStyle(.insetGrouped)
         .task(id: "\(backgroundFilename)|\(iapStore.hasActiveSubscription)") {
-            if #available(iOS 17.0, *) {
-                await extractBackgroundColors()
-            }
+            await extractBackgroundColors()
         }
         .sheet(isPresented: $showSubscription) {
             NavigationStack { SubscriptionView() }
@@ -100,7 +97,6 @@ struct PaletteView: View
 
     private func selectImagePalette()
     {
-        guard #available(iOS 17.0, *) else { return }
         guard iapStore.hasActiveSubscription else {
             showSubscription = true
             return
@@ -113,7 +109,6 @@ struct PaletteView: View
         PaletteStore.save(imageCardColors, selectionID: PaletteTheme.imageID, imageSource: backgroundFilename)
     }
 
-    @available(iOS 17.0, *)
     @MainActor
     private func extractBackgroundColors() async
     {

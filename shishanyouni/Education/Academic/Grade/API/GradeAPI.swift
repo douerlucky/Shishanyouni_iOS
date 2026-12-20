@@ -1,6 +1,6 @@
 import Foundation
 
-class GradeAPI
+struct GradeAPI
 {
     private let backendSession: ShishanyouniV3Session
 
@@ -9,7 +9,7 @@ class GradeAPI
         self.backendSession = backendSession
     }
 
-    /// V3 只请求一个学期；全学年与所有成绩由 ShishanyouniGradeService 合并。
+    /// 单学期原始响应。来源和本地学期在 Academic.importGrades 中统一写入。
     func fetchSemesterGrades(
         username: String, encryptedPassword: String, xnm: String, xqm: String,
         mfa: ShishanyouniV3MFAProvider? = nil
@@ -20,15 +20,12 @@ class GradeAPI
             .score, username: username, encryptedPassword: encryptedPassword,
             parameters: ["xnm": xnm, "xqm": xqm], mfa: mfa
         )
-        let decoded = try JSONDecoder().decode(LionGradeResponse.self, from: data)
-        return (decoded.data ?? []).map
-        { grade in
-            var value = grade
-            value.querySource = .shishanyouni
-            if value.xnm?.isEmpty != false { value.xnm = xnm }
-            value.xqm = xqm
-            return value
+        let decoded = try JSONDecoder().decode(ShishanyouniGradeResponse.self, from: data)
+        guard decoded.success != false, decoded.fail != true, let grades = decoded.data else
+        {
+            throw GradeQueryError.invalidResponse
         }
+        return grades
     }
 
     /// 从教务系统查询成绩。这个接口保留成绩明细所需的查询上下文。
@@ -46,7 +43,7 @@ class GradeAPI
             cookie: cookie,
             accept: "application/json, text/javascript, */*; q=0.01"
         )
-        request.httpBody = formBody([
+        request.httpBody = HTTPForm.data([
             ("xnm", xnm),
             ("xqm", try SchoolDirectAPI.academicTermCode(from: term)),
             ("_kb", String(Int64(Date().timeIntervalSince1970 * 1000))),
@@ -57,29 +54,15 @@ class GradeAPI
         ])
 
         let (data, response) = try await NetworkService.perform(request: request)
-        if let http = response as? HTTPURLResponse
-        {
-            // 重定向 URL 可能携带票据，因此不记录 URL 或查询参数。
-            print("[Grade][Teaching] status=\(http.statusCode) bytes=\(data.count) contentType=\(http.value(forHTTPHeaderField: "Content-Type") ?? "nil")")
-        }
         try validateTeachingSystemResponse(data: data, response: response)
 
         do
         {
-            let decoded = try JSONDecoder().decode(TeachingSystemGradeResponse.self, from: data)
-            return decoded.items.map
-            { grade in
-                var teachingGrade = grade
-                teachingGrade.querySource = .teachingSystem
-                // 单学期结果按本次选择归档，避免把学校码写入本地成绩。
-                if teachingGrade.xnm?.isEmpty != false { teachingGrade.xnm = xnm }
-                teachingGrade.xqm = term
-                return teachingGrade
-            }
+            return try JSONDecoder().decode(DirectGradeResponse.self, from: data).items
         }
         catch
         {
-            if responseLooksLikeLoginPage(data)
+            if let html = String(data: data, encoding: .utf8), responseLooksLikeLoginPage(html)
             {
                 throw GradeQueryError.httpStatus(901)
             }
@@ -87,52 +70,21 @@ class GradeAPI
         }
     }
 
-    /// 教务系统没有可靠的“全学年”成绩参数，因此固定分别查询第一、第二学期并合并。
-    /// 两次请求串行执行，避免同一 JSESSIONID 的并发请求被旧教务系统互相干扰。
-    func fetchAllYearGradesFromTeachingSystem(cookie: String, xnm: String) async throws -> [Grade]
-    {
-        let firstTerm = try await fetchGradesFromTeachingSystem(cookie: cookie, xnm: xnm, term: "1")
-        let secondTerm = try await fetchGradesFromTeachingSystem(cookie: cookie, xnm: xnm, term: "2")
-
-        var seen = Set<String>()
-        return (firstTerm + secondTerm).filter
-        { grade in
-            let key = "\(grade.jxb_id)|\(grade.xnm ?? xnm)|\(grade.xqm ?? "")"
-            return seen.insert(key).inserted
-        }
-    }
-
     /// 优先使用单条成绩的学期。旧缓存可能带学校码，全年列表的 0 不能当作具体学期。
-    static func detailTermCode(recordTerm: String?, fallbackTerm: String) throws -> String
+    static func detailTermCode(recordTerm: String?, fallbackTerm: String = "") throws -> String
     {
         let raw = recordTerm.flatMap { $0.isEmpty ? nil : $0 } ?? fallbackTerm
         guard let term = SchoolDirectAPI.localTerm(from: raw) else { throw GradeQueryError.invalidDetailContext }
         return try SchoolDirectAPI.academicTermCode(from: term)
     }
 
-    /// 请求单门课程的成绩组成明细。明细 HTML 只在点击课程后按需加载。
-    func fetchGradeComponents(
-        for grade: Grade,
-        cookie: String?,
-        fallbackStudentID: String,
-        fallbackYear: String,
-        fallbackTerm: String
-    ) async throws -> [GradeComponent]
+    /// 按教学班和学期通过学校直连查询单科成绩组成。
+    func fetchGradeComponents(for grade: Grade, cookie: String?, account: String) async throws -> [GradeComponent]
     {
-        guard let cookie, !cookie.isEmpty else
-        {
-            throw GradeQueryError.sessionUnavailable
-        }
-        // 是否显示入口由 GradeInquiry 的当前数据源决定；这里仅校验接口真正需要的课程 ID。
-        guard !grade.jxb_id.isEmpty else
-        {
-            throw GradeQueryError.invalidDetailContext
-        }
-        let studentID = grade.xh_id?.isEmpty == false ? grade.xh_id! : fallbackStudentID
-        guard !studentID.isEmpty else
-        {
-            throw GradeQueryError.invalidDetailContext
-        }
+        guard let cookie, !cookie.isEmpty else { throw GradeQueryError.sessionUnavailable }
+        let studentID = grade.xh_id.flatMap { $0.isEmpty ? nil : $0 } ?? account
+        guard grade.canQueryComponents, !studentID.isEmpty, let year = grade.xnm
+        else { throw GradeQueryError.invalidDetailContext }
 
         var components = URLComponents(string: SchoolDirectAPI.gradeDetailURL)
         components?.queryItems = [
@@ -148,10 +100,10 @@ class GradeAPI
         request.httpMethod = "POST"
         applyTeachingSystemHeaders(to: &request, cookie: cookie, accept: "text/html, */*; q=0.01")
         request.setValue(SchoolDirectAPI.teachingSystemOrigin, forHTTPHeaderField: "Origin")
-        request.httpBody = formBody([
+        request.httpBody = HTTPForm.data([
             ("jxb_id", grade.jxb_id),
-            ("xnm", grade.xnm ?? fallbackYear),
-            ("xqm", try Self.detailTermCode(recordTerm: grade.xqm, fallbackTerm: fallbackTerm)),
+            ("xnm", year),
+            ("xqm", try Self.detailTermCode(recordTerm: grade.xqm)),
             ("xh_id", studentID),
             ("kcmc", grade.kcmc),
         ])
@@ -162,13 +114,16 @@ class GradeAPI
         {
             throw GradeQueryError.invalidDetailHTML
         }
-        if responseLooksLikeLoginPage(data)
+        if responseLooksLikeLoginPage(html)
         {
             throw GradeQueryError.httpStatus(901)
         }
 
         let result = parseGradeComponents(from: html)
-        guard !result.isEmpty else
+        if result.isEmpty, html.contains("过于频繁") || html.localizedCaseInsensitiveContains("Too Many Requests") {
+            throw GradeQueryError.httpStatus(429)
+        }
+        guard result.contains(where: { !$0.isOverallScore }) else
         {
             throw GradeQueryError.invalidDetailHTML
         }
@@ -202,27 +157,12 @@ class GradeAPI
         }
     }
 
-    private func responseLooksLikeLoginPage(_ data: Data) -> Bool
+    private func responseLooksLikeLoginPage(_ html: String) -> Bool
     {
-        guard let text = String(data: data, encoding: .utf8)?.lowercased() else { return false }
+        let text = html.lowercased()
         return text.contains(SchoolDirectAPI.casLoginResponseMarker)
             || text.contains("name=\"execution\"")
             || text.contains("统一身份认证")
-    }
-
-    private func formBody(_ items: [(String, String)]) -> Data?
-    {
-        items
-            .map { "\(formEncode($0.0))=\(formEncode($0.1))" }
-            .joined(separator: "&")
-            .data(using: .utf8)
-    }
-
-    private func formEncode(_ value: String) -> String
-    {
-        var allowed = CharacterSet.alphanumerics
-        allowed.insert(charactersIn: "-._~")
-        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
     }
 
     /// 解析教务系统返回的表格行，兼容平时、期中、实验、期末等任意分项。

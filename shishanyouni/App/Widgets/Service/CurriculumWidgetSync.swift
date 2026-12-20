@@ -17,85 +17,43 @@ enum CurriculumWidgetSync
 {
     private static let widgetKind = WidgetAppGroup.Kind.curriculum
 
-    /// 只把当前学期的精简课表写入 App Group，供 Widget Extension 展示。
-    ///
-    /// 完整业务数据以主 App 的 CurriculumStore 为准；旧版本存在
-    /// `UserDefaults.standard["saved_courses"]` 的完整课表保留给迁移逻辑读取，
-    /// 这里不再写回，避免迁移失败时覆盖旧数据。
-    static func saveCourses(_ courses: [Course])
+    /// 完整课表仍由 CurriculumStore 保存。学期、周次和课程写完再统一请求刷新。
+    static func sync(semester: CurriculumSemester, timetable: SemesterTimetable?, resetWeek: Bool)
     {
+        let courses = timetable?.courses ?? []
         CurriculumWidgetShared.saveCourses(courses.filter(\.hasScheduledTime).map(widgetCourse(from:)))
-        reloadWidget() //刷新课表 Widget
-    }
+        CurriculumWidgetShared.saveSemesterLabel(semester.shortTitle)
+        CurriculumWidgetShared.saveTotalWeeks(timetable?.selectableWeeks().upperBound ?? 0)
 
-    static func saveSemesterStartTimestamp(_ timestamp: Double)
-    {
-        UserDefaults.standard.set(timestamp, forKey: WidgetAppGroup.Key.semesterStartTimestamp)
-        CurriculumWidgetShared.saveSemesterStartTimestamp(timestamp)
-        reloadWidget()
-    }
-
-    static func clearSemesterStartTimestamp()
-    {
-        UserDefaults.standard.removeObject(forKey: WidgetAppGroup.Key.semesterStartTimestamp)
-        CurriculumWidgetShared.clearSemesterStartTimestamp()
-        reloadWidget()
-    }
-
-    static func saveSemesterLabel(_ label: String)
-    {
-        UserDefaults.standard.set(label, forKey: WidgetAppGroup.Key.semesterLabel)
-        CurriculumWidgetShared.saveSemesterLabel(label)
-        reloadWidget()
-    }
-
-    static func saveTotalWeeks(_ weeks: Int)
-    {
-        if weeks > 0
+        // 校历仍会从主 App 的存储读取当前学期开学日期。
+        let timestamp = timetable?.startDate?.timeIntervalSince1970
+        UserDefaults.standard.set(timestamp, forKey: PreferenceKey.semesterStartDateTimestamp)
+        if let timestamp
         {
-            UserDefaults.standard.set(weeks, forKey: WidgetAppGroup.Key.totalWeeks)
+            CurriculumWidgetShared.saveSemesterStartTimestamp(timestamp)
         }
         else
         {
-            UserDefaults.standard.removeObject(forKey: WidgetAppGroup.Key.totalWeeks)
+            CurriculumWidgetShared.clearSemesterStartTimestamp()
         }
-        CurriculumWidgetShared.saveTotalWeeks(weeks)
+        if resetWeek
+        {
+            // 仅供课表 Widget 展示，不能用来推算「下节课」的实际上课日期。
+            CurriculumWidgetShared.saveCurrentWeek(max(1, timetable?.currentWeek(includingBreaks: true) ?? 1))
+        }
         reloadWidget()
-    }
-
-    static func loadSemesterStartTimestamp() -> Double?
-    {
-        if let timestamp = CurriculumWidgetShared.semesterStartTimestamp()
-        {
-            return timestamp
-        }
-
-        if let timestamp = UserDefaults.standard.object(forKey: WidgetAppGroup.Key.semesterStartTimestamp) as? Double
-        {
-            CurriculumWidgetShared.saveSemesterStartTimestamp(timestamp)
-            return timestamp
-        }
-
-        return nil
     }
 
     static func saveCurrentWeek(_ week: Int)
     {
-        UserDefaults.standard.set(week, forKey: WidgetAppGroup.Key.currentWeek)
         CurriculumWidgetShared.saveCurrentWeek(week)
         reloadWidget()
     }
 
-    /// 背景图片本体放在 App Group 容器；元数据仍通过共享 DTO 存储。
-    static func appGroupContainerURL() -> URL?
-    {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: WidgetAppGroup.identifier)
-    }
-
     static func saveBackgroundMetadata(filename: String, opacity: Double)
     {
-        UserDefaults.standard.set(filename, forKey: WidgetAppGroup.Key.backgroundImageFilename)
-        UserDefaults.standard.set(opacity, forKey: WidgetAppGroup.Key.backgroundOpacity)
+        UserDefaults.standard.set(filename, forKey: PreferenceKey.scheduleBackgroundImageFilename)
+        UserDefaults.standard.set(opacity, forKey: PreferenceKey.backgroundImageOpacity)
         CurriculumWidgetShared.saveBackgroundMetadata(filename: filename, opacity: opacity)
         reloadWidget()
     }
@@ -103,7 +61,7 @@ enum CurriculumWidgetSync
     static func clearBackgroundMetadata()
     {
         // 保持原有行为：主 App 清空文件名；App Group 同时清空文件名和透明度。
-        UserDefaults.standard.removeObject(forKey: WidgetAppGroup.Key.backgroundImageFilename)
+        UserDefaults.standard.removeObject(forKey: PreferenceKey.scheduleBackgroundImageFilename)
         CurriculumWidgetShared.clearBackgroundMetadata()
         reloadWidget()
     }
@@ -115,11 +73,9 @@ enum CurriculumWidgetSync
 
     private static func widgetCourse(from course: Course) -> WidgetCourse
     {
-        let shortName = course.shortName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-
         return WidgetCourse(
             id: course.id,
-            name: shortName.isEmpty ? course.name : shortName,
+            name: course.displayName,
             day: course.day,
             start: course.start,
             step: course.step,

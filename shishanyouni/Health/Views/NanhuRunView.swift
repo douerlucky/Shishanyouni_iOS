@@ -2,7 +2,7 @@ import SwiftUI
 
 struct NanhuRunView: View
 {
-    @EnvironmentObject var userinfo: userInfo
+    @EnvironmentObject var user: User
     @State private var runScores: [RunScore] = []
     @State private var isLoading = false
     @State private var querySource: NanhuRunQuerySource = .cas
@@ -124,7 +124,7 @@ struct NanhuRunView: View
     private func fetchData()
     {
         guard !isLoading else { return }
-        guard !userinfo.username.isEmpty else
+        guard !user.account.school_id.isEmpty else
         {
             alertTitle = "获取失败"
             alertMessage = "好像忘记了登录，请先去登录吧！"
@@ -133,7 +133,7 @@ struct NanhuRunView: View
             return
         }
 
-        let account = userinfo.username
+        let account = user.account.school_id
         let source = querySource
         isLoading = true
         errorRetryAction = nil
@@ -147,7 +147,7 @@ struct NanhuRunView: View
                 case .cas:
                     let cookie = try await runQuery.loginAndGetRunCookie(
                         username: account,
-                        rsaPassword: userinfo.encryptedPasswordSchool,
+                        rsaPassword: user.account.encryptedPasswordSchool,
                         mfaCodeProvider: { phone in
                             await requestMFACode(maskedPhone: phone)
                         }
@@ -156,14 +156,14 @@ struct NanhuRunView: View
                     scores = try await runQuery.fetchRunScores(cookie: cookie)
                 case .shishanyouni:
                     scores = try await runQuery.fetchRunScoresFromShishanyouni(
-                        username: account, encryptedPassword: userinfo.encryptedPasswordShishanyouni,
+                        username: account, encryptedPassword: user.account.encryptedPasswordShishanyouni,
                         mfa: backendMFA.provider
                     )
                 }
 
                 await MainActor.run
                 {
-                    guard userinfo.username == account, querySource == source else { self.isLoading = false; return }
+                    guard user.account.school_id == account, querySource == source else { self.isLoading = false; return }
                     self.runScores = scores
                     self.hasLoadedScores = true
                     self.isLoading = false
@@ -175,9 +175,9 @@ struct NanhuRunView: View
                 await MainActor.run
                 {
                     self.isLoading = false
-                    guard userinfo.username == account, !(error is CancellationError) else { return }
+                    guard user.account.school_id == account, !(error is CancellationError) else { return }
                     self.alertTitle = "获取失败"
-                    if(userinfo.username.isEmpty && userinfo.plainPassword.isEmpty)
+                    if(user.account.school_id.isEmpty && user.account.plainPassword.isEmpty)
                     {
                         self.alertMessage = "好像忘记了登录，请先去登录吧！"
                     }

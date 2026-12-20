@@ -34,7 +34,7 @@ private struct OptionalLiquidGlass<S: Shape>: ViewModifier
     let fallback: Color
     let interactive: Bool
     @Environment(\.isInsideLiquidGlassSurface) private var isInsideSurface
-    @AppStorage(PreferenceKey.enableLiquidGlassEffect) private var glassEnabled = true
+    @AppStorage(PreferenceKey.enableLiquidGlassEffect) private var glassEnabled = PreferenceDefaults.liquidGlassEnabled
 
     func body(content: Content) -> some View
     {
@@ -113,20 +113,6 @@ extension View
 
     func glassBackground<S: InsettableShape>(in shape: S) -> some View
     {
-        modifier(GlassBackground(shape: shape))
-    }
-}
-
-/// 浮动工具条的背景；普通内容退回纯色，按钮可显式保留自己的玻璃。
-private struct GlassBackground<S: InsettableShape>: ViewModifier
-{
-    let shape: S
-    func body(content: Content) -> some View
-    {
-        content
-            .optionalLiquidGlass(
-                in: shape,
-                fallback: Color(uiColor: .secondarySystemBackground)
-            )
+        optionalLiquidGlass(in: shape, fallback: Color(uiColor: .secondarySystemBackground))
     }
 }

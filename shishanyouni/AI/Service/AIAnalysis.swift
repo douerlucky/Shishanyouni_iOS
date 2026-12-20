@@ -1,75 +1,33 @@
 import Foundation
 
-// MARK: - GPA 计算（与 Grade/GPAnalysisView 保持一致，文件独立）
-
-private func aiComputeGPA(from scoreStr: String) -> Double
-{
-    if let score = Double(scoreStr)
-    {
-        if score >= 90 { return 4.00 }
-        if score >= 85 { return 3.70 }
-        if score >= 82 { return 3.30 }
-        if score >= 78 { return 3.00 }
-        if score >= 75 { return 2.70 }
-        if score >= 72 { return 2.30 }
-        if score >= 68 { return 2.00 }
-        if score >= 64 { return 1.50 }
-        if score >= 60 { return 1.00 }
-        return 0.00
-    }
-    switch scoreStr
-    {
-    case "优秀":       return 4.00
-    case "良好":       return 3.00
-    case "中等":       return 2.00
-    case "合格", "通过": return 1.00
-    default:          return 0.00
-    }
-}
-
 enum AIAnalysis
 {
     // MARK: - 数据收集
 
-    /// 从 GradeStore 缓存读取全部学期成绩（与成绩查询页面缓存一致）
-    static func collectGradeData(username: String) -> [AISemesterGradeData]
+    /// 只统计学业中勾选的校内总评。先按学年再按学期排列，供最近学期分析使用。
+    static func collectGradeData(_ courseGrades: [Grade]) -> [AISemesterGradeData]
     {
-        let years = ["2022", "2023", "2024", "2025"]
-        let terms: [(String, String)] = [("1", "一"), ("2", "二")]
-
+        let byYear = Dictionary(grouping: courseGrades.filter(\.countsTowardGPA)) { Int($0.xnm ?? "") ?? 0 }
         var results: [AISemesterGradeData] = []
-
-        for year in years
+        for year in byYear.keys.sorted() where (1000...9999).contains(year)
         {
-            for (termCode, termName) in terms
+            guard let yearGrades = byYear[year] else { continue }
+            for (term, name) in [("1", "一"), ("2", "二")]
             {
-                let grades = GradeStore.shared.loadGrades(username: username, year: year, term: termCode)
-                guard !grades.isEmpty else { continue }
+                let grades = yearGrades.filter { $0.xqm == term }
+                let stats = GradeStatistics(grades)
+                guard stats.totalCredits > 0 else { continue }
 
-                var weighted = 0.0
-                var totalCredits = 0.0
-                for g in grades
-                {
-                    let gpa = aiComputeGPA(from: g.cj)
-                    let credits = Double(g.xf) ?? 0
-                    weighted += gpa * credits
-                    totalCredits += credits
-                }
-                guard totalCredits > 0 else { continue }
-
-                let yearEnd = (Int(year) ?? 0) + 1
-                let label = String(format: "%02d-%02d 第%@学期", (Int(year) ?? 0) % 100, yearEnd % 100, termName)
-
+                let label = String(format: "%02d-%02d 第%@学期", year % 100, (year + 1) % 100, name)
                 results.append(AISemesterGradeData(
                     semesterLabel: label,
-                    gpa: weighted / totalCredits,
-                    totalCredits: totalCredits,
+                    gpa: stats.gpa,
+                    totalCredits: stats.totalCredits,
                     grades: grades
                 ))
             }
         }
-
-        return results.sorted { a, b in a.semesterLabel < b.semesterLabel }
+        return results
     }
 
     /// 读取当前学期的课表课程

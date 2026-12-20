@@ -18,14 +18,14 @@ enum TestAccount
             && password == Self.password
     }
 
-    static func apply(to userinfo: userInfo)
+    static func apply(to account: Account)
     {
-        userinfo.username = Self.username
-        userinfo.plainPassword = Self.password
-        userinfo.encryptedPasswordSchool = "TEST_ACCOUNT_SCHOOL_PASSWORD"
+        account.school_id = Self.username
+        account.plainPassword = Self.password
+        account.encryptedPasswordSchool = "TEST_ACCOUNT_SCHOOL_PASSWORD"
         // 本地学校直连演示仍保留；后端必须取得真正的 V3 凭据，不能伪造登录成功。
-        userinfo.performShishanyouniEncryption()
-        userinfo.updateBindingStatus(
+        account.performShishanyouniEncryption()
+        account.updateBindingStatus(
             casBound: true,
             shishanyouniBound: ShishanyouniV3CredentialStore().load(username: Self.username) != nil
         )

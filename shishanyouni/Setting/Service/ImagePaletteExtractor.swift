@@ -2,7 +2,6 @@ import PaletteKit
 import UIKit
 
 /// 将图片中的颜色整理成适合课表白色文字的配色。
-@available(iOS 17.0, *)
 enum ImagePaletteExtractor
 {
     enum ExtractionError: Error { case noColors }

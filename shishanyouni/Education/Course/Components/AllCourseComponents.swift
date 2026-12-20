@@ -97,5 +97,5 @@ struct TagView: View
 #Preview
 {
     AllCourseView()
-        .environmentObject(userInfo())
+        .environmentObject(User())
 }

@@ -68,19 +68,23 @@ struct Provider: TimelineProvider
 
     private func buildEntry(at date: Date) -> SimpleEntry
     {
-        let courses = loadSharedCourses()
+        let courses = CurriculumWidgetShared.loadCourses()
         let semesterStartDate = CurriculumWidgetShared.semesterStartDate()
-        let calculatedWeek = calculateCurrentWeek(at: date)
-        let week = calculatedWeek ?? loadCurrentWeek()
+        let calculatedWeek = CurriculumWidgetShared.calculatedWeek(at: date)
+        let week = calculatedWeek ?? CurriculumWidgetShared.currentWeek()
         let isCurrentTeachingWeek = calculatedWeek != nil || semesterStartDate == nil
-        let (month, dates): (Int, [Int]) = isCurrentTeachingWeek
-            ? computeWeekDates(from: date)
-            : computeWeekDates(forWeek: week)
-        let today = isCurrentTeachingWeek ? weekdayIndex(from: date) : 0
-        let period = isCurrentTeachingWeek ? currentPeriodNumber(for: date) : nil
+        let calendar = Calendar.school
+        let firstDay = isCurrentTeachingWeek ? TeachingWeek.monday(of: date) : CurriculumWidgetShared.weekStartDate(for: week)
+        let monday = firstDay ?? TeachingWeek.monday(of: date) ?? date
+        let month = calendar.component(.month, from: monday)
+        let dates = (0..<7).map { offset in
+            calendar.date(byAdding: .day, value: offset, to: monday).map { calendar.component(.day, from: $0) } ?? 0
+        }
+        let today = isCurrentTeachingWeek ? Weekday.number(on: date, calendar: calendar) : 0
+        let period = isCurrentTeachingWeek ? CurriculumClassSchedule.highlightedPeriod(at: date) : nil
         let semesterLabel = CurriculumWidgetShared.semesterLabel()
-        let (bgName, bgOpacity) = loadBackgroundMeta()
-        let isCampusPassActive = loadCampusPassActive()
+        let (bgName, bgOpacity) = CurriculumWidgetShared.backgroundMetadata()
+        let isCampusPassActive = IAPWidgetShared.loadStatus().isActive
 
         let weeklyCourses = courses
             .filter { $0.weekList.contains(week) }
@@ -110,124 +114,6 @@ struct Provider: TimelineProvider
         )
     }
 
-    private func loadSharedCourses() -> [WidgetCourse]
-    {
-        CurriculumWidgetShared.loadCourses()
-    }
-
-    private func loadCurrentWeek() -> Int
-    {
-        CurriculumWidgetShared.currentWeek()
-    }
-
-    private func loadCampusPassActive() -> Bool
-    {
-        IAPWidgetShared.loadStatus().isActive
-    }
-
-    private func calculateCurrentWeek(at date: Date) -> Int?
-    {
-        CurriculumWidgetShared.calculatedWeek(at: date)
-    }
-
-    private func loadBackgroundMeta() -> (String, Double)
-    {
-        let metadata = CurriculumWidgetShared.backgroundMetadata()
-        return (metadata.filename, metadata.opacity)
-    }
-
-    private func computeWeekDates(from date: Date) -> (Int, [Int])
-    {
-        var cal = Calendar.current
-        cal.firstWeekday = 2
-        let comps = cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: date)
-        guard let monday = cal.date(from: comps) else { return (cal.component(.month, from: date), [0, 0, 0, 0, 0, 0, 0]) }
-
-        var days: [Int] = []
-        for i in 0 ..< 7
-        {
-            if let d = cal.date(byAdding: .day, value: i, to: monday)
-            {
-                days.append(cal.component(.day, from: d))
-            }
-        }
-        let month = cal.component(.month, from: monday)
-        return (month, days)
-    }
-
-    /// 当前日期不在该学期教学周内时，用已保存的教学周定位到该学期的实际周日期。
-    private func computeWeekDates(forWeek week: Int) -> (Int, [Int])
-    {
-        var cal = Calendar.current
-        cal.firstWeekday = 2
-        guard let monday = CurriculumWidgetShared.weekStartDate(for: week) else
-        {
-            return computeWeekDates(from: Date())
-        }
-
-        var days: [Int] = []
-        for i in 0 ..< 7
-        {
-            if let d = cal.date(byAdding: .day, value: i, to: monday)
-            {
-                days.append(cal.component(.day, from: d))
-            }
-        }
-        return (cal.component(.month, from: monday), days)
-    }
-
-    private func weekdayIndex(from date: Date) -> Int
-    {
-        let w = Calendar.current.component(.weekday, from: date)
-        return w == 1 ? 7 : (w - 1)
-    }
-
-    // 与 CurriculumView.TimeCurriculumView 相同节次时间逻辑
-    private func currentPeriodNumber(for date: Date) -> Int?
-    {
-        let classPeriods: [(period: Int, displayStart: String, end: String)] = [
-            (1, "7:30", "8:45"),
-            (2, "8:45", "9:40"),
-            (3, "9:40", "10:45"),
-            (4, "10:45", "11:40"),
-            (CurriculumPeriodLayout.noonPeriod, "11:40", "14:30"),
-            (5, "14:00", "15:15"),
-            (6, "15:15", "16:10"),
-            (7, "16:10", "17:15"),
-            (8, "17:15", "18:10"),
-            (CurriculumPeriodLayout.eveningPeriod, "18:10", "19:00"),
-            (9, "18:30", "19:45"),
-            (10, "19:45", "20:35"),
-            (11, "20:35", "21:25"),
-            (12, "21:25", "22:15"),
-        ]
-
-        let c = Calendar.current
-        let hour = c.component(.hour, from: date)
-        let minute = c.component(.minute, from: date)
-        let current = hour * 60 + minute
-
-        for p in classPeriods
-        {
-            guard let start = minutes(from: p.displayStart),
-                  let end = minutes(from: p.end)
-            else
-            {
-                continue
-            }
-            if current >= start && current < end { return p.period }
-        }
-        return nil
-    }
-
-    private func minutes(from time: String) -> Int?
-    {
-        let parts = time.split(separator: ":")
-        guard parts.count == 2,
-              let h = Int(parts[0]),
-              let m = Int(parts[1]) else { return nil }
-        return h * 60 + m
-    }
 }
 
 struct ScheduleWidgetEntryView: View
@@ -235,8 +121,7 @@ struct ScheduleWidgetEntryView: View
     var entry: Provider.Entry
     @Environment(\.widgetRenderingMode) private var widgetRenderingMode
 
-    private let weekdays = ["一", "二", "三", "四", "五", "六", "日"]
-    private let periodOrder = CurriculumPeriodLayout.displayOrder
+    private let periodOrder = CurriculumClassSchedule.displayOrder
     private let rowSpacing: CGFloat = 1.5
     private let columnSpacing: CGFloat = 2
     private let periodColumnWidth: CGFloat = 20
@@ -306,7 +191,7 @@ struct ScheduleWidgetEntryView: View
                             let isToday = day == entry.todayIndex
                             VStack(spacing: 1)
                             {
-                                Text(weekdays[day - 1])
+                                Text(Weekday.short[day - 1])
                                     .font(.system(size: 8, weight: isToday ? .bold : .medium))
                                     .foregroundColor(isToday ? .white : .secondary)
                                 Text("\(entry.weekDates[safe: day - 1] ?? 0)")
@@ -332,9 +217,9 @@ struct ScheduleWidgetEntryView: View
                             ForEach(periodOrder, id: \.self)
                             { period in
                                 let isCurrent = entry.currentPeriod == period
-                                Text(CurriculumPeriodLayout.timeAxisTitle(for: period))
+                                Text(CurriculumClassSchedule.timeAxisTitle(for: period))
                                     .font(.system(
-                                        size: CurriculumPeriodLayout.isExtraPeriod(period) ? 6 : 7,
+                                        size: CurriculumClassSchedule.isExtraPeriod(period) ? 6 : 7,
                                         weight: isCurrent ? .bold : .medium
                                     ))
                                     .foregroundColor(isCurrent ? .white : .secondary)
@@ -417,7 +302,9 @@ struct ScheduleWidgetEntryView: View
     @ViewBuilder
     private func dayColumn(day: Int, cellHeight: CGFloat, availableHeight: CGFloat) -> some View
     {
-        let dayCourses = resolveConflictsForDay(coursesForDay(day))
+        let dayCourses = CurriculumClassSchedule.resolveConflicts(
+            forDay: entry.weeklyCourses.filter { $0.day == day }
+        ).map(\.winner)
             .filter { periodOrder.contains($0.start) && periodOrder.contains($0.endPeriod) }
 
         ZStack(alignment: .top)
@@ -439,76 +326,10 @@ struct ScheduleWidgetEntryView: View
         .frame(maxWidth: .infinity, maxHeight: availableHeight, alignment: .top)
     }
 
-    private func coursesForDay(_ day: Int) -> [WidgetCourse]
-    {
-        entry.weeklyCourses.filter { $0.day == day }.sorted { $0.start < $1.start }
-    }
-
     private func yOffset(for course: WidgetCourse, cellHeight: CGFloat) -> CGFloat
     {
         let index = periodOrder.firstIndex(of: course.start) ?? 0
         return CGFloat(index) * (cellHeight + rowSpacing)
-    }
-
-    private func resolveConflictsForDay(_ courses: [WidgetCourse]) -> [WidgetCourse]
-    {
-        guard courses.count > 1 else { return courses }
-        let sorted = courses.sorted { $0.start < $1.start }
-        var groupID = Array(0 ..< sorted.count)
-
-        func find(_ i: Int) -> Int
-        {
-            var idx = i
-            while groupID[idx] != idx { idx = groupID[idx] }
-            return idx
-        }
-        func union(_ i: Int, _ j: Int)
-        {
-            groupID[find(i)] = find(j)
-        }
-        func overlaps(_ a: WidgetCourse, _ b: WidgetCourse) -> Bool
-        {
-            let aPeriods = Set(CurriculumPeriodLayout.displayPeriods(
-                start: a.start,
-                end: a.endPeriod
-            ))
-            let bPeriods = Set(CurriculumPeriodLayout.displayPeriods(
-                start: b.start,
-                end: b.endPeriod
-            ))
-            return !aPeriods.isDisjoint(with: bPeriods)
-        }
-        for i in 0 ..< sorted.count
-        {
-            for j in (i + 1) ..< sorted.count
-            {
-                if overlaps(sorted[i], sorted[j]) { union(i, j) }
-            }
-        }
-
-        var groups: [Int: [WidgetCourse]] = [:]
-        for (idx, c) in sorted.enumerated()
-        {
-            groups[find(idx), default: []].append(c)
-        }
-
-        func winner(_ a: WidgetCourse, _ b: WidgetCourse) -> WidgetCourse
-        {
-            // 课表桌面组件与主 App 保持同一优先级选择规则。
-            if a.displayPriority != b.displayPriority
-            {
-                return a.displayPriority > b.displayPriority ? a : b
-            }
-            if a.step != b.step { return a.step > b.step ? a : b }
-            return a.isManual ? b : a
-        }
-
-        var result: [WidgetCourse] = []
-        for (_, group) in groups
-        {
-            result.append(group.reduce(group[0]) { winner($0, $1) })
-        }
-        return result
     }
 
     @ViewBuilder
@@ -523,7 +344,7 @@ struct ScheduleWidgetEntryView: View
     private func courseCell(course: WidgetCourse, cellHeight: CGFloat) -> some View
     {
         let span = max(
-            CurriculumPeriodLayout.displayPeriods(
+            CurriculumClassSchedule.displayPeriods(
                 start: course.start,
                 end: course.endPeriod
             ).count,
@@ -555,39 +376,7 @@ struct ScheduleWidgetEntryView: View
 
     private func courseColor(for course: WidgetCourse) -> Color
     {
-        if let hex = course.customColorHex, let custom = Color(hex: hex)
-        {
-            return custom
-        }
-        if let hex = PaletteTheme.colorHex(for: course.colorRandom, in: entry.imageColorPalette),
-           let color = Color(hex: hex)
-        {
-            return color
-        }
-        let colors: [Color] = [
-            .blue, .green, .orange, .purple, .pink, .red, .yellow, .gray,
-            .teal, .indigo, .cyan, .mint, .brown,
-            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.65, green: 0.35, blue: 0.88, alpha: 1) : UIColor(red: 0.5, green: 0.2, blue: 0.8, alpha: 1) }),
-            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.94, green: 0.45, blue: 0.60, alpha: 1) : UIColor(red: 0.9, green: 0.3, blue: 0.5, alpha: 1) }),
-            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.35, green: 0.70, blue: 0.50, alpha: 1) : UIColor(red: 0.2, green: 0.6, blue: 0.4, alpha: 1) }),
-            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.55, green: 0.78, blue: 0.92, alpha: 1) : UIColor(red: 0.4, green: 0.7, blue: 0.9, alpha: 1) }),
-            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.78, green: 0.60, blue: 0.92, alpha: 1) : UIColor(red: 0.7, green: 0.5, blue: 0.9, alpha: 1) }),
-            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.94, green: 0.68, blue: 0.50, alpha: 1) : UIColor(red: 0.9, green: 0.6, blue: 0.4, alpha: 1) }),
-            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.60, green: 0.85, blue: 0.68, alpha: 1) : UIColor(red: 0.5, green: 0.8, blue: 0.6, alpha: 1) }),
-            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.94, green: 0.60, blue: 0.68, alpha: 1) : UIColor(red: 0.9, green: 0.5, blue: 0.6, alpha: 1) }),
-            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.72, green: 0.52, blue: 0.78, alpha: 1) : UIColor(red: 0.6, green: 0.4, blue: 0.7, alpha: 1) }),
-            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.45, green: 0.62, blue: 0.78, alpha: 1) : UIColor(red: 0.3, green: 0.5, blue: 0.7, alpha: 1) }),
-            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.88, green: 0.68, blue: 0.42, alpha: 1) : UIColor(red: 0.8, green: 0.6, blue: 0.3, alpha: 1) }),
-            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.38, green: 0.48, blue: 0.65, alpha: 1) : UIColor(red: 0.2, green: 0.3, blue: 0.5, alpha: 1) }),
-            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.45, green: 0.62, blue: 0.42, alpha: 1) : UIColor(red: 0.3, green: 0.5, blue: 0.3, alpha: 1) }),
-            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.75, green: 0.48, blue: 0.38, alpha: 1) : UIColor(red: 0.6, green: 0.3, blue: 0.2, alpha: 1) }),
-            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.68, green: 0.38, blue: 0.55, alpha: 1) : UIColor(red: 0.5, green: 0.2, blue: 0.4, alpha: 1) }),
-            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.38, green: 0.62, blue: 0.62, alpha: 1) : UIColor(red: 0.2, green: 0.5, blue: 0.5, alpha: 1) }),
-            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.65, green: 0.55, blue: 0.35, alpha: 1) : UIColor(red: 0.5, green: 0.4, blue: 0.2, alpha: 1) }),
-            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.58, green: 0.38, blue: 0.65, alpha: 1) : UIColor(red: 0.4, green: 0.2, blue: 0.5, alpha: 1) }),
-            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.75, green: 0.38, blue: 0.48, alpha: 1) : UIColor(red: 0.6, green: 0.2, blue: 0.3, alpha: 1) }),
-        ]
-        return colors[course.colorRandom % colors.count]
+        CoursePalette.color(index: course.colorRandom, customHex: course.customColorHex, palette: entry.imageColorPalette)
     }
 }
 
@@ -667,20 +456,6 @@ private struct ScheduleWidgetUnavailableView: View
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-extension Color
-{
-    init?(hex: String)
-    {
-        var s = hex.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        if s.hasPrefix("#") { s.removeFirst() }
-        guard s.count == 6, let v = Int(s, radix: 16) else { return nil }
-        let r = Double((v & 0xFF0000) >> 16) / 255.0
-        let g = Double((v & 0x00FF00) >> 8) / 255.0
-        let b = Double(v & 0x0000FF) / 255.0
-        self = Color(red: r, green: g, blue: b)
     }
 }
 

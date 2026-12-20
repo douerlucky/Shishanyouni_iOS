@@ -4,7 +4,7 @@ import SwiftUI
 
 struct ProfileView: View
 {
-    @EnvironmentObject var userinfo: userInfo
+    @EnvironmentObject var user: User
     @EnvironmentObject var iapStore: IAPStore
     @Environment(\.colorStyle) private var colorStyle
     @State private var navigateToSubscription = false
@@ -13,7 +13,7 @@ struct ProfileView: View
     @AppStorage(PreferenceKey.showCampusPassFeatures) private var showCampusPassFeatures = true
     @AppStorage(PreferenceKey.showCampusPassCard) private var showCampusPassCard = true
     @AppStorage(PreferenceKey.scheduleBackgroundImageFilename) private var backgroundImageFilename = ""
-    @AppStorage(PreferenceKey.scheduleBackgroundOpacity) private var backgroundOpacity: Double = 0.2
+    @AppStorage(PreferenceKey.backgroundImageOpacity) private var backgroundOpacity: Double = PaletteTheme.defaultBackgroundOpacity
     @AppStorage(PreferenceKey.profileBackgroundEnabled) private var profileBackgroundEnabled = false
     @AppStorage(PreferenceKey.showScheduleTab) private var showScheduleTab = true
 
@@ -47,7 +47,7 @@ struct ProfileView: View
 
     private var greetingText: String
     {
-        let name = userinfo.nickname.isEmpty ? userinfo.username : userinfo.nickname
+        let name = user.account.nickname.isEmpty ? user.account.school_id : user.account.nickname
         return name.isEmpty ? greeting : "\(greeting)，\(name)"
     }
 
@@ -159,44 +159,41 @@ struct ProfileView: View
             }
             }
 
-            if #available(iOS 17.0, *)
+            Section(header: Text("新功能").appTextOpacity())
             {
-                Section(header: Text("新功能").appTextOpacity())
+                Button
                 {
-                    Button
+                    showWhatsNew = true
+                } label: {
+                    HStack(spacing: 15)
                     {
-                        showWhatsNew = true
-                    } label: {
-                        HStack(spacing: 15)
+                        Image(systemName: "sparkles")
+                            .foregroundColor(.white)
+                            .frame(width: 30, height: 30)
+                            .background { colorStyle.resolve(.orange).componentBackgroundOpacity() }
+                            .cornerRadius(6)
+
+                        VStack(alignment: .leading, spacing: 2)
                         {
-                            Image(systemName: "sparkles")
-                                .foregroundColor(.white)
-                                .frame(width: 30, height: 30)
-                                .background { colorStyle.resolve(.orange).componentBackgroundOpacity() }
-                                .cornerRadius(6)
-
-                            VStack(alignment: .leading, spacing: 2)
-                            {
-                                Text("查看新功能")
-                                    .foregroundColor(.primary)
-                                    .appTextOpacity()
-                                Text("看看这次更新了什么")
-                                    .font(.footnote)
-                                    .foregroundColor(.secondary)
-                                    .appTextOpacity()
-                            }
-
-                            Spacer()
-
-                            Image(systemName: "chevron.right")
+                            Text("查看新功能")
+                                .foregroundColor(.primary)
+                                .appTextOpacity()
+                            Text("看看这次更新了什么")
                                 .font(.footnote)
-                                .foregroundColor(Color(.systemGray3))
+                                .foregroundColor(.secondary)
+                                .appTextOpacity()
                         }
+
+                        Spacer()
+
+                        Image(systemName: "chevron.right")
+                            .font(.footnote)
+                            .foregroundColor(Color(.systemGray3))
                     }
-                    .buttonStyle(.plain)
                 }
-                .listRowBackground(profileRowBackground)
+                .buttonStyle(.plain)
             }
+            .listRowBackground(profileRowBackground)
 
             // 第二组：设置入口；具体内容分别放入独立子页面。
             Section(header: Text("设置").appTextOpacity())
@@ -234,7 +231,7 @@ struct ProfileView: View
                     )
                 }
 
-                Picker(selection: $userinfo.defaultTab)
+                Picker(selection: $user.account.defaultTab)
                 {
                     if showScheduleTab { Text("课表与校历").tag(0) }
                     Text("课表").tag(1)
@@ -282,12 +279,13 @@ struct ProfileView: View
             }
             .listRowBackground(profileRowBackground)
 
-            Section
-            {
-                ZhituPromotionCard()
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-            }
+            // 暂停展示「试试知途」。
+            // Section
+            // {
+            //     AdView()
+            //         .listRowInsets(EdgeInsets())
+            //         .listRowBackground(Color.clear)
+            // }
         }
             .scrollContentBackground(.hidden)
             .listStyle(.insetGrouped)
@@ -300,28 +298,19 @@ struct ProfileView: View
         }
         .sheet(isPresented: $showWhatsNew)
         {
-            if #available(iOS 17.0, *)
+            WhatsNewView
             {
-                WhatsNewView
-                {
-                    showWhatsNew = false
-                }
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
+                showWhatsNew = false
             }
-            else
-            {
-                Text("新功能介绍需要 iOS 17 或更高版本")
-                    .font(.headline)
-                    .padding()
-            }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
         }
         .onAppear
         {
             loadProfileBackgroundImage()
         }
         .onChange(of: backgroundImageFilename)
-        { _ in
+        {
             loadProfileBackgroundImage()
         }
     }

@@ -2,10 +2,10 @@ import SwiftUI
 
 struct ElectricityView: View
 {
-    @EnvironmentObject var userinfo: userInfo
+    @EnvironmentObject var user: User
     @Environment(\.colorStyle) private var colorStyle
-    @AppStorage("hzau_room_id") var savedRoomId: String = ""
-    @AppStorage("hzau_room_name") var savedRoomName: String = ""
+    @AppStorage(PreferenceKey.electricityRoomID) var savedRoomId: String = ""
+    @AppStorage(PreferenceKey.electricityRoomName) var savedRoomName: String = ""
 
     @State private var electricityRecords: [ElectricityRecord] = []
     @State private var isLoading = false
@@ -236,7 +236,7 @@ struct ElectricityView: View
                     }
                     .pickerStyle(.wheel)
                     .onChange(of: selectedBuildingId)
-                    { newValue in
+                    { _, newValue in
                         updateFloors(for: newValue)
                     }
 
@@ -248,7 +248,7 @@ struct ElectricityView: View
                     }
                     .pickerStyle(.wheel)
                     .onChange(of: selectedFloorId)
-                    { newValue in
+                    { _, newValue in
                         let floorNum = newValue.components(separatedBy: "-").first ?? newValue
                         updateRooms(buildingId: selectedBuildingId, floor: floorNum)
                     }
@@ -480,7 +480,7 @@ struct ElectricityView: View
                 sessionToken = ""
                 loginTask = nil
             }
-            if(userinfo.username.isEmpty && userinfo.plainPassword.isEmpty)
+            if(user.account.school_id.isEmpty && user.account.plainPassword.isEmpty)
             {
                 self.alertMessage = "好像忘记了登录，请先去登录吧！"
             }
@@ -516,8 +516,8 @@ struct ElectricityView: View
 
         let task = Task<String, Error> {
             try await query.loginAndGetToken(
-                username: userinfo.username,
-                rsaPassword: userinfo.encryptedPasswordSchool,
+                username: user.account.school_id,
+                rsaPassword: user.account.encryptedPasswordSchool,
                 mfaCodeProvider: { phone in
                     await requestMFACode(maskedPhone: phone)
                 }

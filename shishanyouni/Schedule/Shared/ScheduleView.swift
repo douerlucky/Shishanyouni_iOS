@@ -12,9 +12,9 @@ struct ScheduleView: View
     @State private var selectedMode: ScheduleMode = .personal
     @State private var backgroundImage: UIImage?
 
-    @AppStorage("scheduleBackgroundImageFilename") private var backgroundImageFilename = ""
-    @AppStorage("scheduleBackgroundOpacity") private var backgroundOpacity: Double = 0.2
-    @AppStorage("scheduleBackgroundEnabled") private var scheduleBackgroundEnabled: Bool = false
+    @AppStorage(PreferenceKey.scheduleBackgroundImageFilename) private var backgroundImageFilename = ""
+    @AppStorage(PreferenceKey.backgroundImageOpacity) private var backgroundOpacity: Double = PaletteTheme.defaultBackgroundOpacity
+    @AppStorage(PreferenceKey.scheduleBackgroundEnabled) private var scheduleBackgroundEnabled: Bool = false
     @AppStorage(PreferenceKey.showPersonalSchedule) private var showPersonalSchedule = true
 
     private enum ScheduleMode: String, CaseIterable, Identifiable
@@ -80,11 +80,11 @@ struct ScheduleView: View
             }
         }
         .onChange(of: backgroundImageFilename)
-        { _ in
+        {
             loadScheduleBackgroundImage()
         }
         .onChange(of: showPersonalSchedule)
-        { isVisible in
+        { _, isVisible in
             if !isVisible
             {
                 selectedMode = .schoolCalendar
@@ -104,7 +104,7 @@ struct ScheduleView: View
     NavigationStack
     {
         ScheduleView()
-            .environmentObject(userInfo())
+            .environmentObject(User())
             .environmentObject(IAPStore.preview(hasActiveSubscription: false))
     }
 }

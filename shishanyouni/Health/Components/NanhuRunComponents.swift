@@ -93,6 +93,6 @@ struct NanhuRunQueryButton: View
     NavigationStack
     {
         NanhuRunView()
-            .environmentObject(userInfo())
+            .environmentObject(User())
     }
 }

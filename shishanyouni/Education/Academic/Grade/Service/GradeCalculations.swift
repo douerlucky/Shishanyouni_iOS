@@ -1,7 +1,49 @@
 import SwiftUI
-import UIKit
 
-// MARK: - GPA 计算 & 颜色
+extension Grade
+{
+    /// 优先采用学校给出的绩点，缺失时才按总评换算。
+    var gpa: Double { gradePoint ?? computeGPA(from: cj) }
+}
+
+/// 总览、成绩单和分析使用同一套统计口径。传入的成绩已经排除未勾选课程及校外考试。
+struct GradeStatistics
+{
+    let courseCount: Int
+    let totalCredits: Double
+    let gpa: Double
+    let averageScore: Double?
+    let weightedScore: Double?
+
+    init(_ grades: [Grade])
+    {
+        var credits = 0.0
+        var gradePoints = 0.0
+        var scoreSum = 0.0
+        var scoreCount = 0
+        var scoreCredits = 0.0
+        var weightedSum = 0.0
+
+        for grade in grades
+        {
+            let credit = Double(grade.xf) ?? 0
+            credits += credit
+            gradePoints += grade.gpa * credit
+            // 等级成绩有绩点，但不参与两种百分制平均分。
+            guard let score = computeScore(from: grade.cj) else { continue }
+            scoreSum += score
+            scoreCount += 1
+            scoreCredits += credit
+            weightedSum += score * credit
+        }
+
+        courseCount = grades.count
+        totalCredits = credits
+        gpa = credits > 0 ? gradePoints / credits : 0
+        averageScore = scoreCount > 0 ? scoreSum / Double(scoreCount) : nil
+        weightedScore = scoreCredits > 0 ? weightedSum / scoreCredits : nil
+    }
+}
 
 /// 将数字或等级成绩转换为展示用绩点。
 func computeGPA(from scoreStr: String) -> Double

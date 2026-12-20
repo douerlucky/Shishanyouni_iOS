@@ -12,6 +12,12 @@ struct HomeFeatureOrderTests
         try scenario.verify()
     }
 
+    @Test("学业总览只读本地记录，打开总览无需查询授权")
+    func academicOverviewIsLocal()
+    {
+        #expect(HomeFeatureDestination.academic.authorizationScope == nil)
+    }
+
     @Test("充电桩查询不需要账号授权或校园通行证")
     func chargingStationIsFree()
     {
@@ -33,6 +39,8 @@ enum HomeOrderScenario: String, CaseIterable
     case chargingStationDefault
     case chargingStationMigration
     case chargingStationPreservesEmptyFavorites
+    case academicMigration
+    case academicSingleAndRemoved
 
     func verify() throws
     {
@@ -43,6 +51,13 @@ enum HomeOrderScenario: String, CaseIterable
         // 模拟旧版本已经保存的常用功能；旧版本没有新增功能的迁移标记。
         switch self
         {
+        case .academicMigration:
+            defaults.set(true, forKey: "home_added_charging_station")
+            defaults.set(try JSONEncoder().encode(["club", "exams", "bus", "grades"]), forKey: "home_preferred_feature_keys")
+            defaults.set(try JSONEncoder().encode(["itc", "grades", "teachingEvaluation", "exams"]), forKey: "home_catalog_feature_keys")
+        case .academicSingleAndRemoved:
+            defaults.set(true, forKey: "home_added_charging_station")
+            defaults.set(try JSONEncoder().encode(["bus", "grades"]), forKey: "home_preferred_feature_keys")
         case .chargingStationMigration:
             defaults.set(try JSONEncoder().encode([HomeFeatureKey.club, .bus]), forKey: "home_preferred_feature_keys")
         case .chargingStationPreservesEmptyFavorites:
@@ -54,6 +69,20 @@ enum HomeOrderScenario: String, CaseIterable
 
         switch self
         {
+        case .academicMigration:
+            try require(layer.preferredKeys == [.club, .academic, .bus])
+            try require(layer.catalogKeys == [.itc, .academic, .teachingEvaluation])
+            let restored = HomeLayer(defaults: defaults)
+            try require(restored.preferredKeys == layer.preferredKeys && restored.catalogKeys == layer.catalogKeys)
+            try require(layer.visiblePreferredKeys(from: [.club, .bus]) == [.club, .bus])
+
+        case .academicSingleAndRemoved:
+            try require(layer.preferredKeys == [.bus, .academic])
+            layer.remove(.academic)
+            let restored = HomeLayer(defaults: defaults)
+            restored.applyFirstLoginDefaultsIfNeeded(for: "test-user")
+            try require(restored.preferredKeys == [.bus])
+
         case .favoritesPersist:
             layer.updateVisibleOrder([.club, .bus, .classroom, .physicalCalculator, .strategy, .chargingStation])
             try require(HomeLayer(defaults: defaults).preferredKeys == [.club, .bus, .classroom, .physicalCalculator, .strategy, .chargingStation])
@@ -71,32 +100,32 @@ enum HomeOrderScenario: String, CaseIterable
             try require(restored.preferredKeys == layer.preferredKeys)
 
         case .catalogPersists:
-            layer.updateCatalogOrder([.itc, .exams, .grades])
+            layer.updateCatalogOrder([.itc, .teachingEvaluation, .academic])
             let restored = HomeLayer(defaults: defaults)
-            try require(restored.visibleCatalogKeys(from: [.grades, .exams, .itc]) == [.itc, .exams, .grades])
+            try require(restored.visibleCatalogKeys(from: [.academic, .teachingEvaluation, .itc]) == [.itc, .teachingEvaluation, .academic])
 
         case .categoriesStayIndependent:
-            layer.updateCatalogOrder([.itc, .exams, .grades])
+            layer.updateCatalogOrder([.itc, .teachingEvaluation, .academic])
             layer.updateCatalogOrder([.physicalCalculator, .nanhuRun, .physicalTest])
-            try require(layer.visibleCatalogKeys(from: [.grades, .exams, .itc]) == [.itc, .exams, .grades])
+            try require(layer.visibleCatalogKeys(from: [.academic, .teachingEvaluation, .itc]) == [.itc, .teachingEvaluation, .academic])
             try require(layer.visibleCatalogKeys(from: [.physicalTest, .nanhuRun, .physicalCalculator]) == [.physicalCalculator, .nanhuRun, .physicalTest])
 
         case .catalogAndFavoritesStayIndependent:
             let initialFavorites = layer.preferredKeys
-            layer.updateCatalogOrder([.exams, .grades])
+            layer.updateCatalogOrder([.teachingEvaluation, .academic])
             try require(layer.preferredKeys == initialFavorites)
             let catalog = layer.catalogKeys
             layer.updateVisibleOrder(Array(initialFavorites.reversed()))
             try require(layer.catalogKeys == catalog)
 
         case .newFeaturesRemainVisible:
-            layer.updateCatalogOrder([.exams, .grades])
-            try require(layer.visibleCatalogKeys(from: [.grades, .exams, .allCourses, .chooseCourse]) == [.exams, .grades, .allCourses, .chooseCourse])
+            layer.updateCatalogOrder([.teachingEvaluation, .academic])
+            try require(layer.visibleCatalogKeys(from: [.academic, .teachingEvaluation, .allCourses, .chooseCourse]) == [.teachingEvaluation, .academic, .allCourses, .chooseCourse])
 
         case .hiddenFeaturesArePreserved:
-            layer.updateCatalogOrder([.grades, .exams, .allCourses])
-            layer.updateCatalogOrder([.allCourses, .exams])
-            try require(layer.catalogKeys.contains(.grades))
+            layer.updateCatalogOrder([.academic, .teachingEvaluation, .allCourses])
+            layer.updateCatalogOrder([.allCourses, .teachingEvaluation])
+            try require(layer.catalogKeys.contains(.academic))
             layer.updateVisibleOrder([.club, .bus])
             try require(layer.preferredKeys.contains(.classroom))
 

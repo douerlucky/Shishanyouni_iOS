@@ -23,7 +23,7 @@ struct ActionButtonLayoutTests
     @Test("圆形翻页和无标题搜索保持紧凑尺寸", arguments: [false, true])
     func iconButtonsKeepTheirSize(glassEnabled: Bool) throws
     {
-        for side: CGFloat in [26, 28, 34, 42]
+        for side: CGFloat in [26, 28, 34, 42, 44]
         {
             let next = try renderedSize(of: NextButton(systemImage: "chevron.right", size: side) {}, proposedWidth: 320, glassEnabled: glassEnabled)
             #expect(abs(next.width - side) < 0.5)
@@ -39,7 +39,7 @@ struct ActionButtonLayoutTests
     func circularButtonMatchesOfficialStyle(symbol: String) throws
     {
         guard #available(iOS 26.0, *) else { return }
-        for side: CGFloat in [26, 28, 32, 34, 42]
+        for side: CGFloat in [26, 28, 32, 34, 42, 44]
         {
             let image = try renderedImage(
                 of: NextButton(systemImage: symbol, size: side) {}.padding(12),
@@ -72,15 +72,15 @@ struct ActionButtonLayoutTests
         }
     }
 
-    @Test("收起周数栏的非强调按钮也使用同一个圆形底板")
-    func weekCollapseButtonIsCircular() throws
+    @Test("课表收起按钮与周数菜单保持 44 点等高", arguments: [false, true])
+    func weekCollapseButtonIsCircular(glassEnabled: Bool) throws
     {
         let image = try renderedImage(
-            of: NextButton(systemImage: "chevron.down", tint: .secondary, size: 32, prominent: false) {},
+            of: NextButton(systemImage: "chevron.down", tint: .secondary, size: 44, prominent: false) {},
             proposedWidth: 320,
-            glassEnabled: false
+            glassEnabled: glassEnabled
         )
-        #expect(image.width == 32 && image.height == 32)
+        #expect(image.width == 44 && image.height == 44)
     }
 
     @Test("成绩和考试底栏默认使用胶囊，不影响空教室显式选择的圆角形状")

@@ -116,7 +116,7 @@ private struct NextCourseDesktopSmallView: View
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .layoutPriority(1)
 
-            Text(courseTimeText)
+            Text(course.timeText(relativeTo: referenceDate))
                 .font(.system(size: 11, weight: .medium).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -160,11 +160,6 @@ private struct NextCourseDesktopSmallView: View
         if minutes > 0 { return "\(minutes)分后" }
         return isInProgress ? "即将下课" : "即将上课"
     }
-
-    private var courseTimeText: String
-    {
-        "\(dayPrefix(for: course.startDate)) \(timeText(course.startDate))–\(timeText(course.endDate))"
-    }
 }
 
 /// 中号左侧始终是“今天”的日期卡，右侧显示未来将要上的三节课程。
@@ -185,7 +180,7 @@ private struct NextCourseDesktopMediumView: View
             {
                 ForEach(visibleCourses)
                 { course in
-                    NextCourseMediumRow(course: course)
+                    NextCourseMediumRow(course: course, referenceDate: referenceDate)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -201,11 +196,11 @@ private struct NextCourseDateCard: View
     {
         VStack(spacing: 2)
         {
-            Text(date.formatted(.dateTime.month()))
+            Text("\(Calendar.school.component(.month, from: date))月")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
 
-            Text(date.formatted(.dateTime.day()))
+            Text("\(Calendar.school.component(.day, from: date))")
                 .font(.system(size: 28, weight: .bold, design: .rounded))
 
             Text(weekdayText)
@@ -219,16 +214,15 @@ private struct NextCourseDateCard: View
 
     private var weekdayText: String
     {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = "EEEE"
-        return formatter.string(from: date)
+        let day = Weekday.number(on: date, calendar: .school)
+        return Weekday.title(for: day, prefix: "星期") ?? ""
     }
 }
 
 private struct NextCourseMediumRow: View
 {
     let course: WidgetNextCourse
+    let referenceDate: Date
 
     var body: some View
     {
@@ -248,7 +242,7 @@ private struct NextCourseMediumRow: View
 
                 HStack(spacing: 4)
                 {
-                    Text("\(dayPrefix(for: course.startDate)) \(timeText(course.startDate))–\(timeText(course.endDate))")
+                    Text(course.timeText(relativeTo: referenceDate))
                         .foregroundStyle(.blue)
 
                     if let room = course.room, !room.isEmpty
@@ -338,24 +332,6 @@ private struct NextCourseDesktopLockedView: View
             Spacer(minLength: 0)
         }
     }
-}
-
-private func dayPrefix(for date: Date) -> String
-{
-    let calendar = Calendar.current
-    if calendar.isDateInToday(date) { return "今天" }
-    if calendar.isDateInTomorrow(date) { return "明天" }
-    if let dayAfterTomorrow = calendar.date(byAdding: .day, value: 2, to: .now),
-       calendar.isDate(date, inSameDayAs: dayAfterTomorrow)
-    {
-        return "后天"
-    }
-    return date.formatted(.dateTime.month().day())
-}
-
-private func timeText(_ date: Date) -> String
-{
-    date.formatted(date: .omitted, time: .shortened)
 }
 
 #Preview("下节课（小号）", as: .systemSmall, widget: {

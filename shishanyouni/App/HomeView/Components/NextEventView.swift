@@ -38,7 +38,7 @@ private func isDayAfterTomorrow(_ date: Date) -> Bool
 
 struct NextEventView: View
 {
-    @AppStorage(PreferenceKey.enableLiquidGlassEffect) private var enableLiquidGlassEffect: Bool = true
+    @EnvironmentObject private var user: User
     @StateObject private var vm = NextEventViewModel()
 
     var body: some View
@@ -73,16 +73,21 @@ struct NextEventView: View
             }
         }
         .frame(height: 132)
-        // 首次显示和任一数据源写入后都会刷新，保持首页卡片与课表/日程同步。
-        .onAppear { vm.refresh() }
+        // @Published 首次订阅就会发送当前学业数据，切换账号时也会重新发送。
+        .onReceive(user.$academic) { academic in
+            vm.refresh(exams: academic.filtered(to: user.account.studyPeriod).exams)
+        }
+        .onChange(of: user.account.studyPeriod) { _, _ in
+            vm.refresh(exams: user.visibleAcademic.exams)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .homeNextEventsDidChange)) { _ in
-            vm.refresh()
+            vm.refresh(exams: user.visibleAcademic.exams)
         }
     }
 
     private func emptyCard(width: CGFloat) -> some View
     {
-        LiquidGlassCard(enabled: enableLiquidGlassEffect)
+        LiquidGlassCard
         {
             HStack(spacing: 14)
             {
@@ -108,7 +113,7 @@ struct NextEventView: View
     @ViewBuilder
     private func eventCard(_ event: NextEventItem) -> some View
     {
-        LiquidGlassCard(enabled: enableLiquidGlassEffect)
+        LiquidGlassCard
         {
             HStack(spacing: 14)
             {
@@ -187,4 +192,5 @@ struct NextEventView: View
 #Preview
 {
     NextEventView()
+        .environmentObject(User())
 }

@@ -83,7 +83,8 @@ struct SubscriptionView: View
                 .font(.footnote)
                 .foregroundStyle(.secondary)
 
-            ZhituPromotionCard()
+            // 暂停展示「试试知途」。
+            // AdView()
 
             NavigationLink
             {
@@ -508,7 +509,8 @@ private extension SubscriptionView
         [
             ComparisonRow(title: "所有狮山有你小程序功能", normalUserAvailable: true, passUserAvailable: true),
             ComparisonRow(title: "私人日程与行程管理", normalUserAvailable: false, passUserAvailable: true),
-            ComparisonRow(title: "成绩详情、学期分析与 GPA", normalUserAvailable: false, passUserAvailable: true),
+            ComparisonRow(title: "成绩明细与学期分析", normalUserAvailable: false, passUserAvailable: true),
+            ComparisonRow(title: "手动添加考试、成绩与长图下载", normalUserAvailable: false, passUserAvailable: true),
             ComparisonRow(title: "体测查询", normalUserAvailable: false, passUserAvailable: true),
             ComparisonRow(title: "ITC 作业平台", normalUserAvailable: false, passUserAvailable: true),
             ComparisonRow(title: "选课功能", normalUserAvailable: false, passUserAvailable: true),

@@ -14,7 +14,7 @@ enum NanhuRunQuerySource: String, QuerySourceOption
         case .cas:
             return SchoolServiceName.sportsCloud
         case .shishanyouni:
-            return "狮山有你"
+            return SchoolServiceName.shishanyouni
         }
     }
 }
@@ -26,6 +26,18 @@ struct RunScore: Identifiable, Codable
     let schoolYear: String // 学年
     let semester: String // 学期
     let count: String // 环湖跑次数/圈数
+}
+
+/// 体测按学年查询，计算器保留用户上次保存的历史学年。
+enum PhysicalTestYear
+{
+    static func recent(on date: Date = .now, including saved: String? = nil) -> [String]
+    {
+        let year = StudyPeriod.currentSemester(on: date).year
+        var years = (0..<5).map { "\(year - $0)-\(year - $0 + 1)" }
+        if let saved, !saved.isEmpty, !years.contains(saved) { years.append(saved) }
+        return years
+    }
 }
 
 // 体测成绩详情
@@ -52,7 +64,7 @@ struct PhysicalScore: Identifiable, Codable
     var details: [PhysicalDetail] = []
 }
 
-// 南湖跑接口响应位于 GymCloud/Models/GymCloudAPIModels.swift。
+// 南湖跑接口响应位于 Health/Models/GymCloudAPIModels.swift。
 
 enum NanhuRunQueryError: LocalizedError
 {

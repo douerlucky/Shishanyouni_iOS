@@ -48,12 +48,6 @@ class SchoolIdentityAPI: NSObject, URLSessionTaskDelegate {
         return cookieJar.map { "\($0.key)=\($0.value)" }.joined(separator: "; ")
     }
 
-    private func formEncode(_ str: String) -> String {
-        var allowed = CharacterSet.alphanumerics
-        allowed.insert(charactersIn: "-_.~")
-        return str.addingPercentEncoding(withAllowedCharacters: allowed) ?? str
-    }
-
     private func performMFAIfNeeded(username: String, password: String, mfaCodeProvider: MFACodeProvider?) async throws -> String {
         // Debug 模式可强制触发验证码输入弹窗，便于本地联调 UI 流程
         if CASClientEnvironment.forcePromptEnabled {
@@ -79,9 +73,9 @@ class SchoolIdentityAPI: NSObject, URLSessionTaskDelegate {
         detectRequest.setValue(SchoolDirectAPI.casPortalLoginURL, forHTTPHeaderField: "Referer")
         detectRequest.setValue(SchoolDirectAPI.casOrigin, forHTTPHeaderField: "Origin")
         detectRequest.httpBody = [
-            "username=\(formEncode(username))",
-            "password=\(formEncode(password))",
-            "fpVisitorId=\(formEncode(CASClientEnvironment.fpVisitorId))",
+            "username=\(HTTPForm.encode(username))",
+            "password=\(HTTPForm.encode(password))",
+            "fpVisitorId=\(HTTPForm.encode(CASClientEnvironment.fpVisitorId))",
         ].joined(separator: "&").data(using: .utf8)
 
         let (detectData, detectResponse) = try await session.data(for: detectRequest)
@@ -247,17 +241,17 @@ class SchoolIdentityAPI: NSObject, URLSessionTaskDelegate {
         }
         
         let bodyString = [
-            "username=\(formEncode(username))",
-            "password=\(formEncode(password))",
+            "username=\(HTTPForm.encode(username))",
+            "password=\(HTTPForm.encode(password))",
             "captcha=",
-            "execution=\(formEncode(execution))",
+            "execution=\(HTTPForm.encode(execution))",
             "_eventId=submit",
             "currentMenu=1",
             "failN=0",
-            "mfaState=\(formEncode(mfaState))",
+            "mfaState=\(HTTPForm.encode(mfaState))",
             "geolocation=",
             "submit1=Login1",
-            "fpVisitorId=\(formEncode(CASClientEnvironment.fpVisitorId))"
+            "fpVisitorId=\(HTTPForm.encode(CASClientEnvironment.fpVisitorId))"
         ].joined(separator: "&")
         
         request2.httpBody = bodyString.data(using: .utf8)

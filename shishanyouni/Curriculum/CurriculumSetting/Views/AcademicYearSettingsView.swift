@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// 各学年设置：通过学期下拉框选择当前学年前后各两个学年的任意学期，管理开学日期、课表导入与清除课程。
+/// 各学年设置：选择学制内已开始的学期，管理开学日期、课表导入与清除课程。
 struct AcademicYearSettingsView: View
 {
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var userinfo: userInfo
+    @EnvironmentObject private var user: User
     @EnvironmentObject private var curriculumStore: CurriculumStore
 
     @State private var selectedSemester: CurriculumSemester
@@ -29,28 +29,9 @@ struct AcademicYearSettingsView: View
         )
     }
 
-    private var enrollmentYear: Int?
-    {
-        guard userinfo.username.count >= 4,
-              let year = Int(userinfo.username.prefix(4)),
-              (2000 ... 2100).contains(year)
-        else { return nil }
-        return year
-    }
-
-    /// 当前学年前后各两个学年的 10 个学期，再合并已保存的学期、当前学期和入口学期。
-    private var availableSemesters: [CurriculumSemester]
-    {
-        var result = Set(CurriculumSemester.nearbyCandidates(around: curriculumStore.currentYear))
-        result.formUnion(curriculumStore.semesters.map(\.semester))
-        result.insert(curriculumStore.currentSemester)
-        result.insert(selectedSemester)
-        return result.sorted(by: >)
-    }
-
     private var semester: CurriculumSemester
     {
-        selectedSemester
+        curriculumStore.availableSemesters.contains(selectedSemester) ? selectedSemester : curriculumStore.currentSemester
     }
 
     var body: some View
@@ -114,8 +95,8 @@ struct AcademicYearSettingsView: View
         {
             loadTimetableIfNeeded()
         }
-        .onChange(of: selectedSemester)
-        { _ in
+        .onChange(of: semester)
+        { _, _ in
             loadTimetable()
         }
     }
@@ -126,9 +107,9 @@ struct AcademicYearSettingsView: View
     {
         Section
         {
-            Picker("学期", selection: $selectedSemester)
+            Picker("学期", selection: Binding(get: { semester }, set: { selectedSemester = $0 }))
             {
-                ForEach(availableSemesters)
+                ForEach(curriculumStore.availableSemesters)
                 { semester in
                     Text(semester.title).tag(semester)
                 }
@@ -141,7 +122,7 @@ struct AcademicYearSettingsView: View
         }
         footer:
         {
-            Text("可选当前学年前后各两个学年的 10 个学期；下面的开学日期、课表导入和清除课程只影响所选学期。")
+            Text("只显示学制内已开始的学期。开学日期和清除课程仅作用于所选学期，批量导入时可另选范围。")
         }
     }
 
@@ -153,7 +134,7 @@ struct AcademicYearSettingsView: View
             {
                 Button
                 {
-                    draftSemesterStartDate = Calendar.current.startOfDay(for: Date())
+                    draftSemesterStartDate = Calendar.school.startOfDay(for: Date())
                     showSemesterStartDatePicker = true
                 }
                 label:
@@ -176,6 +157,7 @@ struct AcademicYearSettingsView: View
                     displayedComponents: [.date]
                 )
                 .environment(\.locale, Locale(identifier: "zh_CN"))
+                .environment(\.timeZone, Calendar.school.timeZone)
                 .listRowSeparator(.hidden)
             }
         }
@@ -195,7 +177,7 @@ struct AcademicYearSettingsView: View
             }
             label:
             {
-                if userinfo.username.isEmpty
+                if user.account.school_id.isEmpty
                 {
                     Text("请先在个人页面登录")
                         .font(.subheadline)
@@ -213,7 +195,7 @@ struct AcademicYearSettingsView: View
                     }
                 }
             }
-            .disabled(userinfo.username.isEmpty)
+            .disabled(user.account.school_id.isEmpty)
             .listRowSeparator(.hidden)
         }
         header:
@@ -358,6 +340,7 @@ struct AcademicYearSettingsView: View
                 )
                 .datePickerStyle(.graphical)
                 .environment(\.locale, Locale(identifier: "zh_CN"))
+                .environment(\.timeZone, Calendar.school.timeZone)
                 .padding()
 
                 Spacer()
@@ -415,14 +398,8 @@ struct AcademicYearSettingsView: View
     /// 将所选日期调整为该周的周一。
     private func adjustToMonday(_ date: Date)
     {
-        var cal = Calendar.current
-        cal.firstWeekday = 2
-        let weekday = cal.component(.weekday, from: date)
-        let offset = weekday == 1 ? -6 : -(weekday - 2)
-        if offset != 0, let monday = cal.date(byAdding: .day, value: offset, to: date)
-        {
-            tempStartDate = monday
-        }
+        let monday = SemesterTimetable.normalizedStartDate(date)
+        if tempStartDate != monday { tempStartDate = monday }
     }
 
     private func saveSettings()
@@ -471,7 +448,7 @@ struct AcademicYearSettingsView: View
     private var semesterStartDateBinding: Binding<Date>
     {
         Binding(
-            get: { tempStartDate ?? Calendar.current.startOfDay(for: Date()) },
+            get: { tempStartDate ?? Calendar.school.startOfDay(for: Date()) },
             set: updateSemesterStartDate
         )
     }
@@ -502,6 +479,7 @@ struct AcademicYearSettingsView: View
     {
         let fmt = DateFormatter()
         fmt.locale = Locale(identifier: "zh_CN")
+        fmt.timeZone = Calendar.school.timeZone
         fmt.dateFormat = "yyyy年MM月dd日 (EEEE)"
         return fmt.string(from: date)
     }
@@ -514,6 +492,6 @@ struct AcademicYearSettingsView: View
     {
         AcademicYearSettingsView(initialSemester: CurriculumSemester(year: 2025, term: 1))
     }
-    .environmentObject(userInfo())
+    .environmentObject(User())
     .environmentObject(CurriculumStore.shared)
 }

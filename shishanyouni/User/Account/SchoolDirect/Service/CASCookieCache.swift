@@ -22,7 +22,7 @@ enum CASCookieCache
     }
 
     static let defaultTTL: TimeInterval = 30 * 60
-    private static let prefix = "casCookieCache"
+    private static let prefix = PreferenceKey.casCookieCachePrefix
 
     static func load(namespace: String, username: String) -> [String: String]?
     {

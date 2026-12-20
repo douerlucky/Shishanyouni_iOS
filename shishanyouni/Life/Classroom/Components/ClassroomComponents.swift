@@ -427,6 +427,6 @@ struct ClassroomMatrixView: View
     NavigationView
     {
         ClassroomView()
-            .environmentObject(userInfo())
+            .environmentObject(User())
     }
 }

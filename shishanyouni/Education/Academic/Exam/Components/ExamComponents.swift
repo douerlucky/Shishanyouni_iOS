@@ -1,126 +1,81 @@
-import Combine
 import EventKit
 import SwiftUI
-
-// MARK: - 考试卡片组件
 
 struct ExamCard: View
 {
     @Environment(\.colorStyle) private var colorStyle
     let exam: Exam
+    let start: Date?
+    let grade: Grade?
+    let showGrade: () -> Void
     @State private var isAddingToCalendar = false
     @State private var showCalendarAlert = false
     @State private var calendarAlertTitle = ""
     @State private var calendarAlertMessage = ""
 
-    @State private var now = Date()
-    private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
-
     var body: some View
     {
-        VStack(alignment: .leading, spacing: 12)
+        VStack(alignment: .leading, spacing: 6)
         {
-            HStack(alignment: .top)
+            HStack(alignment: .firstTextBaseline, spacing: 8)
             {
-                VStack(alignment: .leading, spacing: 4)
-                {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(exam.kcmc)
-                        .font(.title2)
-                        .foregroundColor(.primary)
-
-                    Text(exam.ksmc)
-                        .font(.caption)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                        .background(colorStyle.resolve(.blue).opacity(0.1))
-                        .foregroundColor(colorStyle.resolve(.blue))
-                        .cornerRadius(4)
+                        .font(.title3.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    ExamMetadata(exam: exam)
                 }
-                Spacer()
-
-                VStack(alignment: .trailing, spacing: 8)
-                {
-                    if let xf = exam.xf
-                    {
-                        Text("\(xf)学分")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundColor(.secondary)
-                    }
-
-                    Button(action: {
-                        Task { await addExamToCalendar() }
-                    })
-                    {
-                        HStack(spacing: 5)
-                        {
-                            Image(systemName: isAddingToCalendar ? "hourglass" : "calendar.badge.plus")
-                                .font(.system(size: 13, weight: .bold))
-                            Text("日历")
-                                .font(.system(size: 13, weight: .bold))
-                        }
-                        .foregroundColor(colorStyle.resolve(.blue))
+                Spacer(minLength: 0)
+                Button {
+                    Task { await addExamToCalendar() }
+                } label: {
+                    Label("日历", systemImage: isAddingToCalendar ? "hourglass" : "calendar.badge.plus")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(colorStyle.resolve(.blue))
+                        .frame(minHeight: 44, alignment: .top)
                         .contentShape(Rectangle())
-                    }
-                    .nativeGlassButtonStyle()
-                    .disabled(isAddingToCalendar)
                 }
+                .buttonStyle(.plain)
+                .fixedSize()
+                .disabled(isAddingToCalendar)
             }
 
-            VStack(alignment: .leading, spacing: 8)
-            {
-                HStack
-                {
-                    Image(systemName: "calendar")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundColor(colorStyle.resolve(.orange))
-                        .frame(width: 24)
-                    Text(exam.examDate)
-                        .font(.system(size: 20, weight: .semibold))
-                    Text(exam.examTime)
-                        .font(.system(size: 20, weight: .semibold))
-                }
+            ExamTimeAndPlace(exam: exam)
 
-                HStack(spacing: 15)
-                {
-                    HStack
-                    {
-                        Image(systemName: "mappin.and.ellipse")
-                            .foregroundColor(colorStyle.resolve(.red))
-                            .font(.system(size: 16, weight: .semibold))
-                            .frame(width: 16)
-                        Text(exam.cdmc ?? "未指定场地")
-                            .font(.system(size: 16, weight: .semibold))
+            if start != nil || grade != nil {
+                HStack(spacing: 6) {
+                    if let start { CountdownView(start: start, end: exam.endTime) }
+                    if let grade {
+                        Spacer(minLength: 0)
+                        Button(action: showGrade) {
+                            HStack(spacing: 8) {
+                                HStack(spacing: 4) {
+                                    Text("成绩")
+                                    Text(grade.scoreText)
+                                        .foregroundStyle(grade.source == .manual ? Color.accentColor : gpaColor(grade.gpa))
+                                }
+                                if let gpa = grade.gradePoint {
+                                    HStack(spacing: 4) {
+                                        Text("绩点")
+                                        Text(gpa, format: .number.precision(.fractionLength(2)))
+                                            .foregroundStyle(gpaColor(gpa))
+                                    }
+                                }
+                            }
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .monospacedDigit()
+                            .multilineTextAlignment(.trailing)
+                            .frame(minHeight: 32)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("跳转到对应成绩")
                     }
-
-                    HStack
-                    {
-                        Image(systemName: "number.square")
-                            .foregroundColor(colorStyle.resolve(.green))
-                            .font(.system(size: 16, weight: .semibold))
-                            .frame(width: 18)
-                        Text(exam.seatDisplayText)
-                            .font(.system(size: 16, weight: .semibold))
-                    }
-                }
-
-                if let startDate = exam.examStartDate
-                {
-                    CountdownView(now: now, examStartDate: startDate)
                 }
             }
-            .font(.subheadline)
-            .foregroundColor(.secondary)
         }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 20)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
-                .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 5)
-        )
-        .onReceive(timer)
-        { _ in
-            now = Date()
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .alert(calendarAlertTitle, isPresented: $showCalendarAlert)
         {
             Button("好的", role: .cancel) { }
@@ -149,7 +104,7 @@ struct ExamCard: View
         do
         {
             let store = EKEventStore()
-            let granted = try await requestCalendarAccess(store)
+            let granted = try await store.requestFullAccessToEvents()
             guard granted
             else
             {
@@ -177,7 +132,7 @@ struct ExamCard: View
             event.startDate = startDate
             event.endDate = endDate
             event.calendar = calendar
-            event.location = examLocation
+            event.location = exam.location?.trimmingCharacters(in: .whitespacesAndNewlines)
             event.notes = "考试类型：\(exam.ksmc)"
             event.alarms = [EKAlarm(relativeOffset: -24 * 60 * 60)]
 
@@ -192,84 +147,12 @@ struct ExamCard: View
         }
     }
 
-    private var examLocation: String
-    {
-        let room = (exam.cdmc ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return room
-    }
-
-    private func requestCalendarAccess(_ store: EKEventStore) async throws -> Bool
-    {
-        try await withCheckedThrowingContinuation
-        { continuation in
-            if #available(iOS 17.0, *)
-            {
-                store.requestFullAccessToEvents
-                { granted, error in
-                    if let error
-                    {
-                        continuation.resume(throwing: error)
-                    }
-                    else
-                    {
-                        continuation.resume(returning: granted)
-                    }
-                }
-            }
-            else
-            {
-                store.requestAccess(to: .event)
-                { granted, error in
-                    if let error
-                    {
-                        continuation.resume(throwing: error)
-                    }
-                    else
-                    {
-                        continuation.resume(returning: granted)
-                    }
-                }
-            }
-        }
-    }
-
     private func parseExamDateRange() throws -> (Date, Date)
     {
-        guard let dateText = exam.examDate.firstMatch(of: #"\d{4}-\d{1,2}-\d{1,2}"#)
-        else
-        {
-            throw CalendarAddError.invalidExamDate
-        }
-
-        let normalizedTime = exam.examTime
-            .replacingOccurrences(of: "－", with: "-")
-            .replacingOccurrences(of: "–", with: "-")
-            .replacingOccurrences(of: "—", with: "-")
-        let parts = normalizedTime
-            .components(separatedBy: "-")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-
-        guard parts.count >= 2
-        else
-        {
-            throw CalendarAddError.invalidExamTime
-        }
-
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = .current
-        formatter.dateFormat = "yyyy-MM-dd HH:mm"
-
-        guard let startDate = formatter.date(from: "\(dateText) \(parts[0])"),
-              let endDate = formatter.date(from: "\(dateText) \(parts[1])"),
-              endDate > startDate
-        else
-        {
-            throw CalendarAddError.invalidExamTime
-        }
-
-        return (startDate, endDate)
+        guard exam.dateText != nil else { throw CalendarAddError.invalidExamDate }
+        guard let start, let end = exam.endTime, end > start
+        else { throw CalendarAddError.invalidExamTime }
+        return (start, end)
     }
 
     private func hasExistingEvent(in store: EKEventStore, startDate: Date, endDate: Date) -> Bool
@@ -289,85 +172,142 @@ struct ExamCard: View
     }
 }
 
+private struct ExamMetadata: View
+{
+    @Environment(\.colorStyle) private var colorStyle
+    let exam: Exam
+
+    var body: some View
+    {
+        HStack(spacing: 8) {
+            Text(exam.type)
+                .foregroundStyle(colorStyle.resolve(.blue))
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(colorStyle.resolve(.blue).opacity(0.1), in: .rect(cornerRadius: 4))
+            if let credits = exam.xf, !credits.isEmpty {
+                Text("\(credits) 学分").foregroundStyle(.secondary)
+            }
+            if exam.isPinned {
+                Image(systemName: "pin.fill").foregroundStyle(.tint).accessibilityLabel("已置顶")
+            }
+        }
+        .font(.caption)
+    }
+}
+
+/// 导入结果与长图共用静态考试卡片。
+struct ExamSummaryCard: View
+{
+    let exam: Exam
+
+    var body: some View
+    {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(exam.kcmc).font(.headline)
+            ExamMetadata(exam: exam)
+            ExamTimeAndPlace(exam: exam)
+        }
+        .academicCard()
+    }
+}
+
+/// 屏幕与长图共用考试时间、考场和座位。
+struct ExamTimeAndPlace: View
+{
+    @Environment(\.colorStyle) private var colorStyle
+    let exam: Exam
+
+    var body: some View
+    {
+        VStack(alignment: .leading, spacing: 5)
+        {
+            Label {
+                Text("\(exam.examDate)  \(exam.examTime)")
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                    .minimumScaleFactor(0.85)
+            } icon: {
+                Image(systemName: "calendar")
+                    .foregroundStyle(colorStyle.resolve(.orange))
+            }
+
+            HStack(spacing: 15)
+            {
+                HStack
+                {
+                    Image(systemName: "mappin.and.ellipse")
+                        .foregroundColor(colorStyle.resolve(.red))
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: 16)
+                    Text(exam.cdmc ?? "未指定场地")
+                        .font(.subheadline.weight(.semibold))
+                }
+
+                HStack
+                {
+                    Image(systemName: "number.square")
+                        .foregroundColor(colorStyle.resolve(.green))
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: 18)
+                    Text(exam.seatDisplayText)
+                        .font(.subheadline.weight(.semibold))
+                }
+            }
+        }
+        .foregroundStyle(.secondary)
+    }
+}
+
+/// 只有倒计时需要刷新。距离开考超过一小时按分钟更新，考试结束后停止。
 private struct CountdownView: View
 {
-    let now: Date
-    let examStartDate: Date
+    let start: Date
+    let end: Date?
+    @State private var now = Date()
 
-    private var isPast: Bool { now >= examStartDate }
-
-    private var components: DateComponents
+    private var badge: (text: String, icon: String, color: Color)
     {
-        Calendar.current.dateComponents([.day, .hour, .minute, .second], from: now, to: examStartDate)
-    }
+        let seconds = Int(ceil(start.timeIntervalSince(now)))
+        guard seconds > 0 else {
+            guard let end else { return ("考试已开始", "clock", .secondary) }
+            if now < end { return ("考试进行中", "clock.fill", .orange) }
+            return ("考试已结束", "checkmark.circle.fill", .secondary)
+        }
 
-    private var displayText: String
-    {
-        guard let d = components.day, let h = components.hour, let m = components.minute, let s = components.second
-        else
-        {
-            return ""
-        }
-        if isPast { return "考试已结束" }
-        let totalHours = d * 24 + h
-        if totalHours <= 0
-        {
-            if m <= 0
-            {
-                return "\(s)秒后"
-            }
-            return "\(m)分\(s)秒后"
-        }
-        if totalHours < 24
-        {
-            return "\(totalHours)时\(m)分后"
-        }
-        if d < 3
-        {
-            return "\(d)天\(h)时后"
-        }
-        return "还有\(d)天"
-    }
-
-    private var accentColor: Color
-    {
-        if isPast { return .secondary }
-        guard let d = components.day, let h = components.hour, let m = components.minute
-        else
-        {
-            return .secondary
-        }
-        let totalHours = d * 24 + h
-        if totalHours <= 0 && m < 30 { return .red }
-        if totalHours < 24 { return .orange }
-        return .blue
-    }
-
-    private var iconName: String
-    {
-        if isPast { return "checkmark.circle.fill" }
-        guard let d = components.day, let h = components.hour else { return "hourglass" }
-        let totalHours = d * 24 + h
-        if totalHours <= 0 { return "timer" }
-        if totalHours < 72 { return "hourglass" }
-        return "clock"
+        let minutes = seconds / 60
+        let hours = minutes / 60
+        let days = hours / 24
+        if days >= 3 { return ("还有\(days)天", "clock", .blue) }
+        if days > 0 { return ("\(days)天\(hours % 24)时后", "hourglass", .blue) }
+        if hours > 0 { return ("\(hours)时\(minutes % 60)分后", "hourglass", .orange) }
+        let text = minutes == 0 ? "\(seconds)秒后" : "\(minutes)分\(seconds % 60)秒后"
+        return (text, "timer", minutes < 30 ? .red : .orange)
     }
 
     var body: some View
     {
-        HStack(spacing: 6)
-        {
-            Image(systemName: iconName)
-                .font(.system(size: 13, weight: .semibold))
-            Text(displayText)
-                .font(.system(size: 13, weight: .semibold))
-        }
-        .foregroundColor(accentColor)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(accentColor.opacity(0.1))
-        .cornerRadius(8)
-        .padding(.top, 2)
+        let badge = self.badge
+        Label(badge.text, systemImage: badge.icon)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(badge.color)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(badge.color.opacity(0.1), in: .rect(cornerRadius: 8))
+            .padding(.top, 2)
+            .task(id: start)
+            {
+                now = Date()
+                while now < (end ?? start)
+                {
+                    let remaining = start.timeIntervalSince(now)
+                    let delay = remaining > 3600 ? 60.0 : 1.0
+                    let next = remaining > 0 ? min(delay, remaining) : (end ?? start).timeIntervalSince(now)
+                    do { try await Task.sleep(for: .seconds(next)) }
+                    catch { return }
+                    now = Date()
+                }
+            }
     }
 }
 
@@ -386,26 +326,4 @@ private enum CalendarAddError: LocalizedError
             return "考试时间格式看起来不太对，暂时没法添加到日历。"
         }
     }
-}
-
-private extension String
-{
-    func firstMatch(of pattern: String) -> String?
-    {
-        guard let regex = try? NSRegularExpression(pattern: pattern),
-              let match = regex.firstMatch(in: self, range: NSRange(startIndex..., in: self)),
-              let range = Range(match.range, in: self)
-        else
-        {
-            return nil
-        }
-
-        return String(self[range])
-    }
-}
-
-#Preview
-{
-    ExamView()
-        .environmentObject(userInfo())
 }

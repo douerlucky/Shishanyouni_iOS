@@ -5,82 +5,54 @@ import Charts
 
 struct GPAnalysisView: View
 {
-    @EnvironmentObject var userinfo: userInfo
+    let sections: [AcademicSection]
     @EnvironmentObject var iapStore: IAPStore
-    @Environment(\.colorStyle) private var colorStyle
-    @StateObject private var vm = GPAnalysisViewModel()
-    @StateObject private var backendMFA = ShishanyouniMFAPresenter()
+    @AppStorage(PreferenceKey.showCampusPassFeatures) private var showCampusPassFeatures = true
 
     var body: some View
     {
         Group
         {
-            if !iapStore.hasActiveSubscription
+            if !showCampusPassFeatures || !iapStore.hasActiveSubscription
             {
                 SubscriptionView()
             }
-            else if vm.isLoading
-            {
-                VStack(spacing: 16)
-                {
-                    ProgressView()
-                        .scaleEffect(1.2)
-                    Text("正在分析成绩数据...")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                }
-            }
-            else if let error = vm.errorMessage
-            {
-                VStack(spacing: 16)
-                {
-                    Image(systemName: "chart.line.downtrend.xyaxis")
-                        .font(.system(size: 40))
-                        .foregroundColor(.secondary)
-                    Text(error)
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
-                    Button("重试")
-                    {
-                        Task { await vm.fetchAllSemesters(
-                            username: userinfo.username,
-                            encryptedPassword: userinfo.encryptedPasswordShishanyouni,
-                            mfa: backendMFA.provider
-                        )}
-                    }
-                    .nativeGlassButtonStyle(prominent: true)
-                }
-                .padding(32)
-            }
             else
             {
-                contentView
+                let vm = GPAnalysisViewModel(sections: sections)
+                if vm.semesters.isEmpty
+                {
+                    ContentUnavailableView("暂无校内课程成绩", systemImage: "chart.bar.xaxis",
+                        description: Text("请先导入并勾选要分析的课程。"))
+                }
+                else
+                {
+                    GradeAnalysisContent(vm: vm)
+                }
             }
         }
-        .shishanyouniMFA(backendMFA)
         .navigationTitle("GPA 分析")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .background(Color(uiColor: .systemGroupedBackground))
-        .task {
-            if iapStore.hasActiveSubscription, vm.semesters.isEmpty
-            {
-                await vm.fetchAllSemesters(
-                    username: userinfo.username,
-                    encryptedPassword: userinfo.encryptedPasswordShishanyouni,
-                    mfa: backendMFA.provider
-                )
-            }
-        }
     }
+}
 
-    private var contentView: some View
+private struct GradeAnalysisContent: View
+{
+    @Environment(\.colorStyle) private var colorStyle
+    let vm: GPAnalysisViewModel
+
+    var body: some View
     {
         ScrollView
         {
             VStack(spacing: 16)
             {
+                Text("仅统计当前范围内勾选的校内课程。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal)
                 overallSummaryCard
                 gpaTrendChart
                 creditPerSemesterChart
@@ -98,9 +70,9 @@ struct GPAnalysisView: View
         {
             VStack(spacing: 4)
             {
-                Text(String(format: "%.2f", vm.overallGPA))
+                Text(String(format: "%.2f", vm.overall.gpa))
                     .font(.system(size: 36, weight: .bold, design: .rounded))
-                    .foregroundColor(summaryGpaColor(vm.overallGPA))
+                    .foregroundColor(summaryGpaColor(vm.overall.gpa))
                 Text("总绩点")
                     .font(.caption)
                     .foregroundColor(.secondary)
@@ -111,7 +83,7 @@ struct GPAnalysisView: View
 
             VStack(spacing: 4)
             {
-                Text(String(format: "%.1f", vm.overallCredits))
+                Text(String(format: "%.1f", vm.overall.totalCredits))
                     .font(.system(size: 28, weight: .bold, design: .rounded))
                     .foregroundColor(.blue)
                 Text("总学分")
@@ -124,7 +96,7 @@ struct GPAnalysisView: View
 
             VStack(spacing: 4)
             {
-                Text("\(vm.overallCourses)")
+                Text("\(vm.overall.courseCount)")
                     .font(.system(size: 28, weight: .bold, design: .rounded))
                     .foregroundColor(.orange)
                 Text("总课程")
@@ -161,23 +133,23 @@ struct GPAnalysisView: View
             }
             else
             {
-                Chart(vm.semesters)
+                Chart(vm.semesters, id: \.period)
                 { semester in
                     LineMark(
-                        x: .value("学期", semester.termLabel),
-                        y: .value("绩点", semester.gpa)
+                        x: .value("学期", semester.period.title),
+                        y: .value("绩点", semester.stats.gpa)
                     )
                     .foregroundStyle(colorStyle.resolve(.blue).gradient)
                     .lineStyle(StrokeStyle(lineWidth: 3))
 
                     PointMark(
-                        x: .value("学期", semester.termLabel),
-                        y: .value("绩点", semester.gpa)
+                        x: .value("学期", semester.period.title),
+                        y: .value("绩点", semester.stats.gpa)
                     )
                     .foregroundStyle(colorStyle.resolve(.blue))
                     .annotation(position: .top)
                     {
-                        Text(String(format: "%.2f", semester.gpa))
+                        Text(String(format: "%.2f", semester.stats.gpa))
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(colorStyle.resolve(.blue))
                     }
@@ -220,16 +192,16 @@ struct GPAnalysisView: View
                 .font(.headline)
                 .padding(.horizontal)
 
-            Chart(vm.semesters)
+            Chart(vm.semesters, id: \.period)
             { semester in
                 BarMark(
-                    x: .value("学期", semester.termLabel),
-                    y: .value("学分", semester.totalCredits)
+                    x: .value("学期", semester.period.title),
+                    y: .value("学分", semester.stats.totalCredits)
                 )
                 .foregroundStyle(.orange.gradient)
                 .annotation(position: .top)
                 {
-                    Text(String(format: "%.0f", semester.totalCredits))
+                    Text(String(format: "%.0f", semester.stats.totalCredits))
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundColor(.secondary)
                 }
@@ -262,10 +234,7 @@ struct GPAnalysisView: View
                 .font(.headline)
                 .padding(.horizontal)
 
-            let allGrades = vm.semesters.flatMap(\.grades)
-            let distribution = buildScoreDistribution(allGrades)
-
-            if distribution.isEmpty
+            if vm.distribution.allSatisfy({ $0.count == 0 })
             {
                 Text("无百分制成绩数据")
                     .font(.subheadline)
@@ -275,7 +244,7 @@ struct GPAnalysisView: View
             }
             else
             {
-                Chart(distribution, id: \.range)
+                Chart(vm.distribution, id: \.range)
                 { item in
                     BarMark(
                         x: .value("分数段", item.range),
@@ -313,10 +282,10 @@ struct GPAnalysisView: View
 
     private func barColor(for range: String) -> Color
     {
-        if range.contains("90") || range.contains("A") { return .green }
-        if range.contains("80") || range.contains("B") { return .blue }
-        if range.contains("70") || range.contains("C") { return .orange }
-        if range.contains("60") || range.contains("D") { return .yellow }
+        if range.hasSuffix("(A)") { return .green }
+        if range.hasSuffix("(B)") { return .blue }
+        if range.hasSuffix("(C)") { return .orange }
+        if range.hasSuffix("(D)") { return .yellow }
         return .red
     }
 }

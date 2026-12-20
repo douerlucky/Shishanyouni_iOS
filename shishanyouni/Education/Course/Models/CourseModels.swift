@@ -14,7 +14,7 @@ enum CourseQuerySource: String, QuerySourceOption
         case .cas:
             return SchoolServiceName.academicPlatform
         case .shishanyouni:
-            return "狮山有你"
+            return SchoolServiceName.shishanyouni
         }
     }
 }
@@ -143,7 +143,7 @@ struct CourseInfo: Identifiable, Decodable
         self.querySource = querySource
     }
 
-    init(from item: LionRubKeywordItem)
+    init(from item: ShishanyouniCourseSearchItem)
     {
         row_id = String(item.id)
         kch_id = item.courseId ?? item.classCode

@@ -14,7 +14,7 @@ class FavoriteClassroomStore: ObservableObject
 
     @Published var isFetchingFavorites = false
 
-    private let storageKey = "favoriteClassrooms_v2"
+    private let storageKey = PreferenceKey.favoriteClassrooms
 
     init() { load() }
 

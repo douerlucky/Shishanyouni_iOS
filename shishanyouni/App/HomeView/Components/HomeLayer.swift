@@ -11,8 +11,7 @@ import SwiftUI
 /// rawValue 已写入 UserDefaults，改名会让旧用户的首页配置失效。
 enum HomeFeatureKey: String, CaseIterable, Codable, Identifiable
 {
-    case grades
-    case exams
+    case academic
     case teachingEvaluation
     case leave
     case allCourses
@@ -73,8 +72,7 @@ final class HomeLayer: ObservableObject
     ]
     /// 学生首次登录后展示的常用入口，按首页从左到右、从上到下的顺序排列。
     private static let firstLoginDefaultKeys: [HomeFeatureKey] = [
-        .grades,
-        .exams,
+        .academic,
         .classroom,
         .nanhuRun,
         .bus,
@@ -87,15 +85,32 @@ final class HomeLayer: ObservableObject
     /// 只要用户调整过首页（包括清空全部入口），就不再用首次登录默认值覆盖。
     private var hasSavedPreference = false
 
+    /// 旧版的考试和成绩共用原来较靠前的位置。常用和全部功能分别迁移。
+    private static func restoredKeys(for key: String, defaults: UserDefaults) -> [HomeFeatureKey]?
+    {
+        guard let data = defaults.data(forKey: key),
+              let names = try? JSONDecoder().decode([String].self, from: data) else { return nil }
+
+        var seen = Set<HomeFeatureKey>()
+        let keys = names.compactMap { name -> HomeFeatureKey? in
+            let raw = (name == "grades" || name == "exams") ? HomeFeatureKey.academic.rawValue : name
+            guard let feature = HomeFeatureKey(rawValue: raw), seen.insert(feature).inserted else { return nil }
+            return feature
+        }
+        if names != keys.map(\.rawValue), let migrated = try? JSONEncoder().encode(keys)
+        {
+            defaults.set(migrated, forKey: key)
+        }
+        return keys
+    }
+
     init(defaults: UserDefaults = .standard)
     {
         self.defaults = defaults
-        catalogKeys = defaults.data(forKey: Self.catalogStorageKey)
-            .flatMap { try? JSONDecoder().decode([HomeFeatureKey].self, from: $0) } ?? []
+        catalogKeys = Self.restoredKeys(for: Self.catalogStorageKey, defaults: defaults) ?? []
 
         // 优先恢复用户上一次编辑结果；解码失败或首次进入时才使用默认入口。
-        if let data = defaults.data(forKey: Self.storageKey),
-           let decoded = try? JSONDecoder().decode([HomeFeatureKey].self, from: data)
+        if let decoded = Self.restoredKeys(for: Self.storageKey, defaults: defaults)
         {
             preferredKeys = decoded
             hasSavedPreference = true
@@ -174,7 +189,7 @@ final class HomeLayer: ObservableObject
         save()
     }
 
-    /// 只返回当前模式可用的入口；例如游客模式会隐藏成绩、考试等登录功能。
+    /// 只返回当前模式可用的入口；例如游客模式会隐藏学业等登录功能。
     func visiblePreferredKeys(from availableKeys: [HomeFeatureKey]) -> [HomeFeatureKey]
     {
         let allowed = Set(availableKeys)

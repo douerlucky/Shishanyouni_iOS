@@ -6,9 +6,8 @@ import WebKit
 
 struct SchoolCalendarView: View
 {
-    @EnvironmentObject var userinfo: userInfo
+    @EnvironmentObject var user: User
     @Environment(\.colorStyle) private var colorStyle
-    @AppStorage("enableLiquidGlassEffect") private var enableLiquidGlassEffect: Bool = false
 
     @State private var currentMonth: Date
     @State private var selectedDate: Date
@@ -29,7 +28,7 @@ struct SchoolCalendarView: View
 
     private var isGuestMode: Bool
     {
-        userinfo.username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        user.account.school_id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     init()
@@ -60,7 +59,6 @@ struct SchoolCalendarView: View
                     )
                     .padding(16)
                     .optionalLiquidGlass(
-                        enabled: enableLiquidGlassEffect,
                         cornerRadius: 20,
                         fallback: Color(.secondarySystemGroupedBackground).opacity(0.72)
                     )
@@ -161,7 +159,6 @@ struct SchoolCalendarView: View
             }
             .padding(16)
             .optionalLiquidGlass(
-                enabled: enableLiquidGlassEffect,
                 cornerRadius: 20,
                 fallback: Color(.secondarySystemGroupedBackground).opacity(0.72)
             )
@@ -176,7 +173,7 @@ struct SchoolCalendarView: View
             tint: appActionBlue,
             onPrevious: {
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
-                withAnimation { currentMonth = calendar.date(byAdding: .month, value: -1, to: currentMonth) ?? currentMonth }
+                moveMonth(by: -1)
             },
             onToday: {
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -188,7 +185,7 @@ struct SchoolCalendarView: View
             },
             onNext: {
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
-                withAnimation { currentMonth = calendar.date(byAdding: .month, value: 1, to: currentMonth) ?? currentMonth }
+                moveMonth(by: 1)
             }
         )
     }
@@ -199,7 +196,7 @@ struct SchoolCalendarView: View
         {
             HStack
             {
-                Text(formattedSelectedDate)
+                Text(Weekday.dateTitle(for: selectedDate))
                     .font(.system(size: 16, weight: .semibold))
 
                 Spacer()
@@ -232,14 +229,6 @@ struct SchoolCalendarView: View
                 }
             }
         }
-    }
-
-    private var formattedSelectedDate: String
-    {
-        let fmt = DateFormatter()
-        fmt.locale = Locale(identifier: "zh_CN")
-        fmt.dateFormat = "M月d日 EEEE"
-        return fmt.string(from: selectedDate)
     }
 
     private func moveMonth(by offset: Int)
@@ -277,8 +266,8 @@ struct SchoolCalendarView: View
             do
             {
                 let cookie = try await scheduleQuery.loginAndGetCookie(
-                    username: userinfo.username,
-                    rsaPassword: userinfo.encryptedPasswordSchool,
+                    username: user.account.school_id,
+                    rsaPassword: user.account.encryptedPasswordSchool,
                     mfaCodeProvider: requestMFACode
                 )
 

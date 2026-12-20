@@ -4,7 +4,6 @@ final class SelectedCourseAPI
 {
     static let shared = SelectedCourseAPI()
 
-
     func fetchSelectedCourses(cookie: String, semester: SelectedCourseSemester) async throws -> [SelectedCourse]
     {
         guard let url = URL(string: SchoolDirectAPI.selectedCoursesURL) else
@@ -32,7 +31,7 @@ final class SelectedCourseAPI
             ("queryModel.sortName", ""),
             ("queryModel.sortOrder", "asc"),
         ]
-        request.httpBody = formEncodedData(parameters)
+        request.httpBody = HTTPForm.data(parameters)
 
         ChooseCourseDebug.request(
             url: url,
@@ -78,20 +77,5 @@ final class SelectedCourseAPI
             ChooseCourseDebug.requestFailed(url: url, error: error)
             throw error
         }
-    }
-
-    private func formEncodedData(_ parameters: [(String, String)]) -> Data?
-    {
-        let body = parameters
-            .map { "\(formEncode($0.0))=\(formEncode($0.1))" }
-            .joined(separator: "&")
-        return body.data(using: .utf8)
-    }
-
-    private func formEncode(_ value: String) -> String
-    {
-        var allowed = CharacterSet.alphanumerics
-        allowed.insert(charactersIn: "-._~")
-        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
     }
 }
