@@ -6,7 +6,6 @@ import Foundation
 struct CurriculumSemester: Codable, Hashable, Comparable, Identifiable
 {
     let year: Int
-    /// 1 为上学期，2 为下学期。
     let term: Int
 
     var id: String { storageString }
@@ -56,7 +55,7 @@ struct CurriculumSemester: Codable, Hashable, Comparable, Identifiable
         self.init(validatingYear: year, term: term)
     }
 
-    /// 按日期推算当前学期：9 月至次年 1 月为第一学期，2 月至 8 月为第二学期。
+    /// 课表与学业共用在校学期的日期规则。
     static func inferred(on date: Date, calendar: Calendar = .school) -> CurriculumSemester
     {
         let current = StudyPeriod.currentSemester(on: date, calendar: calendar)
@@ -65,19 +64,9 @@ struct CurriculumSemester: Codable, Hashable, Comparable, Identifiable
 
     var storageString: String { "\(year)-\(term)" }
 
-    var academicYearTitle: String { "\(year)-\(year + 1)" }
+    var title: String { "\(year)-\(year + 1) \(term == 1 ? "第一学期" : "第二学期")" }
 
-    var termTitle: String { term == 1 ? "第一学期" : "第二学期" }
-
-    var title: String { "\(academicYearTitle) \(termTitle)" }
-
-    /// Widget 顶部使用的紧凑标题，例如 `25-26上`。
-    var shortTitle: String
-    {
-        let start = String(format: "%02d", abs(year) % 100)
-        let end = String(format: "%02d", abs(year + 1) % 100)
-        return "\(start)-\(end)\(term == 1 ? "上" : "下")"
-    }
+    var shortTitle: String { StudyPeriod.shortSemesterTitle(year: year, term: term) }
 
     static func < (lhs: CurriculumSemester, rhs: CurriculumSemester) -> Bool
     {
@@ -85,7 +74,7 @@ struct CurriculumSemester: Codable, Hashable, Comparable, Identifiable
         return lhs.term < rhs.term
     }
 
-    /// 只列出学制内已开始的学期，按时间顺序供导入使用，菜单按相反次序展示。
+    /// 只列出学制内已开放的学期，按时间顺序供导入使用，菜单按相反次序展示。
     static func candidates(in period: StudyPeriod) -> [CurriculumSemester]
     {
         period.years.flatMap { year in

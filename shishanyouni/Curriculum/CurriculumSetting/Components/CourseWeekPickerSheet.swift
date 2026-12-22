@@ -29,7 +29,7 @@ struct CourseWeekPickerSheet: View
                         spacing: 10
                     )
                     {
-                        ForEach(1 ... max(30, semesterWeeks.upperBound), id: \.self)
+                        ForEach(1 ... max(30, semesterWeeks.upperBound, selectedWeeks.max() ?? 0), id: \.self)
                         { week in
                             Button
                             {

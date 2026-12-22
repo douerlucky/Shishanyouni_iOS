@@ -17,79 +17,57 @@ struct ScheduleView: View
     @AppStorage(PreferenceKey.scheduleBackgroundEnabled) private var scheduleBackgroundEnabled: Bool = false
     @AppStorage(PreferenceKey.showPersonalSchedule) private var showPersonalSchedule = true
 
-    private enum ScheduleMode: String, CaseIterable, Identifiable
+    private enum ScheduleMode: String, CaseIterable
     {
         case personal = "日程"
         case schoolCalendar = "校历"
-
-        var id: String { rawValue }
-    }
-
-    private var availableModes: [ScheduleMode]
-    {
-        showPersonalSchedule ? ScheduleMode.allCases : [.schoolCalendar]
     }
 
     var body: some View
     {
-        ZStack
-        {
+        Group {
+            if !showPersonalSchedule {
+                SchoolCalendarView()
+            } else if #available(iOS 26.0, *) {
+                content.safeAreaBar(edge: .top, spacing: 0) { modePicker }
+            } else {
+                content.safeAreaInset(edge: .top, spacing: 0) {
+                    modePicker.background(.bar, ignoresSafeAreaEdges: [])
+                }
+            }
+        }
+        .background {
             PageBackgroundView(
                 image: backgroundImage,
                 isEnabled: scheduleBackgroundEnabled,
                 opacity: backgroundOpacity
             )
-
-            VStack(spacing: 0)
-            {
-                if showPersonalSchedule
-                {
-                    Picker("日程模式", selection: $selectedMode)
-                    {
-                        ForEach(availableModes)
-                        { mode in
-                            Text(mode.rawValue).appTextOpacity().tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 4)
-                    .padding(.bottom, 6)
-                }
-
-                Group
-                {
-                    switch selectedMode
-                    {
-                    case .personal:
-                        PersonalScheduleView()
-                    case .schoolCalendar:
-                        SchoolCalendarView()
-                    }
-                }
-            }
         }
         .navigationTitle(showPersonalSchedule ? "日程" : "校历")
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear
-        {
-            loadScheduleBackgroundImage()
-            if !showPersonalSchedule
-            {
-                selectedMode = .schoolCalendar
+        .navigationBarTitleDisplayMode(.large)
+        .onAppear(perform: loadScheduleBackgroundImage)
+        .onChange(of: backgroundImageFilename) { loadScheduleBackgroundImage() }
+    }
+
+    @ViewBuilder
+    private var content: some View
+    {
+        switch selectedMode {
+        case .personal: PersonalScheduleView()
+        case .schoolCalendar: SchoolCalendarView()
+        }
+    }
+
+    private var modePicker: some View
+    {
+        Picker("日程模式", selection: $selectedMode) {
+            ForEach(ScheduleMode.allCases, id: \.self) { mode in
+                Text(mode.rawValue).appTextOpacity()
             }
         }
-        .onChange(of: backgroundImageFilename)
-        {
-            loadScheduleBackgroundImage()
-        }
-        .onChange(of: showPersonalSchedule)
-        { _, isVisible in
-            if !isVisible
-            {
-                selectedMode = .schoolCalendar
-            }
-        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal)
+        .padding(.vertical, 6)
     }
 
     private func loadScheduleBackgroundImage()

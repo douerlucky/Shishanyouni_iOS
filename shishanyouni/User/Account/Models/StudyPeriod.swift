@@ -39,11 +39,27 @@ struct StudyPeriod: Equatable
         terms(in: year).contains(term)
     }
 
-    /// 9 月 1 日进入新学年，次年 2 月 1 日进入下学期。
+    /// 课表、学业与小组件共用的学期简称。
+    static func shortSemesterTitle(year: Int, term: Int) -> String
+    {
+        String(format: "%02d–%02d", year % 100, (year + 1) % 100) + (term == 1 ? " 一" : " 二")
+    }
+
+    /// 年级和体测学年沿用 9 月换年，不随课表提前开放。
+    static func academicYear(on date: Date, calendar: Calendar = .school) -> Int
+    {
+        let year = calendar.component(.year, from: date)
+        return calendar.component(.month, from: date) >= 9 ? year : year - 1
+    }
+
+    /// 8 月 15 日开放新学年，次年 1 月 15 日开放第二学期。教学周仍以各学期实际开学日为准。
     static func currentSemester(on date: Date, calendar: Calendar = .school) -> (year: Int, term: Int)
     {
         let year = calendar.component(.year, from: date)
         let month = calendar.component(.month, from: date)
-        return (month >= 9 ? year : year - 1, month >= 9 || month == 1 ? 1 : 2)
+        let day = calendar.component(.day, from: date)
+        if month > 8 || (month == 8 && day >= 15) { return (year, 1) }
+        if month == 1 && day < 15 { return (year - 1, 1) }
+        return (year - 1, 2)
     }
 }

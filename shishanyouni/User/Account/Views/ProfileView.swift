@@ -53,18 +53,10 @@ struct ProfileView: View
 
     var body: some View
     {
-        ZStack
+        List
         {
-            PageBackgroundView(
-                image: backgroundImage,
-                isEnabled: profileBackgroundEnabled,
-                opacity: backgroundOpacity
-            )
-
-            List
-            {
             Text(greetingText)
-                .font(.system(size: 28, weight: .bold, design: .rounded))
+                .font(.title3.weight(.semibold))
                 .foregroundColor(.primary)
                 .appTextOpacity()
                 .listRowBackground(Color.clear)
@@ -287,11 +279,13 @@ struct ProfileView: View
             //         .listRowBackground(Color.clear)
             // }
         }
-            .scrollContentBackground(.hidden)
-            .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .listStyle(.insetGrouped)
+        .background {
+            PageBackgroundView(image: backgroundImage, isEnabled: profileBackgroundEnabled, opacity: backgroundOpacity)
         }
         .navigationTitle("我的")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .navigationDestination(isPresented: $navigateToSubscription)
         {
             SubscriptionView()

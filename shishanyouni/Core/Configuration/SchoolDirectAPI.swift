@@ -40,13 +40,13 @@ struct SchoolDirectAPI
         guard let code = academicTermCodes[term] else
         {
             throw NSError(domain: "SchoolDirectAPI", code: 400, userInfo: [
-                NSLocalizedDescriptionKey: "学期无效，请选择上学期或下学期。"
+                NSLocalizedDescriptionKey: "学期无效，请选择第一学期或第二学期。"
             ])
         }
         return code
     }
 
-    /// 兼容学校原始字段与旧缓存。未知值不能推断为上学期。
+    /// 兼容学校原始字段与旧缓存。未知值返回 nil。
     static func localTerm(from code: String) -> String?
     {
         if academicTermCodes[code] != nil { return code }

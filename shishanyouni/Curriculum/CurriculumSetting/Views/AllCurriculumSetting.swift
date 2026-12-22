@@ -11,13 +11,11 @@ import UIKit
 
 struct AllCurriculumSetting: View
 {
-    @State private var courses: [Course] = []
     @State private var backgroundImage: UIImage?
-    @State private var addCourseContext: AddCourseContext?
-    @State private var editingGroup: CourseGroup?
+    @State private var editor: CourseEditorContext?
+    @State private var groupToMove: CourseGroup?
     @State private var pendingDeleteGroup: CourseGroup?
     @State private var showDeleteConfirm = false
-    @State private var semesterStartDate: Date?
     @State private var reminderStates: [String: Bool] = [:]
     /// 为空时跟随当前学期；手选其他学期只改变“所有课程”的查看目标。
     @State private var selectedSemester: CurriculumSemester?
@@ -25,10 +23,11 @@ struct AllCurriculumSetting: View
     @State private var showCalendarImportConfirmation = false // 确认导入弹窗
     @State private var showCalendarDeleteConfirmation = false
     @State private var isCalendarOperationInProgress = false
-    @State private var showCalendarAlert = false
-    @State private var calendarAlertTitle = ""
-    @State private var calendarAlertMessage = ""
+    @State private var showAlert = false
+    @State private var alertTitle = ""
+    @State private var alertMessage = ""
     @State private var navigateToAdvancedStats = false
+    @AppStorage(PreferenceKey.curriculumBackgroundEnabled) private var curriculumBackgroundEnabled = true
     @AppStorage(PreferenceKey.scheduleBackgroundImageFilename) private var backgroundImageFilename: String = ""
     @AppStorage(PreferenceKey.backgroundImageOpacity) private var backgroundOpacity: Double = PaletteTheme.defaultBackgroundOpacity
     @Environment(\.colorStyle) private var colorStyle
@@ -36,6 +35,14 @@ struct AllCurriculumSetting: View
 
     @EnvironmentObject var iapStore: IAPStore
     @EnvironmentObject private var curriculumStore: CurriculumStore
+
+    init(initialSemester: CurriculumSemester? = nil)
+    {
+        _selectedSemester = State(initialValue: initialSemester)
+    }
+
+    private var courses: [Course] { activeTimetable?.courses ?? [] }
+    private var semesterStartDate: Date? { activeTimetable?.startDate }
 
     private var activeSemester: CurriculumSemester
     {
@@ -69,142 +76,129 @@ struct AllCurriculumSetting: View
 
     var body: some View
     {
-        ZStack
+        List
         {
-            if let backgroundImage
+            // 学期统计属于通行证内容；无通行证模式下连入口也不展示。
+            if !hidesCampusPassContent
             {
-                // 背景图必须限制在屏幕尺寸内再裁切；直接 scaledToFill 会把
-                // ZStack 撑得比屏幕更宽，导致列表卡片左右溢出、文字被裁掉。
-                GeometryReader { proxy in
-                    Image(uiImage: backgroundImage)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: proxy.size.width, height: proxy.size.height)
-                        .clipped()
-                        .opacity(backgroundOpacity)
+                Button(action: {
+                    if iapStore.hasActiveSubscription
+                    {
+                        navigateToAdvancedStats = true
+                    }
+                    else
+                    {
+                        navigateToSubscription = true
+                    }
+                })
+                {
+                    HStack(spacing: 12)
+                    {
+                        Image(systemName: "chart.bar.xaxis.ascending")
+                            .font(.title2)
+                            .foregroundColor(.white)
+                            .frame(width: 40, height: 40)
+                            .background { Color.white.opacity(0.18).componentBackgroundOpacity() }
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+
+                        VStack(alignment: .leading, spacing: 4)
+                        {
+                            Text("学期统计")
+                                .font(.title2)
+                                .fontWeight(.semibold)
+                                .foregroundColor(.white)
+                                .appTextOpacity()
+                            Text("学时分析 · 科目占比 · 空档热力图")
+                                .font(.subheadline)
+                                .foregroundColor(.white.opacity(0.7))
+                                .appTextOpacity()
+                        }
+
+                        Spacer()
+
+                        Image(systemName: "chevron.right")
+                            .font(.body)
+                            .foregroundColor(.white.opacity(0.5))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
                 }
-                .ignoresSafeArea()
+                .nativeGlassButtonStyle(prominent: true, shape: .roundedRectangle(radius: 24), fillsWidth: true)
+                .tint(.accentColor)
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
             }
 
-            List
+            if courses.isEmpty
             {
-                // 学期统计属于通行证内容；无通行证模式下连入口也不展示。
-                if !hidesCampusPassContent
-                {
-                    Button(action: {
-                        if iapStore.hasActiveSubscription
-                        {
-                            navigateToAdvancedStats = true
-                        }
-                        else
-                        {
-                            navigateToSubscription = true
-                        }
-                    })
-                    {
-                        HStack(spacing: 12)
-                        {
-                            Image(systemName: "chart.bar.xaxis.ascending")
-                                .font(.title2)
-                                .foregroundColor(.white)
-                                .frame(width: 40, height: 40)
-                                .background { Color.white.opacity(0.18).componentBackgroundOpacity() }
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
-
-                            VStack(alignment: .leading, spacing: 4)
-                            {
-                                Text("学期统计")
-                                    .font(.title2)
-                                    .fontWeight(.semibold)
-                                    .foregroundColor(.white)
-                                    .appTextOpacity()
-                                Text("学时分析 · 科目占比 · 空档热力图")
-                                    .font(.subheadline)
-                                    .foregroundColor(.white.opacity(0.7))
-                                    .appTextOpacity()
-                            }
-
-                            Spacer()
-
-                            Image(systemName: "chevron.right")
-                                .font(.body)
-                                .foregroundColor(.white.opacity(0.5))
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(12)
-                    }
-                    .nativeGlassButtonStyle(prominent: true, shape: .roundedRectangle(radius: 24), fillsWidth: true)
-                    .tint(.accentColor)
+                Text("该学期暂无课程")
+                    .foregroundColor(.secondary)
+                    .padding(.vertical, 40)
+                    .frame(maxWidth: .infinity, alignment: .center)
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
-                }
-
-                if courses.isEmpty
-                {
-                    Text("暂无已导入课程")
-                        .foregroundColor(.secondary)
-                        .padding(.vertical, 40)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                }
-                else
-                {
-                    ForEach(courseGroups)
-                    { group in
-                        courseGroupCard(group)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false)
+            }
+            else
+            {
+                ForEach(courseGroups)
+                { group in
+                    courseGroupCard(group)
+                        .swipeActions(edge: .leading, allowsFullSwipe: false)
+                        {
+                            if activeSemester != curriculumStore.currentSemester, group.isManual
                             {
-                                Button(role: .destructive)
-                                {
-                                    pendingDeleteGroup = group
-                                    showDeleteConfirm = true
-                                }
-                                label:
-                                {
-                                    Label("删除课程", systemImage: "trash")
-                                }
-
-                                Button
-                                {
-                                    editingGroup = group
-                                }
-                                label:
-                                {
-                                    Label("编辑课程", systemImage: "pencil")
+                                Button("移至当前学期", systemImage: "arrow.right.square") {
+                                    groupToMove = group
                                 }
                                 .tint(.accentColor)
                             }
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(
-                                EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12)
-                            )
-                    }
+                        }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false)
+                        {
+                            Button(role: .destructive)
+                            {
+                                pendingDeleteGroup = group
+                                showDeleteConfirm = true
+                            }
+                            label:
+                            {
+                                Label("删除课程", systemImage: "trash")
+                            }
+
+                            Button
+                            {
+                                editor = CourseEditorContext(semester: activeSemester, group: group)
+                            }
+                            label:
+                            {
+                                Label("编辑课程", systemImage: "pencil")
+                            }
+                            .tint(.accentColor)
+                        }
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(
+                            EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12)
+                        )
                 }
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .safeAreaInset(edge: .bottom)
-            {
-                Color.clear.frame(height: 60)
-            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background {
+            PageBackgroundView(image: backgroundImage, isEnabled: curriculumBackgroundEnabled, opacity: backgroundOpacity)
         }
         .navigationTitle("所有课程")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .toolbar(.hidden, for: .tabBar)
         .toolbar
         {
-            ToolbarItem(placement: .principal)
+            ToolbarItemGroup(placement: .topBarTrailing)
             {
-                CurriculumSemesterMenu(semester: activeSemester, select: selectSemester, title: "所有课程")
-            }
+                CurriculumSemesterMenu(semester: activeSemester, select: selectSemester)
 
-            // 导入、删除系统日历都是通行证工具；无通行证模式下隐藏整个入口。
-            if !hidesCampusPassContent
-            {
-                ToolbarItem(placement: .navigationBarTrailing)
+                if !hidesCampusPassContent
                 {
                     Menu
                     {
@@ -216,7 +210,7 @@ struct AllCurriculumSetting: View
                             }
                             else if semesterStartDate == nil
                             {
-                                showCalendarAlert(
+                                showAlert(
                                     title: "无法导入",
                                     message: "请先在课表设置中设置「\(activeSemester.title)」的开学日期。"
                                 )
@@ -235,7 +229,7 @@ struct AllCurriculumSetting: View
                         {
                             if semesterStartDate == nil
                             {
-                                showCalendarAlert(
+                                showAlert(
                                     title: "无法删除",
                                     message: "请先在课表设置中确认「\(activeSemester.title)」的开学日期。"
                                 )
@@ -257,23 +251,14 @@ struct AllCurriculumSetting: View
                     }
                     .disabled(isCalendarOperationInProgress)
                 }
-            }
 
-            // 保留原来的新增课程按钮
-            ToolbarItem(placement: .navigationBarTrailing)
-            {
-                Button(action: { addCourseContext = AddCourseContext(day: 1, period: 1) })
-                {
-                    Image(systemName: "plus.circle").fontWeight(.medium)
+                Button("添加课程", systemImage: "plus") {
+                    editor = CourseEditorContext(semester: activeSemester)
                 }
             }
         }
-
-        .onAppear
-        {
-            loadTimetable()
-            loadBackgroundImage()
-        }
+        .onAppear(perform: loadBackgroundImage)
+        .onChange(of: activeTimetable, initial: true) { loadReminderStates() }
         .onChange(of: curriculumStore.studyPeriod, initial: true)
         { _, period in
             if let selectedSemester, !period.contains(year: selectedSemester.year, term: selectedSemester.term)
@@ -281,39 +266,30 @@ struct AllCurriculumSetting: View
                 self.selectedSemester = nil
             }
         }
-        .onChange(of: selectedSemester)
-        { _, _ in
-            loadTimetable()
-        }
-        .onChange(of: curriculumStore.currentSemester)
-        { _, _ in
-            if selectedSemester == nil
-            {
-                loadTimetable()
-            }
-        }
-        .onChange(of: curriculumStore.semesters)
-        { _, _ in
-            loadTimetable()
-        }
         .onChange(of: backgroundImageFilename)
         { _, _ in
             loadBackgroundImage()
         }
-        .sheet(item: $editingGroup, onDismiss: {
-            sortCoursesByNameAndTime()
-            saveCourses()
-        })
-        { group in
-            CourseGroupEditorView(courses: $courses, mode: .edit(group), semester: activeSemester)
+        .sheet(item: $editor) { context in
+            CourseGroupEditorView(context: context, onSemesterChange: selectSemester)
         }
-        .sheet(item: $addCourseContext)
-        { context in
-            CourseGroupEditorView(
-                courses: $courses,
-                mode: .add(prefillWeekday: context.day, prefillPeriod: context.period),
-                semester: activeSemester
-            )
+        .confirmationDialog(
+            "移至当前学期",
+            isPresented: Binding(get: { groupToMove != nil }, set: { if !$0 { groupToMove = nil } }),
+            titleVisibility: .visible,
+            presenting: groupToMove
+        ) { group in
+            Button("移至\(curriculumStore.currentSemester.title)") {
+                do {
+                    try curriculumStore.saveCourseGroup(group.courses, replacing: group, from: activeSemester,
+                                                        to: curriculumStore.currentSemester)
+                } catch {
+                    showAlert(title: "未移动课程", message: error.localizedDescription)
+                }
+            }
+            Button("取消", role: .cancel) {}
+        } message: { group in
+            Text("将「\(group.name)」的全部时段和上课提醒从\(activeSemester.title)移至当前学期，周次保持不变。")
         }
         .alert("确认删除课程", isPresented: $showDeleteConfirm)
         {
@@ -380,7 +356,7 @@ struct AllCurriculumSetting: View
         {
             Text("将删除“\(calendarTitle)”及其中的全部课程事件。此操作不会删除其他日历。")
         }
-        .alert(calendarAlertTitle, isPresented: $showCalendarAlert)
+        .alert(alertTitle, isPresented: $showAlert)
         {
             Button("好的", role: .cancel)
             {
@@ -388,7 +364,7 @@ struct AllCurriculumSetting: View
         }
         message:
         {
-            Text(calendarAlertMessage)
+            Text(alertMessage)
         }
     }
 
@@ -578,7 +554,7 @@ struct AllCurriculumSetting: View
                     .appTextOpacity()
 
                 Text(
-                    "周\(toWeekday(course.day)) \(CurriculumClassSchedule.periodText(start: course.start, end: course.endPeriod))"
+                    "\(Weekday.title(for: course.day) ?? "未知") \(CurriculumClassSchedule.periodText(start: course.start, end: course.endPeriod))"
                 )
                 .font(.subheadline)
                 .foregroundColor(.white.opacity(0.9))
@@ -601,95 +577,21 @@ struct AllCurriculumSetting: View
         }
     }
 
-    private func toWeekday(_ day: Int) -> String
-    {
-        switch day
-        {
-        case 1:
-            return "一"
-        case 2:
-            return "二"
-        case 3:
-            return "三"
-        case 4:
-            return "四"
-        case 5:
-            return "五"
-        case 6:
-            return "六"
-        case 7:
-            return "日"
-        default:
-            return "未知"
-        }
-    }
-
     private func selectSemester(_ semester: CurriculumSemester)
     {
         guard curriculumStore.availableSemesters.contains(semester) else { return }
         selectedSemester = semester == curriculumStore.currentSemester ? nil : semester
     }
 
-    private func loadTimetable()
-    {
-        let timetable = curriculumStore.timetable(for: activeSemester)
-        courses = timetable?.courses ?? []
-        semesterStartDate = timetable?.startDate
-        sortCoursesByNameAndTime()
-        loadReminderStates()
-    }
-
     private func confirmDeleteGroup()
     {
         guard let group = pendingDeleteGroup else { return }
-
-        // 删除一门合并展示的课程，必须同时删掉它全部时间段的提醒偏好。
-        let reminderIDs = Set(group.courses.map(\.id))
-        CurriculumNotificationManager.shared.removeReminderPreferences(for: reminderIDs, in: activeSemester)
-        courses.removeAll { CourseGroupKey(course: $0) == group.id }
-        reminderIDs.forEach { reminderStates[$0] = nil }
         pendingDeleteGroup = nil
-        saveCourses()
-    }
-
-    private func saveCourses()
-    {
-        curriculumStore.saveCourses(courses, for: activeSemester)
-    }
-
-    private func sortCoursesByNameAndTime()
-    {
-        courses.sort
-        {
-            let lhsInitial = nameInitialKey($0.name)
-            let rhsInitial = nameInitialKey($1.name)
-            if lhsInitial != rhsInitial { return lhsInitial < rhsInitial }
-
-            let lhsName = normalizedName($0.name)
-            let rhsName = normalizedName($1.name)
-            if lhsName != rhsName { return lhsName < rhsName }
-
-            if $0.day != $1.day { return $0.day < $1.day }
-            return $0.start < $1.start
+        do {
+            try curriculumStore.saveCourseGroup([], replacing: group, from: activeSemester, to: activeSemester)
+        } catch {
+            showAlert(title: "未删除课程", message: error.localizedDescription)
         }
-    }
-
-    // 把中文转拼音后取首字母；英文字母直接取首字母
-    private func nameInitialKey(_ name: String) -> String
-    {
-        let normalized = normalizedName(name)
-        guard let first = normalized.first else { return "#" }
-        return String(first)
-    }
-
-    private func normalizedName(_ name: String) -> String
-    {
-        let mutable = NSMutableString(string: name) as CFMutableString
-        CFStringTransform(mutable, nil, kCFStringTransformToLatin, false)
-        CFStringTransform(mutable, nil, kCFStringTransformStripDiacritics, false)
-        return (mutable as String)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .uppercased()
     }
 
     private func loadReminderStates()
@@ -707,8 +609,6 @@ struct AllCurriculumSetting: View
         backgroundImage = BackgroundImageStore.loadImage(named: backgroundImageFilename)
     }
 
-
-
     // MARK: - 系统日历
 
     /// 开始导入流程。IAP 拦截发生在工具栏按钮，这里只处理已经确认的会员操作。
@@ -717,7 +617,7 @@ struct AllCurriculumSetting: View
         guard !isCalendarOperationInProgress else { return }
         guard let semesterStartSnapshot = semesterStartDate else
         {
-            showCalendarAlert(
+            showAlert(
                 title: "无法导入",
                 message: "请先在课表设置中设置「\(activeSemester.title)」的开学日期。"
             )
@@ -738,14 +638,14 @@ struct AllCurriculumSetting: View
                     courses: coursesSnapshot,
                     semesterStartDate: semesterStartSnapshot
                 )
-                showCalendarAlert(
+                showAlert(
                     title: "导入成功",
                     message: "已将 \(count) 次课程安排导入“\(CurriculumToSystemCalendar.calendarTitle(for: semesterStartSnapshot))”。"
                 )
             }
             catch
             {
-                showCalendarAlert(title: "导入失败", message: error.localizedDescription)
+                showAlert(title: "导入失败", message: error.localizedDescription)
             }
         }
     }
@@ -756,7 +656,7 @@ struct AllCurriculumSetting: View
         guard !isCalendarOperationInProgress else { return }
         guard let semesterStartSnapshot = semesterStartDate else
         {
-            showCalendarAlert(
+            showAlert(
                 title: "无法删除",
                 message: "请先在课表设置中确认「\(activeSemester.title)」的开学日期。"
             )
@@ -775,21 +675,21 @@ struct AllCurriculumSetting: View
                     in: EKEventStore(),
                     semesterStartDate: semesterStartSnapshot
                 )
-                showCalendarAlert(title: "删除成功", message: "已删除“\(title)”及其中的课程事件。")
+                showAlert(title: "删除成功", message: "已删除“\(title)”及其中的课程事件。")
             }
             catch
             {
-                showCalendarAlert(title: "删除失败", message: error.localizedDescription)
+                showAlert(title: "删除失败", message: error.localizedDescription)
             }
         }
     }
 
     /// 统一设置结果提示，避免导入和删除流程各自维护一套 Alert 状态。
-    private func showCalendarAlert(title: String, message: String)
+    private func showAlert(title: String, message: String)
     {
-        calendarAlertTitle = title
-        calendarAlertMessage = message
-        showCalendarAlert = true
+        alertTitle = title
+        alertMessage = message
+        showAlert = true
     }
 
 }

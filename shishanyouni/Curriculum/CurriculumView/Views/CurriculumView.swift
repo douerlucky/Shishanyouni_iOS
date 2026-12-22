@@ -11,21 +11,17 @@ struct CurriculumView: View
     @EnvironmentObject private var curriculumStore: CurriculumStore
     @Environment(\.colorStyle) private var colorStyle
     @State private var showSettings = false
-    @State private var showSemesterSetting = false
-    @State private var courses: [Course] = []
     /// 未手动翻周时跟随今天。0 和负数表示开学前的周次。
     @State private var selectedWeek: Int?
     @State private var today = Date()
     /// 为空表示跟随当前学期；手选其他学期仅浏览，不改当前学期。
     @State private var displaySemester: CurriculumSemester?
     @State private var lastSeenEffectiveSemester: CurriculumSemester?
-    @State private var pendingCurrentSemesterSync = false
 
     @State private var showSaveSuccess = false
     @State private var backgroundImage: UIImage?
 
-    @State private var addCourseContext: AddCourseContext?
-    @State private var editCourseContext: Course?
+    @State private var editor: CourseEditorContext?
 
     // 与 BackgroundSettingView 保持同一默认值；首次选择自定义背景时，课表默认可见。
     // 用户手动关闭后，AppStorage 中保存的 false 仍会优先于这个默认值。
@@ -48,6 +44,8 @@ struct CurriculumView: View
     {
         curriculumStore.timetable(for: activeDisplaySemester)
     }
+
+    private var courses: [Course] { displayedTimetable?.courses ?? [] }
 
     private var currentWeekNumber: Int?
     {
@@ -76,19 +74,6 @@ struct CurriculumView: View
         }
     }
 
-    private func saveCourses()
-    {
-        curriculumStore.saveCourses(courses, for: activeDisplaySemester)
-    }
-
-    /// 课表格按单个时间段渲染；长按其中一段时，编辑器需要拿到整门课。
-    private func courseGroup(for course: Course) -> CourseGroup
-    {
-        let key = CourseGroupKey(course: course)
-        let groupCourses = courses.filter { CourseGroupKey(course: $0) == key }
-        return CourseGroup(id: key, courses: groupCourses)
-    }
-
     /// 将冲突组内被用户点选的课程设为唯一优先项。
     /// 保存会触发 Widget 同步，因此 App、桌面、锁屏只会使用同一份选择结果。
     private func setDisplayPriority(for selectedCourse: Course, in conflictGroup: [Course])
@@ -96,12 +81,13 @@ struct CurriculumView: View
         let conflictIDs = Set(conflictGroup.map(\.id))
         guard conflictIDs.contains(selectedCourse.id) else { return }
 
+        var courses = self.courses
         for index in courses.indices where conflictIDs.contains(courses[index].id)
         {
             courses[index].priority = courses[index].id == selectedCourse.id ? 1 : 0
         }
 
-        saveCourses()
+        curriculumStore.saveCourses(courses, for: activeDisplaySemester)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
 
@@ -110,26 +96,38 @@ struct CurriculumView: View
         let calendar = Calendar.school
         let dates = displayedTimetable?.dates(forWeek: nowDisplayWeek) ?? []
         let month = dates.first.map { calendar.component(.month, from: $0) }
-        VStack(spacing: 0)
+        let header = HStack(spacing: 0)
         {
-            // 顶部月份 + 星期头
-            HStack(spacing: 0)
+            Text(month.map { "\($0)月" } ?? "——")
+                .font(.system(size: 13, weight: .medium))
+                .appTextOpacity()
+                .frame(width: 60)
+                .padding(.vertical, 8)
+
+            WeekHeaderView(dates: dates)
+        }
+        .curriculumGlassPanel()
+        .clipShape(Capsule())
+        .padding(.horizontal, 10)
+        .padding(.top, 10)
+        let controls = bottomControlBar.padding(.bottom, 12)
+
+        Group
+        {
+            if #available(iOS 26.0, *)
             {
-                Text(month.map { "\($0)月" } ?? "——")
-                    .font(.system(size: 13, weight: .medium))
-                    .appTextOpacity()
-                    .frame(width: 60)
-                    .padding(.vertical, 8)
-
-                WeekHeaderView(dates: dates)
+                timetable
+                    .safeAreaBar(edge: .top, spacing: 0) { header }
+                    .safeAreaBar(edge: .bottom, spacing: 0) { controls }
             }
-            .curriculumGlassPanel()
-            .clipShape(Capsule())
-            .padding(.horizontal, 10)
-            .padding(.top, 10)
-
-            // 课表主体 + 底部控制条
-            pageBodyView
+            else
+            {
+                timetable
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        header.background(.bar, ignoresSafeAreaEdges: [])
+                    }
+                    .safeAreaInset(edge: .bottom, spacing: 0) { controls }
+            }
         }
         .background
         {
@@ -147,18 +145,7 @@ struct CurriculumView: View
         { _, _ in
             loadBackgroundImage()
         }
-        .onChange(of: curriculumStore.currentSemester)
-        { _, _ in
-            if showSettings
-            {
-                // 设置页内切换当前学期时，等它关闭后再切换正在编辑的查看目标。
-                pendingCurrentSemesterSync = true
-            }
-            else
-            {
-                followCurrentSemester()
-            }
-        }
+        .onChange(of: curriculumStore.currentSemester) { followCurrentSemester() }
         .onChange(of: curriculumStore.studyPeriod)
         { _, period in
             if let displaySemester, !period.contains(year: displaySemester.year, term: displaySemester.term)
@@ -166,27 +153,19 @@ struct CurriculumView: View
                 followCurrentSemester()
             }
         }
-        .onChange(of: curriculumStore.semesters)
-        { _, _ in
-            reloadDisplayedTimetable()
-        }
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar
         {
-            ToolbarItem(placement: .navigationBarLeading)
+            ToolbarItem(placement: .topBarLeading)
             {
                 Button(action: { showSettings = true })
                 { Image(systemName: "gearshape").fontWeight(.medium) }
+                .accessibilityLabel("课表设置")
             }
-            ToolbarItem(placement: .principal)
+            ToolbarItemGroup(placement: .topBarTrailing)
             {
-                CurriculumSemesterMenu(
-                    semester: activeDisplaySemester,
-                    select: selectDisplaySemester,
-                    showSettings: { showSemesterSetting = true }
-                )
-            }
-            ToolbarItemGroup(placement: .navigationBarTrailing)
-            {
+                CurriculumSemesterMenu(semester: activeDisplaySemester, select: selectDisplaySemester)
+
                 Button(action: {
                     exportCurriculumAsImage(
                         courses: courses,
@@ -201,54 +180,22 @@ struct CurriculumView: View
                 })
                 { Image(systemName: "square.and.arrow.down").fontWeight(.medium) }
 
-                NavigationLink(destination: AllCurriculumSetting())
+                NavigationLink(destination: AllCurriculumSetting(initialSemester: displaySemester))
                 {
                     Image(systemName: "rectangle.stack")
                         .fontWeight(.medium)
                 }
             }
         }
-        .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $showSettings, onDismiss: {
-            if pendingCurrentSemesterSync
-            {
-                pendingCurrentSemesterSync = false
-                followCurrentSemester()
-            }
-            else
-            {
-                reloadDisplayedTimetable()
-            }
-        })
+        .sheet(isPresented: $showSettings)
         {
             CurriculumSettingView(initialSemester: activeDisplaySemester)
                 .environmentObject(user)
                 // 课表设置统一通过左上角叉号关闭，避免下滑误触。
                 .interactiveDismissDisabled()
         }
-        .sheet(isPresented: $showSemesterSetting)
-        {
-            NavigationStack
-            {
-                SemesterSettingView()
-            }
-            .presentationDetents([.medium, .large])
-        }
-        .sheet(item: $editCourseContext)
-        { course in
-            CourseGroupEditorView(
-                courses: $courses,
-                mode: .edit(courseGroup(for: course)),
-                semester: activeDisplaySemester
-            )
-        }
-        .sheet(item: $addCourseContext)
-        { context in
-            CourseGroupEditorView(
-                courses: $courses,
-                mode: .add(prefillWeekday: context.day, prefillPeriod: context.period),
-                semester: activeDisplaySemester
-            )
+        .sheet(item: $editor) { context in
+            CourseGroupEditorView(context: context, onSemesterChange: selectDisplaySemester)
         }
         .onAppear
         {
@@ -263,103 +210,93 @@ struct CurriculumView: View
         }
     }
 
-    // 页面主体
-
-    @ViewBuilder
-    private var pageBodyView: some View
+    private var timetable: some View
     {
-        ZStack(alignment: .bottom)
+        ScrollView
         {
-            VStack
+            if curriculumStore.pendingLegacyTimetable != nil
             {
-                if curriculumStore.pendingLegacyTimetable != nil
+                Button
                 {
-                    Button
-                    {
-                        showSemesterSetting = true
-                    }
-                    label:
-                    {
-                        Label("检测到旧课表，点击确认所属学期", systemImage: "tray.and.arrow.down")
-                            .font(.caption.weight(.medium))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .padding(.horizontal, 12)
-                            .curriculumGlassPanel()
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 10)
-                    .padding(.top, 8)
+                    showSettings = true
                 }
-
-                if displayedTimetable?.startDate == nil,
-                   !courses.isEmpty
+                label:
                 {
-                    Button
-                    {
-                        showSettings = true
-                    }
-                    label:
-                    {
-                        Label("未设置开学日期，点击补录", systemImage: "calendar.badge.exclamationmark")
-                            .font(.caption.weight(.medium))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .padding(.horizontal, 12)
-                            .curriculumGlassPanel()
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 10)
-                    .padding(.top, 8)
+                    Label("检测到旧课表，点击确认所属学期", systemImage: "tray.and.arrow.down")
+                        .font(.caption.weight(.medium))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .padding(.horizontal, 12)
+                        .curriculumGlassPanel()
                 }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 10)
+                .padding(.top, 8)
+            }
 
-                ScrollView
+            if displayedTimetable?.startDate == nil,
+               !courses.isEmpty
+            {
+                Button
                 {
-                    HStack(alignment: .top, spacing: 0)
-                    {
-                        TimeCurriculumView(
-                            fontScale: curriculumFontScale,
-                            visiblePeriods: visiblePeriods
-                        )
-                            .frame(width: CurriculumLayout.timeColumnWidth)
-
-                        CourseGridView(
-                            courses: courses,
-                            nowdisplayWeek: nowDisplayWeek,
-                            fontScale: curriculumFontScale,
-                            visiblePeriods: visiblePeriods,
-                            onDeleteCourse: { course in
-                                removeCourseOccurrence(course, in: nowDisplayWeek)
-                            },
-                            onEditCourse: { course in
-                                editCourseContext = course
-                            },
-                            onLongPressEmptyCell: { dayOfWeek, period in
-                                addCourseContext = AddCourseContext(day: dayOfWeek, period: period)
-                            },
-                            onAddCourseFromCard: { course in
-                                addCourseContext = AddCourseContext(day: course.day, period: course.start)
-                            },
-                            onSetCoursePriority: { selectedCourse, conflictGroup in
-                                setDisplayPriority(for: selectedCourse, in: conflictGroup)
-                            }
-                        )
-                    }
-                    .padding(CurriculumLayout.gridPadding)
-                    .padding(.bottom, 140)
+                    showSettings = true
                 }
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 30).onEnded { value in
-                        let delta = value.translation
-                        guard abs(delta.width) > abs(delta.height) else { return }
-                        selectWeek(nowDisplayWeek + (delta.width < 0 ? 1 : -1))
+                label:
+                {
+                    Label("未设置开学日期，点击补录", systemImage: "calendar.badge.exclamationmark")
+                        .font(.caption.weight(.medium))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .padding(.horizontal, 12)
+                        .curriculumGlassPanel()
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 10)
+                .padding(.top, 8)
+            }
+
+            HStack(alignment: .top, spacing: 0)
+            {
+                TimeCurriculumView(
+                    fontScale: curriculumFontScale,
+                    visiblePeriods: visiblePeriods
+                )
+                    .frame(width: CurriculumLayout.timeColumnWidth)
+
+                CourseGridView(
+                    courses: courses,
+                    nowdisplayWeek: nowDisplayWeek,
+                    fontScale: curriculumFontScale,
+                    visiblePeriods: visiblePeriods,
+                    onDeleteCourse: { course in
+                        removeCourseOccurrence(course, in: nowDisplayWeek)
+                    },
+                    onEditCourse: { course in
+                        let key = CourseGroupKey(course: course)
+                        let slots = courses.filter { CourseGroupKey(course: $0) == key }
+                        guard !slots.isEmpty else { return }
+                        editor = CourseEditorContext(semester: activeDisplaySemester, group: CourseGroup(id: key, courses: slots))
+                    },
+                    onLongPressEmptyCell: { dayOfWeek, period in
+                        editor = CourseEditorContext(semester: activeDisplaySemester, day: dayOfWeek, period: period)
+                    },
+                    onAddCourseFromCard: { course in
+                        editor = CourseEditorContext(semester: activeDisplaySemester, day: course.day, period: course.start)
+                    },
+                    onSetCoursePriority: { selectedCourse, conflictGroup in
+                        setDisplayPriority(for: selectedCourse, in: conflictGroup)
                     }
                 )
             }
-
-            bottomControlBar
-                .padding(.bottom, 12)
+            .padding(CurriculumLayout.gridPadding)
         }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 30).onEnded { value in
+                let delta = value.translation
+                guard abs(delta.width) > abs(delta.height) else { return }
+                selectWeek(nowDisplayWeek + (delta.width < 0 ? 1 : -1))
+            }
+        )
     }
 
     // 底部控制条
@@ -506,10 +443,7 @@ struct CurriculumView: View
         {
             followCurrentSemester()
         }
-        else
-        {
-            reloadDisplayedTimetable()
-        }
+        loadBackgroundImage()
     }
 
     private func followCurrentSemester()
@@ -517,7 +451,6 @@ struct CurriculumView: View
         lastSeenEffectiveSemester = curriculumStore.currentSemester
         displaySemester = nil
         selectedWeek = nil
-        reloadDisplayedTimetable()
     }
 
     private func selectDisplaySemester(_ semester: CurriculumSemester)
@@ -525,13 +458,6 @@ struct CurriculumView: View
         guard curriculumStore.availableSemesters.contains(semester) else { return }
         displaySemester = semester == curriculumStore.currentSemester ? nil : semester
         selectedWeek = nil
-        reloadDisplayedTimetable()
-    }
-
-    private func reloadDisplayedTimetable()
-    {
-        courses = displayedTimetable?.courses ?? []
-        loadBackgroundImage()
     }
 
     /// 仅删除当前显示周的一次课程出现：
@@ -539,6 +465,7 @@ struct CurriculumView: View
     /// - 若仅剩当前周，则删除整门课
     private func removeCourseOccurrence(_ course: Course, in week: Int)
     {
+        var courses = self.courses
         guard let index = courses.firstIndex(where: { $0.id == course.id })
         else
         {
@@ -552,7 +479,7 @@ struct CurriculumView: View
         {
             // 兜底：如果未命中周次，按旧逻辑整门删除
             courses.remove(at: index)
-            saveCourses()
+            curriculumStore.saveCourses(courses, for: activeDisplaySemester)
             return
         }
 
@@ -586,7 +513,7 @@ struct CurriculumView: View
             courses[index] = updatedCourse
         }
 
-        saveCourses()
+        curriculumStore.saveCourses(courses, for: activeDisplaySemester)
     }
 
     private func weekText(from weekList: [Int]) -> String

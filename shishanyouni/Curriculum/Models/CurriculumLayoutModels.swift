@@ -1,12 +1,5 @@
 import Foundation
 
-struct AddCourseContext: Identifiable
-{
-    let id = UUID()
-    let day: Int
-    let period: Int
-}
-
 /// 课表与设置预览共用的基础字号，教室和老师允许最多两行。
 enum CurriculumTypography
 {

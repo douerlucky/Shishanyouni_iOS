@@ -307,7 +307,7 @@ struct AcademicStoreTests
     @Test("全部和全学年查询只覆盖学制内已经开始的学期")
     func studyPeriodQueries() throws
     {
-        // 2026–2027 学年上学期。
+        // 2026–2027 学年第一学期。
         let december = Date(timeIntervalSince1970: 1_797_638_400)
         let username = "2023000000000"
         let study = StudyPeriod(username: username, date: december)
@@ -419,7 +419,7 @@ struct AcademicStoreTests
         let unopened = try await importer.process(semesters: periods, kind: nil) { item in
             if item.kind == .exam && item.period.term == 1 { throw ExamQueryError.apiError("该学期未开放") }
         }
-        #expect(unopened == ["25–26 上 · 考试"])
+        #expect(unopened == ["25–26 一 · 考试"])
         #expect(importer.completed.count == 3 && importer.total == 4)
     }
 
@@ -459,10 +459,10 @@ struct AcademicStoreTests
         try data.importGrades([], year: 2024, term: 1, source: .shishanyouni, at: start)
         let grades = data.sections(for: .grade)
         let exams = data.sections(for: .exam)
-        #expect(grades.map(\.id.title) == ["25–26 下", "25–26 上"])
-        #expect(exams.map(\.id.title) == ["26–27 上", "25–26 下"])
+        #expect(grades.map(\.id.title) == ["25–26 二", "25–26 一"])
+        #expect(exams.map(\.id.title) == ["26–27 一", "25–26 二"])
         #expect(data.sections(for: .grade, year: 2025, term: 0).count == 2)
-        #expect(data.sections(for: .grade, year: 2025, term: 1).map(\.id.title) == ["25–26 上"])
+        #expect(data.sections(for: .grade, year: 2025, term: 1).map(\.id.title) == ["25–26 一"])
         #expect(data.sections(for: .exam, year: 2025, term: 1).isEmpty)
         let linked = try #require(exams.last?.examRows())
         #expect(linked.count == 2)
@@ -920,7 +920,7 @@ struct AcademicStoreTests
         #expect(selected.flatMap(\.manualGrades).compactMap { $0.grade?.cj } == ["625"])
         let stats = GPAnalysisViewModel(sections: selected)
         #expect(stats.overall.courseCount == 1 && stats.overall.totalCredits == 3 && stats.overall.gpa == 4)
-        #expect(stats.semesters.map(\.period.title) == ["25–26 下"])
+        #expect(stats.semesters.map(\.period.title) == ["25–26 二"])
         #expect(data.courseGrades.count == 3)
     }
 
@@ -933,7 +933,7 @@ struct AcademicStoreTests
         try data.saveManualEntry(manualGrade("620", period: AcademicPeriod(year: 2025, term: 1)))
         let sections = data.sections(for: .grade)
         let analysis = GPAnalysisViewModel(sections: sections)
-        #expect(analysis.semesters.map(\.period.title) == ["24–25 上", "25–26 下"])
+        #expect(analysis.semesters.map(\.period.title) == ["24–25 一", "25–26 二"])
         #expect(analysis.overall.courseCount == 2 && analysis.overall.totalCredits == 6)
         #expect(analysis.overall.averageScore == 82.5)
         #expect(analysis.distribution.map(\.count) == [1, 0, 1, 0, 0])
@@ -944,7 +944,7 @@ struct AcademicStoreTests
         #expect(none.semesters.isEmpty && none.overall.courseCount == 0)
     }
 
-    @Test("默认导入全部学期，可指定学期，不允许脱离学年单独选择上下学期")
+    @Test("默认导入全部学期，可指定学期，不允许脱离学年单独选择第一、第二学期")
     func querySelection() throws
     {
         let study = StudyPeriod(username: "202300000", date: start)
@@ -956,7 +956,7 @@ struct AcademicStoreTests
         }
     }
 
-    @Test("查询滚轮支持全年、仅有上学期的学年和学制缩短")
+    @Test("查询滚轮支持全年、仅有第一学期的学年和学制缩短")
     func changeQueryYear()
     {
         let study = StudyPeriod(username: "202300000", duration: 5, date: start)
@@ -1011,7 +1011,7 @@ struct AcademicStoreTests
     {
         let study = StudyPeriod(username: "2023000000000", duration: 5, date: start)
         let periods = AcademicPeriod.options(in: study)
-        #expect(periods.count == 7 && periods.first?.title == "26–27 上")
+        #expect(periods.count == 7 && periods.first?.title == "26–27 一")
         let calendar = Calendar(identifier: .gregorian)
         for period in periods {
             let date = period.initialExamStart(now: start)

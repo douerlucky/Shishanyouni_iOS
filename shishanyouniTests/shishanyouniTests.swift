@@ -11,14 +11,17 @@ import Foundation
 
 struct shishanyouniTests {
 
-    @Test func academicQuerySemesterChangesAtFebruaryAndSeptember() throws {
+    @Test func academicQuerySemesterChangesAtMidJanuaryAndMidAugust() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
 
         for (year, month, day, expectedYear, expectedTerm) in [
-            (2027, 1, 31, 2026, 1),
+            (2027, 1, 14, 2026, 1),
+            (2027, 1, 15, 2026, 2),
             (2027, 2, 1, 2026, 2),
-            (2027, 8, 31, 2026, 2),
+            (2027, 8, 14, 2026, 2),
+            (2027, 8, 15, 2027, 1),
+            (2027, 8, 31, 2027, 1),
             (2027, 9, 1, 2027, 1),
         ] {
             let date = try #require(calendar.date(from: DateComponents(year: year, month: month, day: day)))

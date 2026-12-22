@@ -1,32 +1,23 @@
 import SwiftUI
 
-/// 各学年设置：选择学制内已开始的学期，管理开学日期、课表导入与清除课程。
+/// 这里的学期只指定操作目标，切换它不会改变当前学期。
 struct AcademicYearSettingsView: View
 {
-    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var user: User
     @EnvironmentObject private var curriculumStore: CurriculumStore
-
     @State private var selectedSemester: CurriculumSemester
-    @State private var courses: [Course] = []
-    @State private var tempStartDate: Date?
-    @State private var hasLoadedSemester = false
-    @State private var hasUserSelectedDate = false
-    @State private var showSaveConfirmation = false
     @State private var showImportPicker = false
-    @State private var showSemesterStartDatePicker = false
-    @State private var draftSemesterStartDate = Date()
+    @State private var editingDateFor: CurriculumSemester?
+    @State private var draftStartDate = Date()
+    @State private var dateSaveFailed = false
     @State private var showClearImportedConfirmation = false
     @State private var showClearManualConfirmation = false
     @State private var showClearAllConfirmation = false
-    @State private var hasPendingImportConfirmation = false
-    @State private var showExitConfirmation = false
+    @State private var saveFailed = false
 
     init(initialSemester: CurriculumSemester)
     {
-        _selectedSemester = State(
-            initialValue: initialSemester.isValid ? initialSemester : CurriculumSemester.inferred(on: Date())
-        )
+        _selectedSemester = State(initialValue: initialSemester)
     }
 
     private var semester: CurriculumSemester
@@ -36,455 +27,115 @@ struct AcademicYearSettingsView: View
 
     var body: some View
     {
-        Form
-        {
-            termSection
-            dateSection
-            importSection
-            clearSection
-            saveSection
+        let target = semester
+        let timetable = curriculumStore.timetable(for: target)
+        let courses = timetable?.courses ?? []
+        let manual = courses.filter(\.isManual)
+        let imported = courses.filter { !$0.isManual }
+
+        Form {
+            Section {
+                Picker("管理学期", selection: Binding(get: { semester }, set: { selectedSemester = $0 })) {
+                    ForEach(curriculumStore.availableSemesters) { item in
+                        Text(item.title).tag(item)
+                    }
+                }
+                .pickerStyle(.menu)
+
+                Button("导入课表") { showImportPicker = true }
+                    .disabled(user.account.school_id.isEmpty)
+            } footer: {
+                if user.account.school_id.isEmpty { Text("登录后可从学校导入课表。") }
+            }
+
+            Section {
+                if let startDate = timetable?.startDate {
+                    DatePicker("开学日期", selection: Binding(
+                        get: { startDate },
+                        set: { saveFailed = !curriculumStore.saveSemesterStartDate($0, for: target) }
+                    ), displayedComponents: .date)
+                    .datePickerStyle(.compact)
+                    .environment(\.locale, Locale(identifier: "zh_CN"))
+                } else {
+                    Button {
+                        draftStartDate = Date()
+                        editingDateFor = target
+                    } label: {
+                        LabeledContent("开学日期", value: "未设置")
+                    }
+                }
+            }
+
+            Section {
+                Button("清除导入的课程", role: .destructive) { showClearImportedConfirmation = true }
+                    .disabled(imported.isEmpty)
+                    .alert("清除\(semester.title)的导入课程？", isPresented: $showClearImportedConfirmation) {
+                        Button("清除", role: .destructive) { saveCourses(manual) }
+                        Button("取消", role: .cancel) {}
+                    } message: { Text("手动添加的课程会保留。") }
+
+                Button("清除手动添加的课程", role: .destructive) { showClearManualConfirmation = true }
+                    .disabled(manual.isEmpty)
+                    .alert("清除\(semester.title)的手动课程？", isPresented: $showClearManualConfirmation) {
+                        Button("清除", role: .destructive) { saveCourses(imported) }
+                        Button("取消", role: .cancel) {}
+                    } message: { Text("学校导入的课程会保留。") }
+
+                Button("清除所有课程", role: .destructive) { showClearAllConfirmation = true }
+                    .disabled(courses.isEmpty)
+                    .alert("清除\(semester.title)的所有课程？", isPresented: $showClearAllConfirmation) {
+                        Button("清除", role: .destructive) { saveCourses([]) }
+                        Button("取消", role: .cancel) {}
+                    } message: { Text("将删除该学期导入和手动添加的全部课程，无法恢复。") }
+            } footer: {
+                Text("导入课程 \(imported.count) 条 · 手动课程 \(manual.count) 条")
+            }
         }
-        .navigationTitle("各学年设置")
+        .environment(\.timeZone, Calendar.school.timeZone)
+        .navigationTitle("导入与管理课表")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(true)
-        .toolbar
-        {
-            ToolbarItem(placement: .navigationBarLeading)
-            {
-                Button(action: requestExit)
-                {
-                    Image(systemName: "chevron.left")
-                        .fontWeight(.medium)
-                }
-                .accessibilityLabel("返回")
-            }
+        .sheet(isPresented: $showImportPicker) {
+            CurriculumImportView(initialSemester: semester) { selectedSemester = $0 }
         }
-        .alert("是否保存当前设置？", isPresented: $showExitConfirmation)
-        {
-            Button("保存") { saveAndExit() }
-            Button("取消", role: .cancel) {}
-        }
-        message:
-        {
-            Text(hasPendingImportConfirmation
-                 ? "课表已导入，尚未手动保存。是否保存当前设置后离开？"
-                 : "当前有尚未保存的设置，是否保存后离开？")
-        }
-        .sheet(isPresented: $showImportPicker)
-        {
-            CurriculumImportView(initialSemester: semester)
-            { importedSemester, _ in
-                // 课表数据已写入；这里只提示用户是否完成本页的保存确认。
-                hasPendingImportConfirmation = true
-                // 导入可能来自“继续下一学期”，关闭导入页后跟着显示最后导入的学期。
-                if importedSemester != selectedSemester
-                {
-                    selectedSemester = importedSemester
-                }
-                else
-                {
-                    loadTimetable()
-                }
-            }
-        }
-        .sheet(isPresented: $showSemesterStartDatePicker)
-        {
-            semesterStartDatePickerView
-        }
-        .onAppear
-        {
-            loadTimetableIfNeeded()
-        }
-        .onChange(of: semester)
-        { _, _ in
-            loadTimetable()
-        }
-    }
-
-    // MARK: - Section
-
-    private var termSection: some View
-    {
-        Section
-        {
-            Picker("学期", selection: Binding(get: { semester }, set: { selectedSemester = $0 }))
-            {
-                ForEach(curriculumStore.availableSemesters)
-                { semester in
-                    Text(semester.title).tag(semester)
-                }
-            }
-            .pickerStyle(.menu)
-        }
-        header:
-        {
-            Text("选择学期")
-        }
-        footer:
-        {
-            Text("只显示学制内已开始的学期。开学日期和清除课程仅作用于所选学期，批量导入时可另选范围。")
-        }
-    }
-
-    private var dateSection: some View
-    {
-        Section
-        {
-            if tempStartDate == nil
-            {
-                Button
-                {
-                    draftSemesterStartDate = Calendar.school.startOfDay(for: Date())
-                    showSemesterStartDatePicker = true
-                }
-                label:
-                {
-                    HStack
-                    {
-                        Text("开学日期")
-                        Spacer()
-                        Text("未设置")
-                            .foregroundStyle(.secondary)
+        .sheet(item: $editingDateFor) { target in
+            NavigationStack {
+                DatePicker("开学日期", selection: $draftStartDate, displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .environment(\.locale, Locale(identifier: "zh_CN"))
+                    .environment(\.timeZone, Calendar.school.timeZone)
+                    .padding()
+                    .navigationTitle("设置开学日期")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("取消") { editingDateFor = nil }
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("确定") {
+                                if curriculumStore.saveSemesterStartDate(draftStartDate, for: target) {
+                                    editingDateFor = nil
+                                } else {
+                                    dateSaveFailed = true
+                                }
+                            }
+                        }
                     }
-                }
-                .listRowSeparator(.hidden)
-            }
-            else
-            {
-                DatePicker(
-                    "开学日期",
-                    selection: semesterStartDateBinding,
-                    displayedComponents: [.date]
-                )
-                .environment(\.locale, Locale(identifier: "zh_CN"))
-                .environment(\.timeZone, Calendar.school.timeZone)
-                .listRowSeparator(.hidden)
-            }
-        }
-        header:
-        {
-            Text("开学日期 · \(semester.title)")
-        }
-    }
-
-    private var importSection: some View
-    {
-        Section
-        {
-            Button
-            {
-                showImportPicker = true
-            }
-            label:
-            {
-                if user.account.school_id.isEmpty
-                {
-                    Text("请先在个人页面登录")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                        .frame(maxWidth: .infinity)
-                }
-                else
-                {
-                    HStack
-                    {
-                        Spacer()
-                        Text("导入课表")
-                            .fontWeight(.semibold)
-                        Spacer()
+                    .alert("开学日期保存失败，请重试", isPresented: $dateSaveFailed) {
+                        Button("好的", role: .cancel) {}
                     }
-                }
             }
-            .disabled(user.account.school_id.isEmpty)
-            .listRowSeparator(.hidden)
+            .presentationDetents([.medium, .large])
         }
-        header:
-        {
-            Text("课表导入")
-        }
-    }
-
-    private var clearSection: some View
-    {
-        Section
-        {
-            Button(role: .destructive)
-            {
-                showClearImportedConfirmation = true
-            }
-            label:
-            {
-                HStack
-                {
-                    Spacer()
-                    Text("清除导入的课程").fontWeight(.semibold)
-                    Spacer()
-                }
-            }
-            .disabled(courses.filter { !$0.isManual }.isEmpty)
-            .listRowSeparator(.hidden)
-
-            Button(role: .destructive)
-            {
-                showClearManualConfirmation = true
-            }
-            label:
-            {
-                HStack
-                {
-                    Spacer()
-                    Text("清除手动添加的课程").fontWeight(.semibold)
-                    Spacer()
-                }
-            }
-            .disabled(courses.filter { $0.isManual }.isEmpty)
-            .listRowSeparator(.hidden)
-
-            Button(role: .destructive)
-            {
-                showClearAllConfirmation = true
-            }
-            label:
-            {
-                HStack
-                {
-                    Spacer()
-                    Text("清除所有课程").fontWeight(.semibold)
-                    Spacer()
-                }
-            }
-            .disabled(courses.isEmpty)
-            .listRowSeparator(.hidden)
-        }
-        header:
-        {
-            Text("清除课程")
-        }
-        footer:
-        {
-            let importedCount = courses.filter { !$0.isManual }.count
-            let manualCount = courses.filter { $0.isManual }.count
-            Text("导入课程 \(importedCount) 门 · 手动课程 \(manualCount) 门").font(.caption)
-        }
-        .alert("确认清除导入的课程", isPresented: $showClearImportedConfirmation)
-        {
-            Button("取消", role: .cancel) {}
-            Button("清除", role: .destructive) { clearImportedCourses() }
-        }
-        message:
-        {
-            Text("将删除所有自动导入的课程，手动添加的课程不受影响。")
-        }
-        .alert("确认清除手动添加的课程", isPresented: $showClearManualConfirmation)
-        {
-            Button("取消", role: .cancel) {}
-            Button("清除", role: .destructive) { clearManualCourses() }
-        }
-        message:
-        {
-            Text("将删除所有手动添加的课程，导入课程不受影响。")
-        }
-        .alert("确认清除所有课程", isPresented: $showClearAllConfirmation)
-        {
-            Button("取消", role: .cancel) {}
-            Button("清除", role: .destructive) { clearAllCourses() }
-        }
-        message:
-        {
-            Text("此操作将删除全部课程，包括导入和手动添加的，无法恢复。")
-        }
-    }
-
-    private var hasPendingSaveChanges: Bool
-    {
-        hasUserSelectedDate || hasPendingImportConfirmation
-    }
-
-    private var saveSection: some View
-    {
-        Section
-        {
-            AcceptButton("保存设置", action: saveSettings)
-                .disabled(!hasPendingSaveChanges)
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
-        }
-        .alert("设置已保存", isPresented: $showSaveConfirmation)
-        {
+        .alert("保存失败，原课表已保留", isPresented: $saveFailed) {
             Button("好的", role: .cancel) {}
         }
-        message:
-        {
-            if let tempStartDate
-            {
-                Text("开学日期已更新为 \(formatDate(tempStartDate))")
-            }
-            else
-            {
-                Text("设置已保存")
-            }
-        }
     }
 
-    private var semesterStartDatePickerView: some View
+    private func saveCourses(_ courses: [Course])
     {
-        NavigationStack
-        {
-            VStack
-            {
-                DatePicker(
-                    "本学期开学日期",
-                    selection: $draftSemesterStartDate,
-                    displayedComponents: [.date]
-                )
-                .datePickerStyle(.graphical)
-                .environment(\.locale, Locale(identifier: "zh_CN"))
-                .environment(\.timeZone, Calendar.school.timeZone)
-                .padding()
-
-                Spacer()
-            }
-            .navigationTitle("设置开学日期")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar
-            {
-                ToolbarItem(placement: .navigationBarLeading)
-                {
-                    Button("取消") { showSemesterStartDatePicker = false }
-                }
-                ToolbarItem(placement: .navigationBarTrailing)
-                {
-                    Button("确定")
-                    {
-                        updateSemesterStartDate(draftSemesterStartDate)
-                        showSemesterStartDatePicker = false
-                    }
-                }
-            }
-        }
-        .presentationDetents([.medium])
-        .interactiveDismissDisabled()
-    }
-
-    // MARK: - 数据读写
-
-    private func persistCourses()
-    {
-        curriculumStore.saveCourses(courses, for: semester)
-    }
-
-    private func clearImportedCourses()
-    {
-        courses = courses.filter { $0.isManual }
-        persistCourses()
-        print("✅ 已清除导入课程，保留手动课程 \(courses.count) 门")
-    }
-
-    private func clearManualCourses()
-    {
-        courses = courses.filter { !$0.isManual }
-        persistCourses()
-        print("✅ 已清除手动课程，保留导入课程 \(courses.count) 门")
-    }
-
-    private func clearAllCourses()
-    {
-        courses = []
-        persistCourses()
-        print("✅ 所有课程已清空")
-    }
-
-    /// 将所选日期调整为该周的周一。
-    private func adjustToMonday(_ date: Date)
-    {
-        let monday = SemesterTimetable.normalizedStartDate(date)
-        if tempStartDate != monday { tempStartDate = monday }
-    }
-
-    private func saveSettings()
-    {
-        guard hasPendingSaveChanges else { return }
-        guard persistPendingSettings() else { return }
-        showSaveConfirmation = true
-    }
-
-    private func requestExit()
-    {
-        if hasPendingSaveChanges
-        {
-            showExitConfirmation = true
-        }
-        else
-        {
-            dismiss()
-        }
-    }
-
-    private func saveAndExit()
-    {
-        if hasPendingSaveChanges
-        {
-            guard persistPendingSettings() else { return }
-        }
-        dismiss()
-    }
-
-    /// 保存已改动的开学日期，并清除“导入后待确认保存”的状态。
-    @discardableResult
-    private func persistPendingSettings() -> Bool
-    {
-        if hasUserSelectedDate
-        {
-            guard let tempStartDate,
-                  curriculumStore.saveSemesterStartDate(tempStartDate, for: semester)
-            else { return false }
-        }
-        hasUserSelectedDate = false
-        hasPendingImportConfirmation = false
-        return true
-    }
-
-    private var semesterStartDateBinding: Binding<Date>
-    {
-        Binding(
-            get: { tempStartDate ?? Calendar.school.startOfDay(for: Date()) },
-            set: updateSemesterStartDate
-        )
-    }
-
-    private func updateSemesterStartDate(_ date: Date)
-    {
-        hasUserSelectedDate = true
-        tempStartDate = date
-        adjustToMonday(date)
-    }
-
-    private func loadTimetableIfNeeded()
-    {
-        guard !hasLoadedSemester else { return }
-        loadTimetable()
-    }
-
-    private func loadTimetable()
-    {
-        hasLoadedSemester = true
-        let timetable = curriculumStore.timetable(for: semester)
-        courses = timetable?.courses ?? []
-        tempStartDate = timetable?.startDate
-        hasUserSelectedDate = false
-    }
-
-    private func formatDate(_ date: Date) -> String
-    {
-        let fmt = DateFormatter()
-        fmt.locale = Locale(identifier: "zh_CN")
-        fmt.timeZone = Calendar.school.timeZone
-        fmt.dateFormat = "yyyy年MM月dd日 (EEEE)"
-        return fmt.string(from: date)
+        saveFailed = !curriculumStore.saveCourses(courses, for: semester)
     }
 }
-
 
 #Preview
 {

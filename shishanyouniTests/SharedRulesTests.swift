@@ -108,13 +108,16 @@ struct SharedRulesTests
     @Test("学期边界、课表迁移和学业查询按学校当地日期切换")
     func schoolTimeZone()
     {
-        let start = date(1)
+        let start = date(15, month: 8)
         let yesterday = start.addingTimeInterval(-1)
         #expect(CurriculumSemester.inferred(on: yesterday) == CurriculumSemester(year: 2025, term: 2))
         #expect(CurriculumSemester.inferred(on: start) == CurriculumSemester(year: 2026, term: 1))
         #expect(AcademicPeriod.current(on: start).year == 2026)
         #expect(StudyPeriod(username: "20230000", date: start).latestTerm == 1)
-        #expect(StudyPeriod(username: "20230000", date: date(1, month: 2, year: 2027)).latestTerm == 2)
+        let spring = date(15, month: 1, year: 2027)
+        #expect(AcademicPeriod.current(on: spring.addingTimeInterval(-1)).term == 1)
+        #expect(AcademicPeriod.current(on: spring).term == 2)
+        #expect(StudyPeriod(username: "20230000", date: spring).latestTerm == 2)
     }
 
     @Test("预备铃高亮与附加节次按可见行切换")

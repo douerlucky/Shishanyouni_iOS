@@ -33,7 +33,7 @@ enum PhysicalTestYear
 {
     static func recent(on date: Date = .now, including saved: String? = nil) -> [String]
     {
-        let year = StudyPeriod.currentSemester(on: date).year
+        let year = StudyPeriod.academicYear(on: date)
         var years = (0..<5).map { "\(year - $0)-\(year - $0 + 1)" }
         if let saved, !saved.isEmpty, !years.contains(saved) { years.append(saved) }
         return years

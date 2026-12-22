@@ -7,7 +7,23 @@ struct CurriculumSemesterTests
 {
     // MARK: - 学期标识
 
-    @Test("按日期推算学期，1 月仍属上一学年第一学期")
+    @Test("课表和学业共用一、二学期简称，保留本地存储格式")
+    func semesterTitles()
+    {
+        let first = CurriculumSemester(year: 2026, term: 1)
+        let second = CurriculumSemester(year: 2026, term: 2)
+        #expect(first.title == "2026-2027 第一学期")
+        #expect(second.title == "2026-2027 第二学期")
+        #expect(first.shortTitle == "26–27 一")
+        #expect(second.shortTitle == "26–27 二")
+        for semester in [first, second] {
+            let period = AcademicPeriod(year: semester.year, term: semester.term)
+            #expect(period.title == semester.shortTitle)
+            #expect(period.rawValue == semester.storageString)
+        }
+    }
+
+    @Test("按学校时区在 1 月 15 日和 8 月 15 日零点切换学期")
     func infersSemesterAtTermBoundaries()
     {
         let calendar = Calendar.school
@@ -16,13 +32,13 @@ struct CurriculumSemesterTests
             == CurriculumSemester(year: 2025, term: 1))
         #expect(CurriculumSemester.inferred(on: date(2025, 12, 31, calendar: calendar), calendar: calendar)
             == CurriculumSemester(year: 2025, term: 1))
-        #expect(CurriculumSemester.inferred(on: date(2026, 1, 15, calendar: calendar), calendar: calendar)
+        #expect(CurriculumSemester.inferred(on: date(2026, 1, 14, hour: 23, calendar: calendar), calendar: calendar)
             == CurriculumSemester(year: 2025, term: 1))
-        #expect(CurriculumSemester.inferred(on: date(2026, 2, 1, calendar: calendar), calendar: calendar)
+        #expect(CurriculumSemester.inferred(on: date(2026, 1, 15, hour: 0, calendar: calendar), calendar: calendar)
             == CurriculumSemester(year: 2025, term: 2))
-        #expect(CurriculumSemester.inferred(on: date(2026, 8, 31, calendar: calendar), calendar: calendar)
+        #expect(CurriculumSemester.inferred(on: date(2026, 8, 14, hour: 23, calendar: calendar), calendar: calendar)
             == CurriculumSemester(year: 2025, term: 2))
-        #expect(CurriculumSemester.inferred(on: date(2026, 9, 1, calendar: calendar), calendar: calendar)
+        #expect(CurriculumSemester.inferred(on: date(2026, 8, 15, hour: 0, calendar: calendar), calendar: calendar)
             == CurriculumSemester(year: 2026, term: 1))
     }
 
@@ -49,10 +65,10 @@ struct CurriculumSemesterTests
         }
         let seven = ["2023-1", "2023-2", "2024-1", "2024-2", "2025-1", "2025-2", "2026-1"]
         #expect(options(2026, 12, 19) == seven)
-        #expect(options(2027, 1, 31) == seven)
-        #expect(options(2027, 2, 1) == seven + ["2026-2"])
-        #expect(options(2027, 8, 31) == seven + ["2026-2"])
-        #expect(options(2027, 9, 1) == seven + ["2026-2", "2027-1"])
+        #expect(options(2027, 1, 14) == seven)
+        #expect(options(2027, 1, 15) == seven + ["2026-2"])
+        #expect(options(2027, 8, 14) == seven + ["2026-2"])
+        #expect(options(2027, 8, 15) == seven + ["2026-2", "2027-1"])
         for length in 2...5
         {
             let all = options(2030, 9, 1, duration: length)
@@ -74,7 +90,7 @@ struct CurriculumSemesterTests
         }
     }
 
-    @Test("变更学制只限制选择，保留缓存，手选历史学期不随日期跳动")
+    @Test("变更学制只限制选择，自动模式等待新学期开学日，手选历史学期不随日期跳动")
     func studyDurationChanges() throws
     {
         let suite = "CurriculumSemesterTests.\(UUID())"
@@ -94,15 +110,24 @@ struct CurriculumSemesterTests
         #expect(store.availableSemesters.count == 7)
         #expect(store.availableSemesters.first == fall)
         #expect(!store.setCurrentSemester(spring))
-        #expect(!store.setCurrentYear(2022))
-        #expect(store.setCurrentSemester(year: 2025, term: 2))
-        #expect(store.setCurrentYear(2026))
+        #expect(!store.setCurrentSemester(.init(year: 2022, term: 1)))
+        #expect(store.setCurrentSemester(.init(year: 2025, term: 2)))
+        #expect(store.setCurrentSemester(fall))
         #expect(store.currentSemester == fall)
         store.updateStudyPeriod(StudyPeriod(username: "2023XXX", duration: 2, date: today))
         #expect(store.currentSemester == CurriculumSemester(year: 2024, term: 2))
         #expect(store.isUsingAutomaticSemester)
         #expect(store.availableSemesters.count == 4)
+        // 自动模式不会只因日期进入新学期就切换，必须先导入并确认开学日期。
         store.updateStudyPeriod(StudyPeriod(username: "2023XXX", date: date(2027, 2, 1)))
+        #expect(store.currentSemester == CurriculumSemester(year: 2024, term: 2))
+        #expect(store.currentTimetable == nil)
+        #expect(store.replaceImportedCourses(
+            [makeCourse(id: "cached", name: "数学", term: "2026-12")],
+            for: spring,
+            semesterStart: date(2027, 2, 22),
+            source: .direct
+        ))
         #expect(store.currentSemester == spring)
         #expect(store.currentTimetable?.courses.first?.id == "cached")
         #expect(store.setCurrentSemester(fall))
@@ -240,7 +265,7 @@ struct CurriculumSemesterTests
 
         let firstStore = CurriculumStore(
             defaults: defaults,
-            now: { [self] in date(2026, 1, 15) },
+            now: { [self] in date(2026, 1, 14) },
             currentTimetableSync: { _, _, _ in }
         )
 
@@ -265,12 +290,235 @@ struct CurriculumSemesterTests
 
         let secondStore = CurriculumStore(
             defaults: defaults,
-            now: { [self] in date(2026, 1, 15) },
+            now: { [self] in date(2026, 1, 14) },
             currentTimetableSync: { _, _, _ in }
         )
         #expect(secondStore.semesters.map(\.semester) == [fall, spring])
         #expect(secondStore.timetable(for: fall)?.courses.count == 3)
         #expect(secondStore.timetable(for: spring)?.courses.count == 1)
+    }
+
+    @Test("首次迁移时手动课跟随唯一的学校学期，不由过早的开学日期拆开")
+    func migratesManualCourseWithSchoolCourses() throws
+    {
+        let suite = "CurriculumSemesterTests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let manual = makeCourse(id: "manual", name: "自习", isManual: true)
+        let imported = makeCourse(id: "math", name: "数学", term: "2026-3")
+        defaults.set(try JSONEncoder().encode([manual, imported]), forKey: PreferenceKey.legacyCourses)
+        let start = date(2026, 8, 10, hour: 0)
+        defaults.set(start.timeIntervalSince1970, forKey: PreferenceKey.semesterStartDateTimestamp)
+
+        let store = CurriculumStore(defaults: defaults, now: { self.date(2026, 8, 31) },
+                                    currentTimetableSync: { _, _, _ in })
+        #expect(store.semesters.count == 1)
+        #expect(store.currentTimetable?.courses == [imported, manual])
+        #expect(store.currentTimetable?.startDate == start)
+    }
+
+    @Test("修正 1.8 八月底错归的手动课和开学日，保留编辑、其他课程、提醒和原始备份")
+    func repairsAugustMigrationOnce() throws
+    {
+        let suite = "CurriculumSemesterTests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let spring = CurriculumSemester(year: 2025, term: 2)
+        let fall = CurriculumSemester(year: 2026, term: 1)
+        let start = date(2026, 8, 31, hour: 0)
+        let manual = makeCourse(id: "legacy", name: "手动课", isManual: true)
+        let imported = makeCourse(id: "math", name: "数学", term: "2026-1")
+        let removed = makeCourse(id: "removed", name: "已删除", isManual: true)
+        let backup = try JSONEncoder().encode([manual, imported, removed])
+        defaults.set(backup, forKey: PreferenceKey.legacyCourses)
+        let edited = makeCourse(id: "legacy", name: "手动课", day: 4, weeks: [2, 4], isManual: true,
+                                shortName: "自习", customColorHex: "#123456", priority: 1)
+        let other = makeCourse(id: "later", name: "之前新加的课", isManual: true)
+        let tables = [
+            SemesterTimetable(semester: spring, startDate: start, courses: [edited, other]),
+            SemesterTimetable(semester: fall, courses: [imported], importSource: .direct),
+        ]
+        defaults.set(try JSONEncoder().encode(tables), forKey: CurriculumStore.storageKey)
+        defaults.set(true, forKey: CurriculumStore.legacyMigrationKey)
+        let reminders = CurriculumNotificationManager.shared
+        for id in [manual.id, other.id] {
+            reminders.toggleReminder(for: id, in: spring, enabled: true, defaults: defaults)
+        }
+
+        let store = CurriculumStore(defaults: defaults, now: { self.date(2026, 12, 22) },
+                                    currentTimetableSync: { _, _, _ in })
+        #expect(store.timetable(for: spring)?.courses == [other])
+        #expect(store.timetable(for: spring)?.startDate == nil)
+        #expect(store.currentTimetable?.courses == [imported, edited])
+        #expect(store.currentTimetable?.startDate == start)
+        #expect(store.currentTimetable?.importSource == .direct)
+        #expect(reminders.isReminderEnabled(for: manual.id, in: fall, defaults: defaults))
+        #expect(!reminders.isReminderEnabled(for: manual.id, in: spring, defaults: defaults))
+        #expect(reminders.isReminderEnabled(for: other.id, in: spring, defaults: defaults))
+        #expect(defaults.data(forKey: PreferenceKey.legacyCourses) == backup)
+
+        let restored = CurriculumStore(defaults: defaults, currentTimetableSync: { _, _, _ in })
+        #expect(restored.semesters == store.semesters)
+    }
+
+    @Test("只有手动课程的旧表也能按一月开学日纠正，不覆盖目标学期已确认的日期")
+    func repairsJanuaryMigrationWithoutImportedCourses() throws
+    {
+        let suite = "CurriculumSemesterTests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let manual = makeCourse(id: "winter", name: "实验", isManual: true)
+        let confirmed = date(2027, 2, 22, hour: 0)
+        let tables = [
+            SemesterTimetable(year: 2026, term: 1, startDate: date(2027, 1, 25, hour: 0), courses: [manual]),
+            SemesterTimetable(year: 2026, term: 2, startDate: confirmed),
+        ]
+        defaults.set(try JSONEncoder().encode([manual]), forKey: PreferenceKey.legacyCourses)
+        defaults.set(try JSONEncoder().encode(tables), forKey: CurriculumStore.storageKey)
+        defaults.set(true, forKey: CurriculumStore.legacyMigrationKey)
+        let store = CurriculumStore(defaults: defaults, now: { self.date(2027, 1, 25) },
+                                    currentTimetableSync: { _, _, _ in })
+        #expect(store.currentTimetable?.courses == [manual])
+        #expect(store.currentTimetable?.startDate == confirmed)
+        #expect(store.timetable(for: tables[0].semester)?.courses.isEmpty == true)
+    }
+
+    @Test("已补录同名同时段课程时保留双方记录，删除补录后重启也不再自动移动")
+    func leavesRecreatedCourseAlone() throws
+    {
+        let suite = "CurriculumSemesterTests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let original = makeCourse(id: "original", name: "实验", isManual: true)
+        let recreated = makeCourse(id: "recreated", name: "实验", isManual: true)
+        let tables = [
+            SemesterTimetable(year: 2025, term: 2, startDate: date(2026, 8, 31), courses: [original]),
+            SemesterTimetable(year: 2026, term: 1, courses: [recreated]),
+        ]
+        defaults.set(try JSONEncoder().encode([original]), forKey: PreferenceKey.legacyCourses)
+        defaults.set(try JSONEncoder().encode(tables), forKey: CurriculumStore.storageKey)
+        defaults.set(true, forKey: CurriculumStore.legacyMigrationKey)
+        let store = CurriculumStore(defaults: defaults, now: { self.date(2026, 12, 22) },
+                                    currentTimetableSync: { _, _, _ in })
+        #expect(store.semesters == tables)
+        let group = try #require([original].groupedForCourseManagement().first)
+        #expect(throws: CurriculumStore.CourseEditError.duplicate) {
+            try store.saveCourseGroup(group.courses, replacing: group, from: tables[0].semester, to: tables[1].semester)
+        }
+        #expect(store.semesters == tables)
+        #expect(store.saveCourses([], for: tables[1].semester))
+        let restored = CurriculumStore(defaults: defaults, currentTimetableSync: { _, _, _ in })
+        #expect(restored.semesters == store.semesters)
+    }
+
+    @Test("无法自动判断时可手动移回整门课，其他学期和学校课程不受影响")
+    func movesManualGroupWithReminders() throws
+    {
+        let suite = "CurriculumSemesterTests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let spring = CurriculumSemester(year: 2025, term: 2)
+        let fall = CurriculumSemester(year: 2026, term: 1)
+        let a = makeCourse(id: "A", name: "实验", day: 1, isManual: true)
+        let b = makeCourse(id: "B", name: "实验", day: 3, isManual: true)
+        let school = makeCourse(id: "school", name: "英语", term: "2025-2")
+        let original = [school, b, a]
+        let saved = [SemesterTimetable(semester: spring, courses: original)]
+        defaults.set(try JSONEncoder().encode(saved), forKey: CurriculumStore.storageKey)
+        var syncCount = 0
+        let store = CurriculumStore(defaults: defaults, now: { self.date(2026, 12, 22) },
+                                    currentTimetableSync: { _, _, _ in syncCount += 1 })
+        let reminders = CurriculumNotificationManager.shared
+        reminders.toggleReminder(for: a.id, in: spring, enabled: true, defaults: defaults)
+        let group = try #require([a, b].groupedForCourseManagement().first)
+        let schoolGroup = try #require([school].groupedForCourseManagement().first)
+        #expect(throws: CurriculumStore.CourseEditError.locked) {
+            try store.saveCourseGroup(schoolGroup.courses, replacing: schoolGroup, from: spring, to: fall)
+        }
+        try store.saveCourseGroup(group.courses, replacing: group, from: spring, to: fall)
+        #expect(throws: CurriculumStore.CourseEditError.changed) {
+            try store.saveCourseGroup(group.courses, replacing: group, from: spring, to: fall)
+        }
+        #expect(store.timetable(for: spring)?.courses == [school])
+        #expect(store.currentTimetable?.courses.map(\.id) == [a.id, b.id])
+        #expect(store.currentTimetable?.courses.allSatisfy { $0.term == "2026-1" } == true)
+        #expect(syncCount == 1)
+        #expect(reminders.isReminderEnabled(for: a.id, in: fall, defaults: defaults))
+        #expect(!reminders.isReminderEnabled(for: b.id, in: fall, defaults: defaults))
+        #expect(!reminders.isReminderEnabled(for: a.id, in: spring, defaults: defaults))
+        let restored = CurriculumStore(defaults: defaults, currentTimetableSync: { _, _, _ in })
+        #expect(restored.semesters == store.semesters)
+    }
+
+    @Test("从当前学期新建到历史学期，写入对应学期码，校内同名课仍单独锁定")
+    func createsManualCourseInChosenSemester() throws
+    {
+        let suite = "CurriculumSemesterTests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var syncCount = 0
+        let store = CurriculumStore(defaults: defaults, now: { self.date(2026, 12, 22) },
+                                    currentTimetableSync: { _, _, _ in syncCount += 1 })
+        let original = store.currentSemester
+        let destination = CurriculumSemester(year: 2025, term: 2)
+        let school = makeCourse(id: "school", name: "实验", term: "2025-12")
+        let manual = makeCourse(id: "manual", name: "实验", day: 3, isManual: true)
+        #expect(store.replaceImportedCourses([school], for: destination, semesterStart: date(2026, 2, 23), source: .direct))
+        try store.saveCourseGroup([manual], replacing: nil, from: original, to: destination)
+        let table = try #require(store.timetable(for: destination))
+        #expect(table.courses.last?.term == "2025-2")
+        #expect(table.courses.groupedForCourseManagement().count == 2)
+        #expect(table.courses.first == school)
+        #expect(table.importSource == .direct)
+        #expect(table.startDate == date(2026, 2, 23, hour: 0))
+        #expect(store.currentSemester == original)
+        #expect(store.currentTimetable == nil)
+        #expect(syncCount == 0)
+        #expect(throws: CurriculumStore.CourseEditError.unavailable) {
+            try store.saveCourseGroup([manual], replacing: nil, from: original, to: .init(year: 2027, term: 1))
+        }
+        let restored = CurriculumStore(defaults: defaults, currentTimetableSync: { _, _, _ in })
+        #expect(restored.semesters == [table])
+    }
+
+    @Test("编辑时移动到另一历史学期，保存新周次和新增时段，提醒只随保留的时段移动")
+    func editsAndMovesBetweenHistoricalSemesters() throws
+    {
+        let suite = "CurriculumSemesterTests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = CurriculumStore(defaults: defaults, now: { self.date(2026, 12, 22) },
+                                    currentTimetableSync: { _, _, _ in Issue.record("历史课表不应刷新当前课表") })
+        let source = CurriculumSemester(year: 2025, term: 2)
+        let target = CurriculumSemester(year: 2024, term: 1)
+        let a = makeCourse(id: "keep", name: "实验", day: 1, term: "2025-2", isManual: true)
+        let b = makeCourse(id: "drop", name: "实验", day: 2, term: "2025-2", isManual: true)
+        let old = try #require([a, b].groupedForCourseManagement().first)
+        let edited = makeCourse(id: "keep", name: "实验课", day: 4, weeks: [3, 5], term: "2025-2",
+                                isManual: true, customColorHex: "#112233")
+        let extra = makeCourse(id: "extra", name: "实验课", day: 6, weeks: [10], isManual: true)
+        let reminder = CurriculumNotificationManager.shared
+        #expect(store.saveCourses([a, b], for: source, semesterStart: date(2026, 2, 23)))
+        for slot in [a, b] {
+            reminder.toggleReminder(for: slot.id, in: source, enabled: true, defaults: defaults)
+        }
+        try store.saveCourseGroup([edited, extra], replacing: old, from: source, to: target)
+        let moved = try #require(store.timetable(for: target))
+        #expect(moved.courses.map(\.term) == ["2024-1", "2024-1"])
+        #expect(moved.courses.first?.weekList == [3, 5])
+        #expect(moved.courses.first?.customColorHex == "#112233")
+        #expect(moved.startDate == nil)
+        #expect(store.timetable(for: source)?.startDate == date(2026, 2, 23, hour: 0))
+        #expect(store.timetable(for: source)?.courses.isEmpty == true)
+        #expect(reminder.isReminderEnabled(for: a.id, in: target, defaults: defaults))
+        #expect(!reminder.isReminderEnabled(for: b.id, in: source, defaults: defaults))
+        #expect(!reminder.isReminderEnabled(for: b.id, in: target, defaults: defaults))
+        #expect(!reminder.isReminderEnabled(for: extra.id, in: target, defaults: defaults))
+
+        let group = try #require(moved.courses.groupedForCourseManagement().first)
+        try store.saveCourseGroup([], replacing: group, from: target, to: target)
+        #expect(store.timetable(for: target)?.courses.isEmpty == true)
+        #expect(!reminder.isReminderEnabled(for: a.id, in: target, defaults: defaults))
     }
 
     @Test("旧课表学期无法确认时保留原数据，不猜测归档")
@@ -290,7 +538,7 @@ struct CurriculumSemesterTests
 
         let store = CurriculumStore(
             defaults: defaults,
-            now: { [self] in date(2026, 1, 15) },
+            now: { [self] in date(2026, 1, 14) },
             currentTimetableSync: { _, _, _ in }
         )
 
@@ -308,14 +556,71 @@ struct CurriculumSemesterTests
         #expect(defaults.bool(forKey: CurriculumStore.legacyMigrationKey))
     }
 
-    @Test("旧版过时的手选当前学期升级后一次性恢复按日期自动")
-    func rebasesStaleManualSemesterFromOldVersion() throws
+    @Test("待确认旧课表在导入新课表后仍持久化，重启可继续归档")
+    func persistsPendingLegacyTimetableAfterImport() throws
+    {
+        let suite = "CurriculumSemesterTests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let old = makeCourse(id: "old", name: "旧课", isManual: true)
+        defaults.set(try JSONEncoder().encode([old]), forKey: PreferenceKey.legacyCourses)
+
+        let store = CurriculumStore(
+            defaults: defaults,
+            now: { self.date(2026, 12, 22) },
+            currentTimetableSync: { _, _, _ in }
+        )
+        #expect(store.pendingLegacyTimetable?.courses == [old])
+
+        let imported = makeCourse(id: "new", name: "新课", term: "2026-1")
+        let fall = CurriculumSemester(year: 2026, term: 1)
+        #expect(store.replaceImportedCourses([imported], for: fall, semesterStart: nil, source: .direct))
+
+        let restored = CurriculumStore(
+            defaults: defaults,
+            now: { self.date(2026, 12, 22) },
+            currentTimetableSync: { _, _, _ in }
+        )
+        #expect(restored.pendingLegacyTimetable?.courses == [old])
+        #expect(restored.timetable(for: fall)?.courses == [imported])
+        #expect(restored.confirmPendingLegacyTimetable(in: CurriculumSemester(year: 2025, term: 2)))
+        #expect(restored.pendingLegacyTimetable == nil)
+    }
+
+    @Test("课表存档无法解码时，导入不会覆盖原始数据")
+    func preservesUnreadableTimetableArchive() throws
+    {
+        let suite = "CurriculumSemesterTests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let original = Data(#"[{"year":2026,"term":1,"courses":[]}]"#.utf8)
+        defaults.set(original, forKey: CurriculumStore.storageKey)
+        let store = CurriculumStore(
+            defaults: defaults,
+            migrateLegacy: false,
+            now: { self.date(2026, 12, 22) },
+            currentTimetableSync: { _, _, _ in }
+        )
+
+        #expect(!store.replaceImportedCourses(
+            [makeCourse(id: "new", name: "新课", term: "2026-1")],
+            for: CurriculumSemester(year: 2026, term: 1),
+            semesterStart: nil,
+            source: .direct
+        ))
+        #expect(defaults.data(forKey: CurriculumStore.storageKey) == original)
+    }
+
+    @Test("手动选择的历史学期重启后仍保持，不因日期自动改动")
+    func keepsManuallySelectedSemesterAfterRestart() throws
     {
         let suite = "CurriculumSemesterTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
 
-        // 模拟旧版本留下的手选 2025-2026 第一学期，而日期已经进入 2026-2027 第一学期。
+        // 手动选择 2025-2026 第一学期，日期已经进入 2026-2027 第一学期。
         defaults.set(2025, forKey: PreferenceKey.curriculumCurrentYear)
         defaults.set(1, forKey: PreferenceKey.curriculumCurrentTerm)
 
@@ -325,13 +630,13 @@ struct CurriculumSemesterTests
             now: { [self] in date(2026, 12, 19) },
             currentTimetableSync: { _, _, _ in }
         )
-        #expect(store.currentSemester == CurriculumSemester(year: 2026, term: 1))
-        #expect(store.isUsingAutomaticSemester)
-        #expect(defaults.object(forKey: PreferenceKey.curriculumCurrentYear) == nil)
-        #expect(defaults.object(forKey: PreferenceKey.curriculumCurrentTerm) == nil)
+        #expect(store.currentSemester == CurriculumSemester(year: 2025, term: 1))
+        #expect(!store.isUsingAutomaticSemester)
+        #expect(defaults.object(forKey: PreferenceKey.curriculumCurrentYear) as? Int == 2025)
+        #expect(defaults.object(forKey: PreferenceKey.curriculumCurrentTerm) as? Int == 1)
 
-        // 这次迁移只做一次；之后用户主动手选旧学期，重启仍会保留。
-        #expect(store.setCurrentSemester(year: 2025, term: 1))
+        // 用户主动选择旧学期后，重启仍会保留。
+        #expect(store.setCurrentSemester(.init(year: 2025, term: 1)))
         let restoredStore = CurriculumStore(
             defaults: defaults,
             migrateLegacy: false,
@@ -362,7 +667,7 @@ struct CurriculumSemesterTests
 
         store.saveCourses([makeCourse(id: "fall", name: "高等数学", term: "2025-3")], for: fall)
         store.saveCourses([makeCourse(id: "spring", name: "大学物理", term: "2025-12")], for: spring)
-        #expect(store.setCurrentSemester(year: 2025, term: 2))
+        #expect(store.setCurrentSemester(spring))
 
         let restoredStore = CurriculumStore(
             defaults: defaults,
@@ -371,8 +676,7 @@ struct CurriculumSemesterTests
             currentTimetableSync: { _, _, _ in }
         )
         #expect(restoredStore.semesters == store.semesters)
-        #expect(restoredStore.currentYear == 2025)
-        #expect(restoredStore.currentTerm == 2)
+        #expect(restoredStore.currentSemester == spring)
         #expect(!restoredStore.isUsingAutomaticSemester)
         #expect(restoredStore.currentTimetable?.semester == spring)
         #expect(restoredStore.currentTimetable?.courses.map(\.id) == ["spring"])
@@ -415,14 +719,14 @@ struct CurriculumSemesterTests
         )
         calls.removeAll()
 
-        #expect(store.setCurrentSemester(year: 2025, term: 2))
+        #expect(store.setCurrentSemester(spring))
         let springCall = try #require(calls.last)
         #expect(springCall.semester == spring)
         #expect(springCall.timetable?.courses.map(\.id) == ["spring-course"])
         #expect(springCall.resetWeek)
 
         calls.removeAll()
-        #expect(store.setCurrentSemester(year: 2026, term: 1))
+        #expect(store.setCurrentSemester(empty))
         let emptyCall = try #require(calls.last)
         #expect(emptyCall.semester == empty)
         #expect(emptyCall.timetable == nil)
@@ -430,7 +734,7 @@ struct CurriculumSemesterTests
 
         // 学期只能是 1 或 2；非法切换不能改动当前学期或触发联动。
         calls.removeAll()
-        #expect(store.setCurrentSemester(year: 2025, term: 3) == false)
+        #expect(store.setCurrentSemester(.init(year: 2025, term: 3)) == false)
         #expect(calls.isEmpty)
         #expect(store.currentSemester == empty)
 
@@ -445,8 +749,8 @@ struct CurriculumSemesterTests
         #expect(calls.last?.resetWeek == false)
     }
 
-    @Test("切换当前学年保留当前上下学期并立即刷新依赖项")
-    func switchingCurrentYearPreservesTerm() throws
+    @Test("设置一次选定完整学期，跨学年不沿用旧学期，联动只刷新一次")
+    func selectsWholeSemester() throws
     {
         let suite = "CurriculumSemesterTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -462,14 +766,14 @@ struct CurriculumSemesterTests
             }
         )
         #expect(store.currentSemester == CurriculumSemester(year: 2026, term: 1))
-        #expect(store.setCurrentSemester(year: 2025, term: 2))
+        #expect(store.setCurrentSemester(.init(year: 2025, term: 2)))
 
         calls.removeAll()
-        let previousTerm = CurriculumSemester(year: 2024, term: 2)
-        #expect(store.setCurrentYear(2024))
+        let previousTerm = CurriculumSemester(year: 2024, term: 1)
+        #expect(store.setCurrentSemester(previousTerm))
         #expect(store.currentSemester == previousTerm)
-        #expect(store.currentYear == 2024)
-        #expect(store.currentTerm == 2)
+        #expect(store.manualSemester == previousTerm)
+        #expect(calls.count == 1)
         #expect(!store.isUsingAutomaticSemester)
 
         let call = try #require(calls.last)
@@ -478,7 +782,7 @@ struct CurriculumSemesterTests
         #expect(call.resetWeek)
 
         calls.removeAll()
-        #expect(store.setCurrentYear(1800) == false)
+        #expect(!store.setCurrentSemester(.init(year: 1800, term: 1)))
         #expect(store.currentSemester == previousTerm)
         #expect(calls.isEmpty)
 
@@ -492,7 +796,84 @@ struct CurriculumSemesterTests
         #expect(!restoredStore.isUsingAutomaticSemester)
     }
 
-    @Test("重导保留手动课程和可匹配的简称颜色优先级，已有开学日优先")
+    @Test("补录和修改开学日期只更新管理学期，保留手选的当前学期")
+    func editManagedStartDate() throws
+    {
+        let suite = "CurriculumSemesterTests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = CurriculumStore(defaults: defaults, now: { self.date(2026, 10, 1) },
+                                    currentTimetableSync: { _, _, _ in })
+        let current = CurriculumSemester(year: 2026, term: 1)
+        let managed = CurriculumSemester(year: 2025, term: 2)
+        #expect(store.setCurrentSemester(current))
+        #expect(store.saveSemesterStartDate(date(2026, 8, 31), for: current))
+        #expect(store.timetable(for: managed)?.startDate == nil)
+        #expect(store.saveSemesterStartDate(date(2026, 2, 23), for: managed))
+        #expect(store.saveSemesterStartDate(date(2026, 3, 4), for: managed))
+        #expect(store.timetable(for: managed)?.startDate == date(2026, 3, 2, hour: 0))
+        #expect(store.currentSemester == current)
+        #expect(store.currentTimetable?.startDate == date(2026, 8, 31, hour: 0))
+    }
+
+    @Test("开放新学期后恢复自动，尚未导入时沿用原学期，确认开学日后立即切换")
+    func automaticSelectionNeedsTimetableAndDate() throws
+    {
+        let suite = "CurriculumSemesterTests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let fall = CurriculumSemester(year: 2026, term: 1)
+        let spring = CurriculumSemester(year: 2026, term: 2)
+        var updates: [CurriculumSemester] = []
+        let store = CurriculumStore(defaults: defaults, now: { self.date(2027, 1, 14) },
+                                    currentTimetableSync: { semester, _, _ in updates.append(semester) })
+        #expect(store.setCurrentSemester(.init(year: 2025, term: 1)))
+        store.updateStudyPeriod(StudyPeriod(username: "2023XXX", date: date(2027, 1, 15)))
+        #expect(store.availableSemesters.first == spring)
+        #expect(store.automaticSemester == fall)
+        store.useAutomaticSemester()
+        #expect(store.manualSemester == nil)
+        #expect(store.currentSemester == fall)
+        updates.removeAll()
+        #expect(store.saveSemesterStartDate(date(2027, 2, 22), for: spring))
+        #expect(store.currentSemester == fall)
+        #expect(updates.isEmpty)
+        let math = makeCourse(id: "math", name: "数学", term: "2026-2")
+        #expect(store.replaceImportedCourses([math], for: spring, semesterStart: nil, source: .direct))
+        #expect(store.currentSemester == spring)
+        #expect(updates == [spring])
+    }
+
+    @Test("手选学期时导入新课表不改变当前页联动，恢复自动后启用已准备好的学期")
+    func manualSelectionSurvivesImport() throws
+    {
+        let suite = "CurriculumSemesterTests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var updates: [CurriculumSemester] = []
+        let store = CurriculumStore(defaults: defaults, now: { self.date(2026, 8, 14) },
+                                    currentTimetableSync: { semester, _, _ in updates.append(semester) })
+        let spring = CurriculumSemester(year: 2025, term: 2)
+        let fall = CurriculumSemester(year: 2026, term: 1)
+        #expect(store.setCurrentSemester(spring))
+        updates.removeAll()
+        store.updateStudyPeriod(StudyPeriod(username: "2023XXX", date: date(2026, 8, 15)))
+        let math = makeCourse(id: "math", name: "数学", term: "2026-1")
+        #expect(store.replaceImportedCourses([math], for: fall, semesterStart: nil, source: .direct))
+        #expect(store.automaticSemester == spring)
+        #expect(store.saveSemesterStartDate(date(2026, 8, 31), for: fall))
+        #expect(store.currentSemester == spring)
+        #expect(store.automaticSemester == fall)
+        #expect(updates.isEmpty)
+        let restored = CurriculumStore(defaults: defaults, now: { self.date(2026, 8, 16) },
+                                       currentTimetableSync: { semester, _, _ in updates.append(semester) })
+        #expect(restored.manualSemester == spring)
+        restored.useAutomaticSemester()
+        #expect(restored.currentSemester == fall)
+        #expect(updates == [fall])
+    }
+
+    @Test("重导保留手动课程和可匹配的简称颜色优先级，学校最新开学日优先")
     func reimportPreservesManualAndMetadata() throws
     {
         let suite = "CurriculumSemesterTests.\(UUID().uuidString)"
@@ -541,7 +922,7 @@ struct CurriculumSemesterTests
         #expect(timetable.courses.first { $0.id == "new-imported" }?.customColorHex == "#123456")
         #expect(timetable.courses.first { $0.id == "new-imported" }?.priority == 1)
         #expect(timetable.courses.first { $0.id == "new-imported" }?.assessmentMethod == "考试")
-        #expect(timetable.startDate == date(2026, 2, 23, hour: 0))
+        #expect(timetable.startDate == date(2026, 3, 2, hour: 0))
         #expect(timetable.importSource == .direct)
         #expect(timetable.importedAt != nil)
 

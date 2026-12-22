@@ -15,7 +15,8 @@ xcrun swiftc -parse-as-library -swift-version 5 -D V3_OFFLINE_TESTS \
   shishanyouni/Core/Networking/NetworkService.swift \
   shishanyouni/Core/Storage/KeychainHelper.swift \
   shishanyouni/Core/Theme/{AdaptiveColors,Color+Hex,PaletteTheme,CoursePalette}.swift \
-  shishanyouni/Curriculum/Models/{TeachingWeek,CurriculumClassSchedule}.swift \
+  shishanyouni/User/Account/Models/StudyPeriod.swift \
+  shishanyouni/Curriculum/Models/{TeachingWeek,CurriculumClassSchedule,CurriculumSemester}.swift \
   shishanyouni/Curriculum/Models/CurriculumAPIModels.swift \
   shishanyouni/Curriculum/Models/CurriculumModels.swift \
   shishanyouni/Curriculum/Service/CurriculumWeekParser.swift \

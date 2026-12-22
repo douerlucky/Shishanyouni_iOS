@@ -22,16 +22,39 @@ struct AcademicView: View
     {
         let academic = user.visibleAcademic
         let sections = academic.sections(for: page, year: period?.year, term: period?.term, search: keyword)
-        VStack(spacing: 12)
-        {
-            Picker("学业", selection: Binding(get: { page }, set: { page = $0; focusedID = nil }))
+        ScrollViewReader
+        { proxy in
+            ScrollView
             {
-                ForEach(AcademicQueryKind.allCases, id: \.self) { Text($0.title) }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal)
+                VStack(spacing: 12) {
+                    Picker("学业", selection: Binding(get: { page }, set: { page = $0; focusedID = nil }))
+                    {
+                        ForEach(AcademicQueryKind.allCases, id: \.self) { Text($0.title) }
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal)
 
-            results(sections, lastImport: academic.lastQuery(kind: page, year: period?.year, term: period?.term))
+                    if let lastImport = academic.lastQuery(kind: page, year: period?.year, term: period?.term) {
+                        Text("最近导入 \(lastImport.formatted(.dateTime.year().month().day().hour().minute()))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    results(sections)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 24)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .id(keyword)
+            .id(period)
+            .task(id: focusedID)
+            {
+                guard let focusedID else { return }
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                proxy.scrollTo(focusedID.uuidString, anchor: .center)
+            }
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("学业")
@@ -107,7 +130,7 @@ struct AcademicView: View
 
     private var periodMenu: some View
     {
-        Menu
+        Menu(period?.title ?? "全部学期")
         {
             Picker("学期", selection: Binding(get: { period }, set: { period = $0; focusedID = nil }))
             {
@@ -118,59 +141,26 @@ struct AcademicView: View
                 }
             }
             .pickerStyle(.inline)
-        } label: {
-            HStack(spacing: 4) {
-                Text(period?.title ?? "全部学期")
-                Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
-            }
-            .font(.subheadline.weight(.medium))
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
         }
+        .menuIndicator(.visible)
         .accessibilityLabel("筛选学期")
         .accessibilityValue(period?.title ?? "全部学期")
     }
 
-    private func results(_ sections: [AcademicSection], lastImport: Date?) -> some View
+    @ViewBuilder
+    private func results(_ sections: [AcademicSection]) -> some View
     {
-        ScrollViewReader
-        { proxy in
-            ScrollView
-            {
-                VStack(spacing: 12) {
-                    if let lastImport {
-                        Text("最近导入 \(lastImport.formatted(.dateTime.year().month().day().hour().minute()))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    if sections.isEmpty {
-                        if keyword.isEmpty { emptyState }
-                        else { ContentUnavailableView.search(text: keyword) }
-                    } else if page == .exam {
-                        examResults(sections)
-                    } else {
-                        GradeResults(sections: sections, grouped: period == nil, actionError: $actionError,
-                                     focusedID: focusedID, searching: !keyword.isEmpty) { record in
-                            recordActions(.grade(record))
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.bottom, 24)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .id(keyword)
-            .id(period)
-            .task(id: focusedID)
-            {
-                guard let focusedID else { return }
-                await Task.yield()
-                guard !Task.isCancelled else { return }
-                proxy.scrollTo(focusedID.uuidString, anchor: .center)
+        if sections.isEmpty {
+            if keyword.isEmpty { emptyState }
+            else { ContentUnavailableView.search(text: keyword) }
+        } else if page == .exam {
+            examResults(sections)
+        } else {
+            GradeResults(sections: sections, grouped: period == nil, actionError: $actionError,
+                         focusedID: focusedID, searching: !keyword.isEmpty) { record in
+                recordActions(.grade(record))
             }
         }
-        .id(page)
     }
 
     private func examResults(_ sections: [AcademicSection]) -> some View

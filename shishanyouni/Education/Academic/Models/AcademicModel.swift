@@ -134,7 +134,7 @@ struct AcademicRecord: Identifiable, Codable
     let id: UUID
     var name: String             // 课程名称 kcmc
     var year: Int                // 学年起始年份
-    var term: Int                // 1 上学期，2 下学期
+    var term: Int                // 1 第一学期，2 第二学期
     var kind: AcademicKind       // 校内课程、其他考试
 
     var courseCode: String?      // 课程号 kch

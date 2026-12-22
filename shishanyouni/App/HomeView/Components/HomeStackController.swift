@@ -7,7 +7,10 @@ final class HomeStackController: UIViewController, UIGestureRecognizerDelegate
 {
     let favorites = UIHostingController(rootView: AnyView(EmptyView()))
     let catalog = UIHostingController(rootView: AnyView(EmptyView()))
-    weak var favoritesScrollView: UIScrollView?
+    weak var favoritesScrollView: UIScrollView? {
+        // 首页有两层滚动视图，导航栏跟随常用功能页，避免误选下方的全部功能面板。
+        didSet { setContentScrollView(favoritesScrollView, for: .top) }
+    }
     weak var catalogScrollView: UIScrollView?
 
     var onProgressChanged: ((CGFloat) -> Void)?
@@ -315,6 +318,7 @@ final class HomeStackController: UIViewController, UIGestureRecognizerDelegate
 
     func dismantle()
     {
+        favoritesScrollView = nil
         onProgressChanged = nil
         finishImmediately()
     }

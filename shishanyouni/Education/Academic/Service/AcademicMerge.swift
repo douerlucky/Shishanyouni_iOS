@@ -24,7 +24,11 @@ extension Academic
             }
             record.supplement(code: code, classID: classID, credits: exam.xf)
             // 课程归属明确时，学校调整考场属于一次更新。旧排考缺少标识时仍要核对考场。
-            if let previous = record.exams.firstIndex(where: { $0.sameSession(as: exam, checkRoom: match == nil) }) {
+            // 若时间变更，只有同一课程下唯一的同类型场次才可判定为改期，
+            // 多场同类型考试保留原记录，避免把补考误合并。
+            let previousIndex = record.exams.firstIndex(where: { $0.sameSession(as: exam, checkRoom: match == nil) })
+                ?? rescheduledSessionIndex(for: exam, in: record.exams)
+            if let previous = previousIndex {
                 let old = record.exams[previous]
                 exam.localID = old.localID
                 exam.isPinned = old.isPinned
@@ -247,6 +251,21 @@ private extension AcademicRecord
         courseCode = courseCode ?? code
         teachingClassID = teachingClassID ?? classID
         if let text = clean(credits), let value = Double(text), value.isFinite { self.credits = value }
+    }
+}
+
+private extension Academic
+{
+    func rescheduledSessionIndex(for exam: Exam, in exams: [Exam]) -> Int?
+    {
+        let candidates = exams.indices.filter { index in
+            let old = exams[index]
+            guard clean(old.type) == clean(exam.type) else { return false }
+            if let oldCode = clean(old.kch), let newCode = clean(exam.kch), oldCode != newCode { return false }
+            if let oldClass = clean(old.jxb_id), let newClass = clean(exam.jxb_id), oldClass != newClass { return false }
+            return true
+        }
+        return candidates.count == 1 ? candidates.first : nil
     }
 }
 

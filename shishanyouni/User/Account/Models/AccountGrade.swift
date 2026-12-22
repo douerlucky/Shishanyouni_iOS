@@ -9,7 +9,7 @@ enum AccountGrade
     {
         guard username.count >= 8, username.allSatisfy(\.isNumber),
               let enrollmentYear = Int(username.prefix(4)), (2000...2100).contains(enrollmentYear) else { return nil }
-        let level = StudyPeriod.currentSemester(on: date, calendar: calendar).year - enrollmentYear + 1
+        let level = StudyPeriod.academicYear(on: date, calendar: calendar) - enrollmentYear + 1
         return (1...titles.count).contains(level) ? titles[level - 1] : nil
     }
 }

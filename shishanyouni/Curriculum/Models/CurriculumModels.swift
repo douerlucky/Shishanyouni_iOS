@@ -42,7 +42,7 @@ struct Course: TimetableSlot, Codable, Equatable
     let weekList: [Int]
     /// 仅用于展示的周次文本。
     let weeks: String?
-    let term: String?
+    var term: String?
     var colorRandom: Int
     var customColorHex: String?
     var isManual: Bool
@@ -185,7 +185,7 @@ enum CurriculumError: LocalizedError
 
 // MARK: - 所有课程页的展示分组
 
-/// 同一门课的判断依据：类型、名称、教室、老师、学期。
+/// 同名的手动课和学校课分开编辑，避免学校课的学期锁误锁手动课。
 /// 底层 Course 仍是一条时间段记录；这里只用于“所有课程”页面合并展示。
 struct CourseGroupKey: Hashable
 {
@@ -193,6 +193,7 @@ struct CourseGroupKey: Hashable
     let room: String
     let teacher: String
     let term: String
+    let isManual: Bool
     let courseType: CurriculumCourseType
 
     init(course: Course)
@@ -201,19 +202,10 @@ struct CourseGroupKey: Hashable
         room = Self.normalized(course.room)
         teacher = Self.normalized(course.teacher)
         courseType = course.courseType
+        isManual = course.isManual
 
-        // 旧课表可能是 2025-12，新导入是 2025-2。仅统一分组依据，保留原始 ID。
         let raw = Self.normalized(course.term)
-        let parts = raw.split(separator: "-", omittingEmptySubsequences: false)
-        if parts.count == 2, parts[0].count == 4, Int(parts[0]) != nil,
-           let localTerm = SchoolDirectAPI.localTerm(from: String(parts[1]))
-        {
-            term = "\(parts[0])-\(localTerm)"
-        }
-        else
-        {
-            term = raw
-        }
+        term = CurriculumSemester(legacyTerm: raw)?.storageString ?? raw
     }
 
     private static func normalized(_ value: String?) -> String
@@ -237,6 +229,7 @@ struct CourseGroup: Identifiable
     let teacher: String?
     let courses: [Course]
 
+    var isManual: Bool { id.isManual }
     var courseType: CurriculumCourseType { id.courseType }
     var representative: Course { courses[0] }
     var displayName: String { representative.displayName }

@@ -27,8 +27,8 @@ struct CurriculumImportView: View
     @EnvironmentObject private var user: User
     @EnvironmentObject private var curriculumStore: CurriculumStore
 
-    /// 导入成功后回报目标学期与导入来源提供的开学日期。
-    let onImported: (CurriculumSemester, Date?) -> Void
+    /// 管理页跟随最后成功导入的学期。
+    let onImported: (CurriculumSemester) -> Void
 
     @AppStorage(PreferenceKey.curriculumImportSource) private var importSourceRawValue = CurriculumImportSource.shishanyouni.rawValue
     @State private var scope: CurriculumImportScope = .single
@@ -38,6 +38,7 @@ struct CurriculumImportView: View
     @State private var resultMessage = ""
     @State private var importedSemesters: [CurriculumSemester] = []
     @State private var importedCourseIDsBySemester: [CurriculumSemester: Set<String>] = [:]
+    @State private var updatedStartDates: [String] = []
     @State private var importTask: Task<Void, Never>?
     @State private var showAssessmentOffer = false
     @State private var showImportNotice = false
@@ -50,7 +51,7 @@ struct CurriculumImportView: View
     @State private var codeContinuation: CheckedContinuation<String?, Never>?
     @State private var pendingMFACode: String?
 
-    init(initialSemester: CurriculumSemester, onImported: @escaping (CurriculumSemester, Date?) -> Void)
+    init(initialSemester: CurriculumSemester, onImported: @escaping (CurriculumSemester) -> Void)
     {
         self.onImported = onImported
         _selectedSemester = State(initialValue: initialSemester)
@@ -73,7 +74,7 @@ struct CurriculumImportView: View
         CurriculumSemester.candidates(in: user.account.studyPeriod)
     }
 
-    /// 沿用各学年设置的选择。旧选项超出学制或尚未开学时，回到最近可选的学期。
+    /// 沿用导入与管理课表的选择。旧选项超出学制或尚未开放时，回到最近可选的学期。
     private var targetSemesters: [CurriculumSemester]
     {
         let available = availableSemesters
@@ -116,9 +117,9 @@ struct CurriculumImportView: View
         case .single:
             return "只导入当前选中的学期。"
         case .academicYear:
-            return "只导入所选学年中已开始的学期。"
+            return "只导入所选学年中已开放的学期。"
         case .enrollmentPlan:
-            return "按 \(user.account.studyPeriod.duration) 年学制，导入已开始的 \(targetSemesters.count) 个学期。"
+            return "按 \(user.account.studyPeriod.duration) 年学制，导入已开放的 \(targetSemesters.count) 个学期。"
         }
     }
 
@@ -156,7 +157,7 @@ struct CurriculumImportView: View
                 }
                 .disabled(isImporting)
 
-                // 目标学期已在“各学年设置”页选好，这里只读展示，不再重复选择学年。
+                // 目标学期已在“导入与管理课表”页选好，这里只读展示，不再重复选择学年。
                 Section("导入目标")
                 {
                     if let first = targetSemesters.first, let last = targetSemesters.last
@@ -188,7 +189,7 @@ struct CurriculumImportView: View
                 }
                 footer:
                 {
-                    Text("导入只替换所选学期的导入课程，不会叠加两种来源；手动课程和可匹配的简称、颜色、优先级会保留。导入不会自动切换当前学期。")
+                    Text("导入只替换所选学期的导入课程，不会叠加两种来源；手动课程和可匹配的简称、颜色、优先级会保留。手动指定的当前学期保持不变，自动模式会在新学期导入且有开学日期时切换。")
                 }
 
                 if isImporting
@@ -317,6 +318,7 @@ struct CurriculumImportView: View
         resultMessage = ""
         importedSemesters = []
         importedCourseIDsBySemester = [:]
+        updatedStartDates = []
 
         importTask = Task
         {
@@ -372,6 +374,7 @@ struct CurriculumImportView: View
                             emptySemesters.append(target.title)
                             continue
                         }
+                        let previousStartDate = curriculumStore.timetable(for: target)?.startDate
                         guard curriculumStore.replaceImportedCourses(
                             result.courses,
                             for: target,
@@ -385,7 +388,15 @@ struct CurriculumImportView: View
 
                         importedSemesters.append(target)
                         importedCourseIDsBySemester[target] = Set(result.courses.map(\.id))
-                        onImported(target, result.startDate)
+                        if let latestStartDate = curriculumStore.timetable(for: target)?.startDate,
+                           let previousStartDate,
+                           latestStartDate != previousStartDate
+                        {
+                            updatedStartDates.append(
+                                "\(target.title)：学校返回的开学日期已更新为 \(formatDate(latestStartDate))"
+                            )
+                        }
+                        onImported(target)
                     }
                     catch is CancellationError
                     {
@@ -506,10 +517,18 @@ struct CurriculumImportView: View
             if let startDate = curriculumStore.timetable(for: target)?.startDate
             {
                 message += "\n\n开学日期为 \(formatDate(startDate))，可在课表设置中调整。"
+                if let countdown = startCountdownText(to: startDate)
+                {
+                    message += "\n\(countdown)"
+                }
             }
             else
             {
                 message += "\n\n暂未获取到开学日期，请在该学期课表设置中补录；补录前仍可按周浏览。"
+            }
+            if !updatedStartDates.isEmpty
+            {
+                message += "\n\n\(updatedStartDates.joined(separator: "\n"))"
             }
             return message
         }
@@ -528,12 +547,26 @@ struct CurriculumImportView: View
         {
             lines.append("\n导入失败，原课表未更改：\n\(failures.joined(separator: "\n"))")
         }
+        if !updatedStartDates.isEmpty
+        {
+            lines.append("\n检测到学校更新了开学日期：\n\(updatedStartDates.joined(separator: "\n"))")
+        }
         if importedSemesters.isEmpty, emptySemesters.isEmpty, failures.isEmpty
         {
             lines.append("没有可导入的学期。")
         }
         lines.append("\n开学日期可在对应学期的课表设置中调整；未设置时仍可按周浏览。")
         return lines.joined(separator: "\n")
+    }
+
+    private func startCountdownText(to startDate: Date) -> String?
+    {
+        let calendar = Calendar.school
+        let today = calendar.startOfDay(for: Date())
+        let start = calendar.startOfDay(for: startDate)
+        let days = calendar.dateComponents([.day], from: today, to: start).day ?? 0
+        guard days > 0 else { return nil }
+        return "距离开学还有 \(days) 天"
     }
 
     @MainActor

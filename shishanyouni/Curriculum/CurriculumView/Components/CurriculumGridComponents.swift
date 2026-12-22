@@ -77,6 +77,7 @@ struct CourseGridView: View
     let nowdisplayWeek: Int
     let fontScale: Double
     let visiblePeriods: [Int]
+    let isExporting: Bool
 
     var onDeleteCourse: ((Course) -> Void)?
     var onEditCourse: ((Course) -> Void)?
@@ -91,6 +92,7 @@ struct CourseGridView: View
         nowdisplayWeek: Int,
         fontScale: Double = 1.0,
         visiblePeriods: [Int] = CurriculumClassSchedule.displayOrder,
+        isExporting: Bool = false,
         onDeleteCourse: ((Course) -> Void)? = nil,
         onEditCourse: ((Course) -> Void)? = nil,
         onLongPressEmptyCell: ((Int, Int) -> Void)? = nil,
@@ -102,6 +104,7 @@ struct CourseGridView: View
         self.nowdisplayWeek = nowdisplayWeek
         self.fontScale = fontScale
         self.visiblePeriods = visiblePeriods
+        self.isExporting = isExporting
         self.onDeleteCourse = onDeleteCourse
         self.onEditCourse = onEditCourse
         self.onLongPressEmptyCell = onLongPressEmptyCell
@@ -211,19 +214,25 @@ struct CourseGridView: View
         return slots
     }
 
+    // 两种格子都通过同一层玻璃调节底板透明度。导出图片没有实时背景，使用静态配色。
+    @ViewBuilder
+    private func cellBackground(tint: Color? = nil) -> some View
+    {
+        let fallback = tint ?? Color(.systemGray6).opacity(0.4)
+        if isExporting {
+            RoundedRectangle(cornerRadius: 12).fill(fallback).componentBackgroundOpacity()
+        } else {
+            Color.clear.optionalLiquidGlass(cornerRadius: 12, tint: tint, fallback: fallback)
+        }
+    }
+
     // 空白格子
 
     @ViewBuilder
     private func emptyCellView(day: Int, period: Int) -> some View
     {
-        
-        Color.clear
+        cellBackground()
             .frame(height: CurriculumLayout.cellHeight(for: fontScale))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .optionalLiquidGlass(
-                cornerRadius: 12,
-                fallback: Color(.systemGray6).opacity(0.4)
-            )
             .padding(1)
             .contentShape(Rectangle())
             .contextMenu
@@ -263,7 +272,7 @@ struct CourseGridView: View
         .padding(20)
     }
 
-    // MARK: - 课程卡片（同一层级，无 ZStack，用 .background 实现背景色）
+    // MARK: - 课程卡片
 
     @ViewBuilder
     private func courseCardView(course: Course, conflicts: [Course] = []) -> some View
@@ -334,18 +343,13 @@ struct CourseGridView: View
             }
             Spacer(minLength: 2 * scale)
         }
-        // 课表卡片始终是彩色深底，统一白字，避免任何文字继承系统前景色。
         .foregroundColor(.white)
         .padding(.horizontal, 2)
         .frame(maxWidth: .infinity)
         .frame(height: cardHeight)
 
         .clipShape(RoundedRectangle(cornerRadius: 12))
-        // 课表卡片用纯色底，避免玻璃/组件不透明度把课程色冲淡。
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(color)
-        )
+        .background { cellBackground(tint: color) }
         .overlay(alignment: .topTrailing)
         {
             if !conflicts.isEmpty

@@ -76,7 +76,7 @@ struct PersonalScheduleView: View
 
     var body: some View
     {
-        VStack(spacing: 0)
+        ScrollView
         {
             monthSelector
                 .padding(.horizontal)
@@ -87,48 +87,44 @@ struct PersonalScheduleView: View
                 quickAddBar
             }
 
-            ScrollView
+            VStack(spacing: 16)
             {
-                VStack(spacing: 16)
-                {
-                    CalendarMonthView(
-                        month: currentMonth,
-                        schoolEvents: [],
-                        personalEvents: isSubscribed ? personalEvents : [],
-                        selectedDate: $selectedDate
-                    )
-                    .padding(16)
-                    .optionalLiquidGlass(
-                        cornerRadius: 20,
-                        fallback: Color(.secondarySystemGroupedBackground).opacity(0.88)
-                    )
-                    .padding(.horizontal, 12)
-                    .monthSwipe { monthOffset in
-                        moveMonth(by: monthOffset)
-                    }
-
-                    if isSubscribed
-                    {
-                        selectedDatePersonalEventsSection
-                        personalEventsFilter
-                        personalEventsListSection
-                    }
-                    else
-                    {
-                        iapTeaserSection
-                            .padding(.top, 8)
-                    }
-
-                    Spacer(minLength: 24)
+                CalendarMonthView(
+                    month: currentMonth,
+                    schoolEvents: [],
+                    personalEvents: isSubscribed ? personalEvents : [],
+                    selectedDate: $selectedDate
+                )
+                .padding(16)
+                .optionalLiquidGlass(
+                    cornerRadius: 20,
+                    fallback: Color(.secondarySystemGroupedBackground).opacity(0.88)
+                )
+                .padding(.horizontal, 12)
+                .monthSwipe { monthOffset in
+                    moveMonth(by: monthOffset)
                 }
-                .padding(.top, 8)
-                .padding(.bottom, 24)
+
+                if isSubscribed
+                {
+                    selectedDatePersonalEventsSection
+                    personalEventsFilter
+                    personalEventsListSection
+                }
+                else
+                {
+                    iapTeaserSection
+                        .padding(.top, 8)
+                }
+
+                Spacer(minLength: 24)
             }
+            .padding(.top, 8)
+            .padding(.bottom, 24)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if isSubscribed { addEventButton }
         }
-        .background(Color.clear)
         .onAppear
         {
             loadEventData()

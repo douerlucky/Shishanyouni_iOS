@@ -35,7 +35,7 @@ enum WidgetAppGroup
         /// App 当前选择的教学周；课表 Widget 在无法现场计算时使用。
         static let currentWeek = "schedule_current_week"
 
-        /// 当前学期的紧凑标题，例如 `25-26上`，让课表 Widget 明确当前展示哪个学期。
+        /// 当前学期的紧凑标题，例如 `25–26 一`，让课表 Widget 明确当前展示哪个学期。
         static let semesterLabel = "curriculum_semester_label"
 
         /// 当前学期的可浏览教学周数；用于判断今天是否处于教学周内。

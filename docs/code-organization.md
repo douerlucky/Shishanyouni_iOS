@@ -141,14 +141,16 @@ shishanyouni/
 
 ## 课表导入
 
-[课表和所有课程的顶部菜单](../shishanyouni/Curriculum/CurriculumView/Components/CurriculumSemesterMenu.swift)、当前学年、各学年设置和导入范围均受在校学期限制。每年 2 月 1 日开放下学期，9 月 1 日开放新学年。历史缓存不会增加可选学期，修改学制也不会删除课表。
+[课表和所有课程的工具栏学期菜单](../shishanyouni/Curriculum/CurriculumView/Components/CurriculumSemesterMenu.swift)只切换正在查看的学期。用户在[课表设置](../shishanyouni/Curriculum/CurriculumSetting/Views/CurriculumSettingView.swift)选定当前学期或恢复自动。自动模式在新学期已有导入课程和开学日时切换。查看、设置和导入共用在校学期范围。按学校时区，每年 1 月 15 日开放第二学期，8 月 15 日开放新学年。教学周仍从实际开学日计算。年级和体测学年沿用 9 月换年。历史缓存不会增加可选学期，修改学制也不会删除课表。
+
+两页共用 `CourseGroupEditorView`。手动课程可选所属学期，学校导入课程的所属学期锁定。`CurriculumStore.saveCourseGroup` 统一处理新增、编辑、跨学期移动和删除，保存成功后更新提醒设置。
 
 `Curriculum/importCurriculum/API` 只维护请求；`Service` 负责把响应转换为本地课程、匹配考核方式。
 
 - `AcademicCurriculumAPI` + `AcademicCurriculumImporter`：学校直连，不访问狮山有你服务器。
 - `ShishanyouniCurriculumAPI` + `ShishanyouniCurriculumImporter`：狮山有你后端导入。
-- App 使用 `1` 表示上学期，`2` 表示下学期。学业导入用可选值表示范围，旧缓存中的 `0` 只表示全部学期。狮山有你请求直接使用 `1/2`，学校直连在组包时调用 `SchoolDirectAPI.academicTermCode(from:)` 转成 `3/12`。从学校响应或旧缓存读取学期时，`localTerm(from:)` 可识别两套编码。选课系统下发的轮次参数仍按原值提交。
-- 新导入的课表沿用现有 `Course.term` 字符串格式，例如 `2025-2`。生成课程 ID 时保持旧算法，避免已有课程提醒失去关联。课程替换规则和默认开学日期保持不变。
+- App 使用 `1` 表示第一学期，`2` 表示第二学期。学业导入用可选值表示范围，旧缓存中的 `0` 只表示全部学期。狮山有你请求直接使用 `1/2`，学校直连在组包时调用 `SchoolDirectAPI.academicTermCode(from:)` 转成 `3/12`。从学校响应或旧缓存读取学期时，`localTerm(from:)` 可识别两套编码。选课系统下发的轮次参数仍按原值提交。
+- 新导入的课表沿用现有 `Course.term` 字符串格式，例如 `2025-2`。生成课程 ID 时保持旧算法，避免已有课程提醒失去关联。重导保留手动课，学校返回新开学日期时更新。
 
 后端个人业务已接入 V3：成绩、考试、课表和环湖跑共用门户凭据及按需续期；公开查询仍使用原路径。
 课表 V3 的 `others` 转成没有固定节次的“其他课程”；两种来源仅共享纯文本周次解析，不共享登录或网络请求。

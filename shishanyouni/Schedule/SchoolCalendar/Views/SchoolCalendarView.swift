@@ -41,41 +41,37 @@ struct SchoolCalendarView: View
 
     var body: some View
     {
-        VStack(spacing: 0)
+        ScrollView
         {
             monthSelector
                 .padding(.horizontal)
                 .padding(.vertical, 6)
 
-            ScrollView
+            VStack(spacing: 16)
             {
-                VStack(spacing: 16)
-                {
-                    CalendarMonthView(
-                        month: currentMonth,
-                        schoolEvents: schoolEvents,
-                        personalEvents: [],
-                        selectedDate: $selectedDate
-                    )
-                    .padding(16)
-                    .optionalLiquidGlass(
-                        cornerRadius: 20,
-                        fallback: Color(.secondarySystemGroupedBackground).opacity(0.72)
-                    )
-                    .padding(.horizontal, 12)
-                    .monthSwipe { monthOffset in
-                        moveMonth(by: monthOffset)
-                    }
-                    
-                    schoolEventsForSelectedDateSection
-                        .padding(.bottom, 20)
-                    schoolCalendarWebSection
+                CalendarMonthView(
+                    month: currentMonth,
+                    schoolEvents: schoolEvents,
+                    personalEvents: [],
+                    selectedDate: $selectedDate
+                )
+                .padding(16)
+                .optionalLiquidGlass(
+                    cornerRadius: 20,
+                    fallback: Color(.secondarySystemGroupedBackground).opacity(0.72)
+                )
+                .padding(.horizontal, 12)
+                .monthSwipe { monthOffset in
+                    moveMonth(by: monthOffset)
                 }
-                .padding(.top, 8)
-                .padding(.bottom, 24)
+
+                schoolEventsForSelectedDateSection
+                    .padding(.bottom, 20)
+                schoolCalendarWebSection
             }
+            .padding(.top, 8)
+            .padding(.bottom, 24)
         }
-        .background(Color.clear)
         .toolbar
         {
             ToolbarItem(placement: .navigationBarTrailing)

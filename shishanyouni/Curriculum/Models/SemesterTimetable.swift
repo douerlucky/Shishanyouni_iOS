@@ -7,7 +7,7 @@ struct SemesterTimetable: Codable, Equatable, Identifiable
 
     /// 学年起始年份。
     let year: Int
-    /// 1 上学期，2 下学期。
+    /// 1 为第一学期，2 为第二学期。
     let term: Int
     /// 第一教学周的周一。
     var startDate: Date?

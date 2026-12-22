@@ -99,7 +99,7 @@ private extension AcademicStore
                         try state.importGrades(cache.items, year: year, term: term, source: source, at: cache.updatedAt)
                     }))
                 } else {
-                    // 全年/全部旧缓存只迁移能确认具体学期的记录，不把 0 当作上学期。
+                    // 全年/全部旧缓存只迁移能确认具体学期的记录，不把 0 当作第一学期。
                     var grouped: [AcademicPeriod: [Grade]] = [:]
                     for grade in cache.items {
                         let itemYear = grade.xnm?.trimmingCharacters(in: .whitespacesAndNewlines)

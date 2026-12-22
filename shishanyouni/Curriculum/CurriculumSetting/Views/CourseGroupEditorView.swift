@@ -4,13 +4,13 @@ struct CourseGroupEditorView: View
 {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var iapStore: IAPStore
-    @Binding var courses: [Course]
+    @EnvironmentObject private var store: CurriculumStore
+    let context: CourseEditorContext
+    let onSemesterChange: (CurriculumSemester) -> Void
 
-    let mode: CourseGroupEditorMode
-    /// 本次编辑属于哪个学期的课表；用于写入存储与按学期处理提醒。
-    let semester: CurriculumSemester
-    private let semesterWeeks: ClosedRange<Int>
-
+    @State private var semester: CurriculumSemester
+    @State private var saveError: String?
+    @State private var confirmMove = false
     @State private var courseName = ""
     @State private var courseShortName = ""
     @State private var location = ""
@@ -19,38 +19,41 @@ struct CourseGroupEditorView: View
     @State private var courseType: CurriculumCourseType = .regular
     @State private var selectedColor: Color = .blue
     @State private var hasCustomColor = false
-    @State private var timeSlots: [CourseTimeSlotDraft]
+    @State private var timeSlots: [CourseTimeSlotDraft] = []
     @State private var weekPickerSlotID: UUID?
     @State private var pendingDeleteSlotID: UUID?
     @State private var showSubscription = false
     @AppStorage(PreferenceKey.showCampusPassFeatures) private var showCampusPassFeatures = true
+    @AppStorage(PreferenceKey.showNoonPeriod) private var showNoonPeriod = false
+    @AppStorage(PreferenceKey.showEveningPeriod) private var showEveningPeriod = false
 
     /// 与课表网格共用同一顺序：1–4 节后显示中午，5–8 节后显示晚上。
     private let periods = CurriculumClassSchedule.displayOrder
 
-    init(courses: Binding<[Course]>, mode: CourseGroupEditorMode, semester: CurriculumSemester)
+    private var existingGroup: CourseGroup? { context.group }
+    private var semesterWeeks: ClosedRange<Int> { store.weeks(for: semester) }
+
+    private var selectablePeriods: [Int]
     {
-        _courses = courses
-        self.mode = mode
-        self.semester = semester
-        semesterWeeks = CurriculumStore.shared.timetable(for: semester)?.selectableWeeks()
-            ?? 1 ... SemesterTimetable.defaultTotalWeeks
-
-        switch mode
+        periods.filter
         {
-        case let .add(weekday, period):
-            _timeSlots = State(
-                initialValue: [
-                    CourseTimeSlotDraft(
-                        weekday: weekday,
-                        startPeriod: period,
-                        endPeriod: CurriculumClassSchedule.defaultEndPeriod(for: period),
-                        weeks: Set(semesterWeeks)
-                    )
-                ]
-            )
+            switch $0
+            {
+            case CurriculumClassSchedule.noonPeriod: return showNoonPeriod && iapStore.hasActiveSubscription
+            case CurriculumClassSchedule.eveningPeriod: return showEveningPeriod && iapStore.hasActiveSubscription
+            default: return true
+            }
+        }
+    }
 
-        case let .edit(group):
+    init(context: CourseEditorContext, onSemesterChange: @escaping (CurriculumSemester) -> Void)
+    {
+        self.context = context
+        self.onSemesterChange = onSemesterChange
+        _semester = State(initialValue: context.semester)
+
+        if let group = context.group
+        {
             _courseType = State(initialValue: group.courseType)
             _courseName = State(initialValue: group.name)
             _courseShortName = State(initialValue: group.courses.first?.shortName ?? "")
@@ -77,6 +80,21 @@ struct CourseGroupEditorView: View
                 Section("课程信息")
                 {
                     TextField("课程名称", text: $courseName)
+
+                    if existingGroup?.isManual == false {
+                        LabeledContent("所属学期") {
+                            Label(semester.title, systemImage: "lock.fill")
+                                .foregroundStyle(.secondary)
+                                .accessibilityLabel("学校导入的课程，所属学期已锁定，\(semester.title)")
+                        }
+                    } else {
+                        Picker("所属学期", selection: $semester) {
+                            ForEach(store.availableSemesters) { item in
+                                Text(item.title).tag(item)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                    }
 
                     Picker("课程类型", selection: $courseType)
                     {
@@ -140,7 +158,23 @@ struct CourseGroupEditorView: View
                     }
                 }
             }
-            .navigationTitle(mode.title)
+            .navigationTitle(existingGroup == nil ? "手动添加课程" : "编辑课程")
+            .onChange(of: semester, initial: true) { old, _ in
+                guard existingGroup == nil else { return }
+                if timeSlots.isEmpty {
+                    timeSlots = [CourseTimeSlotDraft(
+                        weekday: context.day, startPeriod: context.period,
+                        endPeriod: CurriculumClassSchedule.defaultEndPeriod(for: context.period),
+                        weeks: Set(semesterWeeks)
+                    )]
+                } else {
+                    // 只让新建时默认的整学期周次跟随学期变更，保留手选周次。
+                    let previous = Set(store.weeks(for: old))
+                    for index in timeSlots.indices where timeSlots[index].weeks == previous {
+                        timeSlots[index].weeks = Set(semesterWeeks)
+                    }
+                }
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar
             {
@@ -151,13 +185,22 @@ struct CourseGroupEditorView: View
 
                 ToolbarItem(placement: .confirmationAction)
                 {
-                    Button(mode.buttonTitle)
-                    {
-                        saveCourseGroup()
+                    Button(existingGroup == nil ? "添加" : "保存") {
+                        if existingGroup != nil && semester != context.semester { confirmMove = true }
+                        else { saveCourseGroup() }
                     }
                     .disabled(!isFormValid)
                 }
             }
+            .confirmationDialog("确认更改所属学期", isPresented: $confirmMove, titleVisibility: .visible) {
+                Button("移至\(semester.title)") { saveCourseGroup() }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("将「\(courseName)」的全部时段和上课提醒从\(context.semester.title)移至所选学期。")
+            }
+            .alert("无法保存课程", isPresented: Binding(
+                get: { saveError != nil }, set: { if !$0 { saveError = nil } }
+            )) { Button("好的", role: .cancel) {} } message: { Text(saveError ?? "") }
             .sheet(isPresented: weekPickerIsPresented)
             {
                 if let slotID = weekPickerSlotID
@@ -399,12 +442,6 @@ struct CourseGroupEditorView: View
         return "将删除这个时间段；其他时间段和提醒不受影响。"
     }
 
-    private var existingGroup: CourseGroup?
-    {
-        guard case let .edit(group) = mode else { return nil }
-        return group
-    }
-
     private func weeksBinding(for slotID: UUID) -> Binding<Set<Int>>
     {
         Binding(
@@ -425,7 +462,9 @@ struct CourseGroupEditorView: View
     {
         let reference = timeSlots.last
         let start = reference.flatMap
-        { CurriculumClassSchedule.nextDisplayPeriod(after: $0.endPeriod) } ?? 1
+        { previous in selectablePeriods.first { $0 > previous.endPeriod } }
+            ?? selectablePeriods.first
+            ?? 1
 
         timeSlots.append(
             CourseTimeSlotDraft(
@@ -447,23 +486,12 @@ struct CourseGroupEditorView: View
         {
             if existingGroup != nil
             {
-                deleteEntireCourseGroup()
+                persist([], in: context.semester)
             }
             return
         }
 
         timeSlots.removeAll { $0.id == slotID }
-    }
-
-    private func deleteEntireCourseGroup()
-    {
-        guard let group = existingGroup else { return }
-
-        let reminderIDs = Set(group.courses.map(\.id))
-        CurriculumNotificationManager.shared.removeReminderPreferences(for: reminderIDs, in: semester)
-        courses.removeAll { CourseGroupKey(course: $0) == group.id }
-        persistCourses()
-        dismiss()
     }
 
     private func saveCourseGroup()
@@ -476,28 +504,7 @@ struct CourseGroupEditorView: View
         let room = normalizedOptionalText(location)
         let teacher = normalizedOptionalText(teacherName)
         let customColorHex = hasCustomColor ? selectedColor.toHex() : nil
-        let originalCourses = existingGroup?.courses ?? []
-        let colorRandom = originalCourses.first?.colorRandom ?? CoursePalette.randomIndex()
-        let term = originalCourses.first?.term
-
-        let retainedSources = timeSlots.compactMap(\.source)
-        let removedReminderIDs = Set(
-            originalCourses
-                .filter
-                { original in
-                    !retainedSources.contains(where: { $0.matchesStoredRecord(original) })
-                }
-                .map(\.id)
-        )
-        CurriculumNotificationManager.shared.removeReminderPreferences(for: removedReminderIDs, in: semester)
-
-        // 先删掉原组的扁平记录，再把每个时间段重新写回。
-        // 保留的时间段沿用原 id，因此它的提醒开关、优先级都不会串到别的时间段。
-        courses.removeAll
-        { storedCourse in
-            originalCourses.contains(where: { $0.matchesStoredRecord(storedCourse) })
-        }
-
+        let colorRandom = existingGroup?.representative.colorRandom ?? CoursePalette.randomIndex()
         let updatedCourses = timeSlots.map
         { slot in
             let weeks = slot.weeks.sorted()
@@ -514,10 +521,10 @@ struct CourseGroupEditorView: View
                 teacher: teacher,
                 weekList: weeks,
                 weeks: weeks.map(String.init).joined(separator: ",") + "周",
-                term: source?.term ?? term,
+                term: source?.term,
                 colorRandom: colorRandom,
                 customColorHex: customColorHex,
-                isManual: source?.isManual ?? true,
+                isManual: source?.isManual ?? existingGroup?.isManual ?? true,
                 // 考查形式属于整门课程，所有时间段保持一致。
                 assessmentMethod: normalizedOptionalText(assessmentMethod),
                 priority: source?.priority,
@@ -525,47 +532,23 @@ struct CourseGroupEditorView: View
             )
         }
 
-        courses.append(contentsOf: updatedCourses)
+        persist(updatedCourses, in: semester)
+    }
 
-        // 用户确认“同名课程同色”：即使教室或老师不同，也同步颜色。
-        for index in courses.indices where courses[index].name == name
-        {
-            courses[index].colorRandom = colorRandom
-            courses[index].customColorHex = customColorHex
+    private func persist(_ courses: [Course], in destination: CurriculumSemester)
+    {
+        do {
+            try store.saveCourseGroup(courses, replacing: existingGroup, from: context.semester, to: destination)
+            if destination != context.semester { onSemesterChange(destination) }
+            dismiss()
+        } catch {
+            saveError = error.localizedDescription
         }
-
-        persistCourses()
-        dismiss()
     }
 
     private func normalizedOptionalText(_ text: String) -> String?
     {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return value.isEmpty ? nil : value
-    }
-
-    private func persistCourses()
-    {
-        // 当前学期会在保存后由 store 统一刷新 Widget、提醒与首页；历史学期只更新存储。
-        CurriculumStore.shared.saveCourses(courses, for: semester)
-    }
-}
-
-private extension Course
-{
-    /// 用所有决定一条扁平记录身份的字段定位旧数据。
-    /// 不能只用 id：历史版本中可能存有相同 id 的不同时间段。
-    func matchesStoredRecord(_ other: Course) -> Bool
-    {
-        id == other.id
-            && name == other.name
-            && day == other.day
-            && start == other.start
-            && step == other.step
-            && room == other.room
-            && teacher == other.teacher
-            && weekList == other.weekList
-            && term == other.term
-            && courseType == other.courseType
     }
 }

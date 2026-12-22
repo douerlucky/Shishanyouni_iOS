@@ -90,7 +90,7 @@ struct CurriculumExportView: View {
             // 课程网格（复用现有组件）
             HStack(alignment: .top, spacing: 0) {
                 TimeCurriculumView().frame(width: 44)
-                CourseGridView(courses: courses, nowdisplayWeek: week)
+                CourseGridView(courses: courses, nowdisplayWeek: week, isExporting: true)
             }
         }
         .background(Color(.systemGroupedBackground))

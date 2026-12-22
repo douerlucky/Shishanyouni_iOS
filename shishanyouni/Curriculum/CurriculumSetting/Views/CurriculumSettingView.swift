@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// 课表设置入口：切换当前学年，并按学年进入开学日期、课表导入、清除课程等详细设置。
+/// 当前学期只在这里设置。导入与管理可以单独选择目标学期。
 struct CurriculumSettingView: View
 {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var iapStore: IAPStore
     @EnvironmentObject private var curriculumStore: CurriculumStore
 
-    /// 打开设置时课表页正在显示的学期，作为“各学年设置”的默认目标。
+    /// 管理课表时默认沿用打开设置前正在浏览的学期。
     @State private var settingsSemester: CurriculumSemester
 
     init(initialSemester: CurriculumSemester)
@@ -19,19 +19,9 @@ struct CurriculumSettingView: View
     @AppStorage(PreferenceKey.showEveningPeriod) private var showEveningPeriod = false
     @AppStorage(PreferenceKey.scheduleNotificationMinutes) private var notificationMinutes: Int = 10
 
+    @State private var pendingArchiveSemester: CurriculumSemester?
     @State private var showSubscription = false
     @State private var pendingNotificationCount = 0
-
-    private var currentYearBinding: Binding<Int>
-    {
-        Binding(
-            get: { curriculumStore.currentYear },
-            set: { year in
-                guard year != curriculumStore.currentYear else { return }
-                curriculumStore.setCurrentYear(year)
-            }
-        )
-    }
 
     var body: some View
     {
@@ -39,7 +29,25 @@ struct CurriculumSettingView: View
         {
             Form
             {
-                academicYearSection
+                Section {
+                    Picker("当前学期", selection: semesterSelection) {
+                        Text("自动（\(curriculumStore.automaticSemester.shortTitle)）")
+                            .tag(nil as CurriculumSemester?)
+                        ForEach(curriculumStore.availableSemesters) { semester in
+                            Text(semester.title).tag(Optional(semester))
+                        }
+                    }
+                    .pickerStyle(.menu)
+
+                    NavigationLink("导入与管理课表") {
+                        AcademicYearSettingsView(initialSemester: settingsSemester)
+                    }
+                }
+
+                if let pending = curriculumStore.pendingLegacyTimetable {
+                    archiveSection(pending)
+                }
+
                 notificationSection
                 periodSection
             }
@@ -50,6 +58,7 @@ struct CurriculumSettingView: View
                 ToolbarItem(placement: .navigationBarLeading)
                 {
                     Button(action: { dismiss() }) { Image(systemName: "xmark") }
+                        .accessibilityLabel("关闭设置")
                 }
             }
         }
@@ -59,49 +68,43 @@ struct CurriculumSettingView: View
         }
         .onChange(of: curriculumStore.currentSemester)
         { _, newValue in
-            // 在设置页切换当前学年后，“各学年设置”也默认进入刚选中的学年。
             settingsSemester = newValue
         }
     }
 
-    private var academicYearSection: some View
+    private var semesterSelection: Binding<CurriculumSemester?>
     {
-        Section
-        {
-            Picker("学年", selection: currentYearBinding)
-            {
-                ForEach(curriculumStore.studyPeriod.years.reversed(), id: \.self)
-                { year in
-                    Text(verbatim: "\(year)-\(year + 1) 学年").tag(year)
-                }
+        Binding(get: { curriculumStore.manualSemester }, set: { semester in
+            if let semester {
+                curriculumStore.setCurrentSemester(semester)
+            } else {
+                curriculumStore.useAutomaticSemester()
             }
-            .pickerStyle(.menu)
+        })
+    }
 
-            NavigationLink
-            {
-                AcademicYearSettingsView(initialSemester: curriculumStore.availableSemesters.contains(settingsSemester)
-                    ? settingsSemester : curriculumStore.currentSemester)
+    private func archiveSection(_ pending: PendingLegacyTimetable) -> some View
+    {
+        Section("旧课表待确认") {
+            Text("有 \(pending.courseCount) 门旧版课程需要确认所属学期。")
+            if let date = pending.startDate {
+                Text("原开学日期 \(date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: Calendar.school.timeZone)))")
+                    .foregroundStyle(.secondary)
             }
-            label:
-            {
-                VStack(alignment: .leading, spacing: 3)
-                {
-                    Text("各学年设置")
-                    Text("开学日期、课表导入、清除课程")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            Menu("选择归档学期", systemImage: "tray.and.arrow.down") {
+                ForEach(curriculumStore.availableSemesters) { semester in
+                    Button(semester.title) { pendingArchiveSemester = semester }
                 }
-                .padding(.vertical, 2)
             }
         }
-        header:
-        {
-            Text("当前学年")
-        }
-        footer:
-        {
-            let automatic = curriculumStore.isUsingAutomaticSemester ? " · 随日期自动" : ""
-            Text("当前学期：\(curriculumStore.currentSemester.title)\(automatic)。切换学年时保留原学期。若下学期尚未开始，将切到上学期。")
+        .confirmationDialog("确认归档学期", isPresented: Binding(
+            get: { pendingArchiveSemester != nil },
+            set: { if !$0 { pendingArchiveSemester = nil } }
+        ), titleVisibility: .visible, presenting: pendingArchiveSemester) { semester in
+            Button("归档到 \(semester.title)") {
+                curriculumStore.confirmPendingLegacyTimetable(in: semester)
+            }
+            Button("取消", role: .cancel) {}
         }
     }
 
@@ -148,10 +151,10 @@ struct CurriculumSettingView: View
         {
             Text(pendingNotificationCount > 0
                  ? "当前已设置 \(pendingNotificationCount) 个上课提醒"
-                 : "尚未设置上课提醒，请在「全部课程」中为课程开启提醒")
+                 : "请在「所有课程」中开启上课提醒")
                 .font(.caption)
         }
-        .onAppear
+        .onChange(of: curriculumStore.currentSemester, initial: true)
         {
             CurriculumNotificationManager.shared.pendingNotificationCount
             { count in

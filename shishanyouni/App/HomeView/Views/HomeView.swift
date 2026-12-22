@@ -302,12 +302,7 @@ struct HomeView: View
 
     var body: some View
     {
-        // MainTabView 已经为每个 Tab 提供 NavigationStack，这里直接使用它的安全区。
-        ZStack
-        {
-            // 两个页面常驻，全部功能面板从下方接入，不重建首页滚动内容。
-            homeOverviewPage
-        }
+        homeOverviewPage
         .background
         {
             HomeStackBlurredContent(appearance: stackAppearance)
@@ -322,7 +317,7 @@ struct HomeView: View
             .ignoresSafeArea()
         }
         .navigationTitle("首页")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .onAppear
         {
             loadHomeBackgroundImage()

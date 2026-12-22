@@ -474,7 +474,7 @@ private extension Array
     SimpleEntry(
         date: .now,
         currentWeek: 8,
-        semesterLabel: "25-26上",
+        semesterLabel: "25–26 一",
         currentMonth: 4,
         weekDates: [21, 22, 23, 24, 25, 26, 27],
         todayIndex: 4,

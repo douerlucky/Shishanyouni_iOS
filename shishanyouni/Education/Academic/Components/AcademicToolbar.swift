@@ -26,7 +26,6 @@ struct AcademicToolbar: View
                         GPAnalysisView(sections: selected)
                     } label: {
                         Label("分析", systemImage: "chart.bar.xaxis.ascending")
-                            .labelStyle(.titleAndIcon)
                     }
                     .disabled(selected.allSatisfy { $0.courseGrades.isEmpty })
                 }

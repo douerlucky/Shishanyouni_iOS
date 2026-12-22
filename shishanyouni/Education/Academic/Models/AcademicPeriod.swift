@@ -12,9 +12,7 @@ struct AcademicPeriod: Hashable, Comparable
         (lhs.year, lhs.term) < (rhs.year, rhs.term)
     }
 
-    var title: String {
-        String(format: "%02d–%02d", year % 100, (year + 1) % 100) + (term == 1 ? " 上" : " 下")
-    }
+    var title: String { StudyPeriod.shortSemesterTitle(year: year, term: term) }
 
     static func current(on date: Date = Date(), calendar: Calendar = .school) -> Self
     {

@@ -101,6 +101,42 @@ class CurriculumNotificationManager: NSObject, UNUserNotificationCenterDelegate
         saveSelection(selection, defaults: defaults)
     }
 
+    /// 课表写入成功后再移动已开启的提醒，保留两个学期的其他选择。
+    func moveReminderPreferences(
+        for courseIDs: Set<String>, from source: CurriculumSemester, to target: CurriculumSemester,
+        defaults: UserDefaults = .standard
+    )
+    {
+        var selection = loadSelection(defaults: defaults)
+        let enabled = courseIDs.intersection(selection[source.storageString] ?? [])
+        guard !enabled.isEmpty else { return }
+        selection[source.storageString]?.subtract(enabled)
+        selection[target.storageString, default: []].formUnion(enabled)
+        saveSelection(selection, defaults: defaults)
+    }
+
+    /// 课程 ID 因更换导入来源而变化时，迁移唯一匹配课程的提醒偏好。
+    func replaceReminderPreferences(
+        _ mappings: [(old: String, new: String)],
+        in semester: CurriculumSemester,
+        defaults: UserDefaults = .standard
+    )
+    {
+        guard !mappings.isEmpty else { return }
+        var selection = loadSelection(defaults: defaults)
+        var ids = selection[semester.storageString] ?? []
+        var changed = false
+        for mapping in mappings where ids.contains(mapping.old) && mapping.old != mapping.new
+        {
+            ids.remove(mapping.old)
+            ids.insert(mapping.new)
+            changed = true
+        }
+        guard changed else { return }
+        selection[semester.storageString] = ids
+        saveSelection(selection, defaults: defaults)
+    }
+
     /// 删除课程或时间段前，移除它们保存的提醒偏好。
     ///
     /// 这里故意不立即重排通知：调用方会先更新并保存课表，再统一刷新当前学期提醒，
