@@ -26,7 +26,9 @@ enum GuideAPI
     )
     {
         guard let url = URL(string: address) else { return }
-        URLSession.shared.dataTask(with: url)
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 30
+        URLSession.shared.dataTask(with: request)
         { data, _, error in
             if let error
             {

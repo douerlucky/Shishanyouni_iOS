@@ -6,6 +6,8 @@ struct LibraryOverviewView: View
     @Environment(\.colorStyle) private var colorStyle
     @State private var stats: LibrarySeatStats?
     @State private var isLoading = true
+    @State private var loadError: String?
+    @State private var loadID = UUID()
     @State private var navigateToReserve = false
 
     var body: some View
@@ -32,6 +34,7 @@ struct LibraryOverviewView: View
             }
             .padding(.vertical)
         }
+        .refreshable { await loadStats() }
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("图书馆座位预约")
         .navigationBarTitleDisplayMode(.large)
@@ -98,9 +101,15 @@ struct LibraryOverviewView: View
             }
             else if !isLoading
             {
-                Text("加载失败，下拉刷新")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+                VStack(spacing: 10)
+                {
+                    Text(loadError ?? "加载失败，请稍后重试")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button("重新加载") { Task { await loadStats() } }
+                        .nativeGlassButtonStyle()
+                }
             }
         }
         .padding(20)
@@ -145,15 +154,22 @@ struct LibraryOverviewView: View
 
     private func loadStats() async
     {
+        let request = UUID()
+        loadID = request
         isLoading = true
+        loadError = nil
         do
         {
-            stats = try await LibraryAPI.shared.fetchStats()
+            let result = try await LibraryAPI.shared.fetchStats()
+            guard loadID == request else { return }
+            stats = result
         }
         catch
         {
+            guard loadID == request else { return }
             stats = nil
+            loadError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
-        isLoading = false
+        if loadID == request { isLoading = false }
     }
 }

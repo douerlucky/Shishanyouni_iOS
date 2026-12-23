@@ -5,26 +5,18 @@ import SwiftUI
 struct BottomClassroomButtonView: View
 {
     @Environment(\.colorStyle) private var colorStyle
-    @Binding var isLoading: Bool
-    @Binding var rooms: [RoomStatus]
-    @Binding var showAlert: Bool
-    @Binding var alertTitle: String
-    @Binding var alertMessage: String
-    @Binding var errorRetryAction: (() -> Void)?
-
-    @Binding var query: ClassroomQuery
+    @ObservedObject var viewModel: ClassroomViewModel
 
     @State private var showPicker = false
-    let classroomService: ClassroomAPI
 
     private var selectedWeek: Int?
     {
-        CurriculumStore.shared.currentTimetable?.currentWeek(on: query.selectedDate)
+        CurriculumStore.shared.currentTimetable?.currentWeek(on: viewModel.query.selectedDate)
     }
 
     private var selectedWeekday: String
     {
-        let day = Weekday.number(on: query.selectedDate, calendar: Calendar.school)
+        let day = Weekday.number(on: viewModel.query.selectedDate, calendar: Calendar.school)
         return Weekday.full[day - 1]
     }
 
@@ -34,14 +26,15 @@ struct BottomClassroomButtonView: View
         {
             HStack(spacing: 4)
             {
-                NextButton(systemImage: "chevron.left.2", size: 26)
+                // CQ-7：四个图标按钮补 VoiceOver 文案，尺寸从 26pt 撑到 44pt 命中区。
+                NextButton(systemImage: "chevron.left.2", size: 44, label: "上一周")
                 {
-                    shiftDate(by: -7)
+                    viewModel.shiftDate(by: -7)
                 }
 
-                NextButton(systemImage: "chevron.left", size: 26)
+                NextButton(systemImage: "chevron.left", size: 44, label: "前一天")
                 {
-                    shiftDate(by: -1)
+                    viewModel.shiftDate(by: -1)
                 }
 
                 VStack(spacing: 1)
@@ -58,24 +51,15 @@ struct BottomClassroomButtonView: View
                 }
                 .frame(minWidth: 70)
 
-                NextButton(systemImage: "chevron.right", size: 26)
+                NextButton(systemImage: "chevron.right", size: 44, label: "后一天")
                 {
-                    shiftDate(by: 1)
+                    viewModel.shiftDate(by: 1)
                 }
 
-                NextButton(systemImage: "chevron.right.2", size: 26)
+                NextButton(systemImage: "chevron.right.2", size: 44, label: "下一周")
                 {
-                    shiftDate(by: 7)
+                    viewModel.shiftDate(by: 7)
                 }
-
-                Spacer(minLength: 8)
-
-                DatePicker("", selection: $query.selectedDate, displayedComponents: .date)
-                    .environment(\.timeZone, Calendar.school.timeZone)
-                    .labelsHidden()
-                    .tint(colorStyle.resolve(appActionBlue))
-                    .frame(width: 96)
-                    .scaleEffect(0.8)
 
                 Spacer(minLength: 0)
             }
@@ -83,66 +67,27 @@ struct BottomClassroomButtonView: View
 
             HStack(spacing: 8)
             {
-                TeachingBuildingSelector(title: query.displayLocation) { showPicker = true }
+                TeachingBuildingSelector(title: viewModel.query.displayLocation) { showPicker = true }
                     .frame(maxWidth: .infinity)
 
-                SearchButton("搜索", action: performSearch)
+                DatePicker("", selection: $viewModel.query.selectedDate, displayedComponents: .date)
+                    .environment(\.timeZone, Calendar.school.timeZone)
+                    .labelsHidden()
+                    .tint(colorStyle.resolve(appActionBlue))
+                    .frame(width: 96)
+                    .scaleEffect(0.8)
+                    .accessibilityLabel("选择查询日期")
+
+                SearchButton("搜索", action: { viewModel.search() })
             }
             .frame(maxWidth: .infinity)
         }
         .queryBottomIndicatorBar(cornerRadius: 24)
         .sheet(isPresented: $showPicker, onDismiss: {
-            query.saveLocation()
-            performSearch()
+            viewModel.saveLocation()
+            viewModel.search()
         }) {
-            ClassroomRangePicker(query: $query)
+            ClassroomRangePicker(query: $viewModel.query)
         }
-        .onChange(of: query.selectedDate) { performSearch() }
-        .onAppear { performSearch() }
-    }
-
-    private func performSearch()
-    {
-        isLoading = true
-        Task
-        {
-            defer { isLoading = false }
-            do
-            {
-                rooms = try await classroomService.fetchEmptyRooms(dateStr: query.dateString, siteName: query.siteName)
-                await MainActor.run
-                {
-                    if rooms.isEmpty
-                    {
-                        alertTitle = "噫！"
-                        alertMessage = "没有找到数据，系统好像有问题！"
-                    }
-                    else
-                    {
-                        UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    }
-                }
-            }
-            catch
-            {
-                await MainActor.run
-                {
-                    alertTitle = "哎呀，出错了"
-                    alertMessage = error.localizedDescription
-                    errorRetryAction = { [self] in performSearch() }
-                    UINotificationFeedbackGenerator().notificationOccurred(.error)
-                    showAlert = true
-                }
-            }
-        }
-    }
-
-    private func shiftDate(by days: Int)
-    {
-        guard let date = Calendar.school.date(byAdding: .day, value: days, to: query.selectedDate)
-        else { return }
-
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        query.selectedDate = Calendar.school.startOfDay(for: date)
     }
 }

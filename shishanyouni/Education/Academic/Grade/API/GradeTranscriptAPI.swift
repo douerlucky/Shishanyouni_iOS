@@ -12,6 +12,7 @@ final class GradeTranscriptAPI
         configuration.httpShouldSetCookies = false
         configuration.urlCache = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.timeoutIntervalForRequest = 30
         session = URLSession(configuration: configuration, delegate: TranscriptRedirectDelegate(), delegateQueue: nil)
     }
 

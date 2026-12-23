@@ -5,30 +5,57 @@ import UIKit
 struct HomeStackContainer<FavoriteContent: View, AllFunctionsContent: View>: UIViewControllerRepresentable
 {
     let appearance: HomeStackAppearance
+    /// 由「全部功能」按钮 / accessibilityAction 驱动的开合状态（AC-4）。
+    @Binding var isCatalogOpen: Bool
     let favoriteContent: FavoriteContent
     let allFunctionsContent: AllFunctionsContent
 
 
     init(
         appearance: HomeStackAppearance,
+        isCatalogOpen: Binding<Bool>,
         @ViewBuilder favoriteContent: () -> FavoriteContent,
         @ViewBuilder allFunctionsContent: () -> AllFunctionsContent
     )
     {
         self.appearance = appearance
+        self._isCatalogOpen = isCatalogOpen
         self.favoriteContent = favoriteContent()
         self.allFunctionsContent = allFunctionsContent()
+    }
+
+    final class Coordinator
+    {
+        var isCatalogOpen: Binding<Bool>
+
+        init(isCatalogOpen: Binding<Bool>)
+        {
+            self.isCatalogOpen = isCatalogOpen
+        }
+    }
+
+    func makeCoordinator() -> Coordinator
+    {
+        Coordinator(isCatalogOpen: $isCatalogOpen)
     }
 
     func makeUIViewController(context: Context) -> HomeStackController
     {
         let controller = HomeStackController()
         controller.onProgressChanged = { appearance.update(progress: $0) }
+        controller.onCatalogOpenChanged = { [weak coordinator = context.coordinator] isOpen in
+            coordinator?.isCatalogOpen.wrappedValue = isOpen
+        }
         return controller
     }
 
     func updateUIViewController(_ controller: HomeStackController, context: Context)
     {
+        context.coordinator.isCatalogOpen = $isCatalogOpen
+        if controller.isCatalogOpen != isCatalogOpen
+        {
+            controller.setCatalogOpen(isCatalogOpen)
+        }
         // 保留 hosting controller 的身份与滚动位置；整体转发账号、通行证和主题环境。
         controller.favorites.rootView = AnyView(
             HomeStackBlurredContent(appearance: appearance)
@@ -63,6 +90,10 @@ struct HomeStackContainer<FavoriteContent: View, AllFunctionsContent: View>: UIV
         {
             cue("chevron.up", label: "向上拖动查看全部功能").padding(.bottom, 4)
         }
+        .accessibilityAction(named: Text("展开全部功能"))
+        {
+            isCatalogOpen = true
+        }
         .accessibilityIdentifier("homeFavoritesScroll")
     }
 
@@ -95,6 +126,10 @@ struct HomeStackContainer<FavoriteContent: View, AllFunctionsContent: View>: UIV
         .overlay(alignment: .top)
         {
             cue("chevron.down", label: "向下拖动返回常用功能").padding(.top, 18)
+        }
+        .accessibilityAction(named: Text("收起全部功能"))
+        {
+            isCatalogOpen = false
         }
     }
 

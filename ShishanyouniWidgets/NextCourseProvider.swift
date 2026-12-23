@@ -69,26 +69,21 @@ struct NextCourseProvider: TimelineProvider
         completion: @escaping (Timeline<NextCourseEntry>) -> Void
     )
     {
+        let now = Date()
         let courses = NextCourseWidgetShared.load() ?? []
-        let entry = currentEntry(courses: courses)
-        let transitionDate = NextCourseWidgetShared.nextRefreshDate(after: entry.date, in: courses)
-        let subscriptionExpiration = IAPWidgetShared.nextExpirationDate(after: entry.date)
-        let countdownRefresh = NextCourseWidgetShared.nextCountdownRefreshDate(after: entry.date, for: entry.nextCourse)
-
-        // 订阅先到期时，在到期点重新读取状态，届时两个组件都会切到锁定页。
-        if let subscriptionExpiration,
-           subscriptionExpiration <= transitionDate,
-           (countdownRefresh == nil || subscriptionExpiration <= countdownRefresh!)
-        {
-            completion(Timeline(entries: [entry], policy: .after(subscriptionExpiration)))
-            return
-        }
-
+        let entry = currentEntry(at: now, courses: courses)
+        let transitionDate = NextCourseWidgetShared.nextRefreshDate(after: now, in: courses)
         // 课程开始时从“下一节课”变成“正在上课”，下课后再选出下一门课。
         let transitionEntry = currentEntry(at: transitionDate, courses: courses)
-        let nextTransition = NextCourseWidgetShared.nextRefreshDate(after: transitionDate, in: courses)
-        let refreshDate = min(nextTransition, subscriptionExpiration ?? nextTransition, countdownRefresh ?? nextTransition)
+        let expiration = IAPWidgetShared.nextExpirationDate(after: now)
+        let refreshDate = NextCourseWidgetShared.nextTimelineRefreshDate(
+            after: now,
+            in: courses,
+            subscriptionExpiration: expiration
+        )
 
+        // 倒计时文字由 Text(timerInterval:) 自走，这里只在开课、下课、跨日、
+        // 进入 24h 倒计时窗口或订阅到期这些真实变化点请求刷新，避免 5 分钟级刷新。
         completion(Timeline(entries: [entry, transitionEntry], policy: .after(refreshDate)))
     }
 

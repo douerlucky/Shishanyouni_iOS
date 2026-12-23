@@ -13,7 +13,8 @@ import UserNotifications
 struct shishanyouniApp: App
 {
     @StateObject private var user = User()
-    @StateObject private var iapStore = IAPStore.shared
+    // AC-11：同意使用声明前不创建自动请求 StoreKit 的实例，由 MainTabView.onAppear 调 bootstrap()。
+    @StateObject private var iapStore = IAPStore(autoload: false)
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(PreferenceKey.acceptedAppDisclaimerRevision) private var acceptedDisclaimerRevision = ""
     @AppStorage(PaletteTheme.storageKey) private var paletteColors = ""
@@ -98,6 +99,7 @@ struct shishanyouniApp: App
             .environmentObject(user.curriculum)
             .environment(\.colorStyle, colorStyle)
             .tint(colorStyle.accentColor)
+            .networkRetryBanner()
             .task(id: "\(backgroundFilename)|\(paletteImageSource)|\(paletteSelection)|\(iapStore.hasActiveSubscription)") {
                 await refreshImagePaletteIfNeeded()
             }
@@ -118,6 +120,8 @@ struct shishanyouniApp: App
                 PersonalScheduleWidgetSync.sync()
                 user.refreshStudyPeriodIfNeeded()
                 NextCourseSync.syncCurrent()
+                // CS-4：回前台补排上课提醒。
+                user.curriculum.refreshCurrentTimetableDependents()
             }
         }
     }

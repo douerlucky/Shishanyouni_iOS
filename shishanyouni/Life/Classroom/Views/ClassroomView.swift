@@ -5,20 +5,9 @@ struct ClassroomView: View
     @EnvironmentObject var user: User
     @Environment(\.colorStyle) private var colorStyle
 
-    @State private var rooms: [RoomStatus] = []
-    @State private var isLoading = false
-
-    @State private var showAlert = false
-    @State private var alertMessage = ""
-    @State private var alertTitle = ""
-    @State private var errorRetryAction: (() -> Void)?
-
-    @State private var query = ClassroomQuery.withSavedLocation()
-
-    let classroomService = ClassroomAPI()
-
-    /// 关注教室全局 Store
+    @StateObject private var viewModel = ClassroomViewModel()
     @StateObject private var favoritesStore = FavoriteClassroomStore()
+    private let classroomService = ClassroomAPI()
 
     var body: some View
     {
@@ -30,16 +19,16 @@ struct ClassroomView: View
                     .ignoresSafeArea()
 
                 ClassroomMatrixView(
-                    rooms: rooms,
-                    building: query.selectedBuilding,
-                    wing: query.selectedWing,
-                    floor: query.selectedFloor,
+                    rooms: viewModel.rooms,
+                    building: viewModel.query.selectedBuilding,
+                    wing: viewModel.query.selectedWing,
+                    floor: viewModel.query.selectedFloor,
                     favoritesStore: favoritesStore,
-                    currentSiteName: query.siteName
+                    currentSiteName: viewModel.query.siteName
                 )
-                .blur(radius: isLoading ? 3 : 0)
+                .blur(radius: viewModel.isLoading ? 3 : 0)
 
-                if isLoading
+                if viewModel.isLoading
                 {
                     VStack(spacing: 15)
                     {
@@ -57,32 +46,34 @@ struct ClassroomView: View
                 }
             }
 
-            BottomClassroomButtonView(
-                isLoading: $isLoading,
-                rooms: $rooms,
-                showAlert: $showAlert,
-                alertTitle: $alertTitle,
-                alertMessage: $alertMessage,
-                errorRetryAction: $errorRetryAction,
-                query: $query,
-                classroomService: classroomService
-            )
+            BottomClassroomButtonView(viewModel: viewModel)
         }
         .navigationTitle("空教室查询")
         .toolbar(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.large)
-        .alert(alertTitle, isPresented: $showAlert)
-        {
-            Button("重试") { errorRetryAction?() }
-            Button("好哒", role: .cancel) { }
-        } message: {
-            Text(alertMessage)
+        .alert(item: $viewModel.alert) { alert in
+            if let retry = alert.retry
+            {
+                return Alert(
+                    title: Text(alert.title),
+                    message: Text(alert.message),
+                    primaryButton: .default(Text("重试"), action: retry),
+                    secondaryButton: .cancel(Text("好哒"))
+                )
+            }
+            return Alert(
+                title: Text(alert.title),
+                message: Text(alert.message),
+                dismissButton: .cancel(Text("好哒"))
+            )
         }
-        // 日期变化 或 关注列表增减 时，同步刷新关注教室数据
-        // 用 dateString + favorites.count 组合作为 task id，任意一个变化都会重新触发
-        .task(id: query.dateString + "_\(favoritesStore.favorites.count)")
+        // 日期变化（箭头 / 日期选择器）只走这一条查询路径；每次查询自带 generation（LF-7）。
+        .onChange(of: viewModel.query.selectedDate) { viewModel.search() }
+        .onAppear { viewModel.search() }
+        // 日期变化 或 关注列表增减 时，同步刷新关注教室数据。
+        .task(id: viewModel.query.dateString + "_\(favoritesStore.favorites.count)")
         {
-            await favoritesStore.fetchSlots(dateStr: query.dateString, service: classroomService)
+            await favoritesStore.fetchSlots(dateStr: viewModel.query.dateString, service: classroomService)
         }
     }
 }

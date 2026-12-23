@@ -29,8 +29,9 @@ enum AcademicCurriculumAPI
         cookie: String, year: String, term: String, session: URLSession = .shared
     ) async throws -> Data
     {
+        // 只读的课表查询（POST）：显式保留只读重试；写请求仍默认 0 重试。
         let (data, response) = try await NetworkService.perform(
-            with: session, request: makeRequest(cookie: cookie, year: year, term: term)
+            with: session, request: makeRequest(cookie: cookie, year: year, term: term), retryPolicy: .readOnly
         )
         guard let http = response as? HTTPURLResponse else { throw CurriculumError.invalidResponse }
         guard http.statusCode == 200 else { throw CurriculumError.httpError(http.statusCode) }

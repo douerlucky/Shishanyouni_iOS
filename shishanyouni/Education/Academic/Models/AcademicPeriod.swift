@@ -23,7 +23,8 @@ struct AcademicPeriod: Hashable, Comparable
     /// 录入历史考试时，日期从对应学期开始，避免默认把今天的考试记到往年。
     func initialExamStart(now: Date = Date()) -> Date
     {
-        let calendar = Calendar(identifier: .gregorian)
+        // 默认考试日期是学校当地时间 09:00，跨时区设备也不能按设备时区构造。
+        let calendar = Calendar.school
         if self == Self.current(on: now) {
             return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: now) ?? now
         }

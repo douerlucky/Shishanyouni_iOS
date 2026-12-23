@@ -7,6 +7,9 @@ struct CourseDetailView: View
     @EnvironmentObject private var curriculumStore: CurriculumStore
     @State private var groupedClasses: [String: [CourseClassInfo]] = [:]
     @State private var isLoading = true
+    @State private var errorMessage: String?
+    @State private var fetchRequestID = UUID()
+    @State private var pendingAddition: PendingAddition?
     @State private var showAddAlert = false
     @State private var addAlertMessage = ""
     @State private var showMFASheet = false
@@ -31,6 +34,27 @@ struct CourseDetailView: View
                     Text("正在拉取教学班信息...").font(.caption).foregroundColor(.secondary).padding(.top, 8)
                 }
             }
+            else if let errorMessage
+            {
+                VStack(spacing: 16)
+                {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 50))
+                        .foregroundColor(.orange)
+                    VStack(spacing: 6)
+                    {
+                        Text("课程详情加载失败")
+                            .font(.headline)
+                        Text(errorMessage)
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal)
+                    }
+                    Button("重试") { Task { await fetchData() } }
+                        .nativeGlassButtonStyle(prominent: true)
+                }
+            }
             else if groupedClasses.isEmpty
             {
                 VStack(spacing: 20)
@@ -46,6 +70,8 @@ struct CourseDetailView: View
                             .font(.subheadline)
                             .foregroundColor(.secondary)
                     }
+                    Button("重新加载") { Task { await fetchData() } }
+                        .nativeGlassButtonStyle(prominent: true)
                 }
             }
             else
@@ -99,6 +125,7 @@ struct CourseDetailView: View
                                     jxbmc: first.jxbmc,
                                     infos: classInfos,
                                     showHeader: course.querySource == .cas,
+                                    targetSemesterTitle: CourseScheduleAdder.targetSemester(for: course)?.title,
                                     onAddToSchedule: { infos in
                                         addToSchedule(infos)
                                     }
@@ -115,15 +142,34 @@ struct CourseDetailView: View
         }
         .navigationTitle("课程详情")
         .navigationBarTitleDisplayMode(.automatic)
-        .onAppear
-        {
-            fetchData()
-        }
+        .task { await fetchData() }
         .alert("添加到课表", isPresented: $showAddAlert)
         {
             Button("好的", role: .cancel) {}
         } message: {
             Text(addAlertMessage)
+        }
+        .confirmationDialog(
+            "该课程属于其他学期",
+            isPresented: Binding(
+                get: { pendingAddition != nil },
+                set: { if !$0 { pendingAddition = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: pendingAddition
+        ) { pending in
+            if curriculumStore.availableSemesters.contains(pending.semester)
+            {
+                Button("添加到\(pending.semester.title)") { performAdd(pending, switchSemester: false) }
+                Button("添加并切换到该学期") { performAdd(pending, switchSemester: true) }
+            }
+            else
+            {
+                Button("添加到\(pending.semester.title)") { performAdd(pending, switchSemester: false) }
+            }
+            Button("取消", role: .cancel) { pendingAddition = nil }
+        } message: { pending in
+            Text("该教学班属于「\(pending.semester.title)」，将写入该学期课表（当前课表学期是「\(curriculumStore.currentSemester.title)」）。")
         }
         .sheet(isPresented: $showMFASheet)
         {
@@ -137,49 +183,59 @@ struct CourseDetailView: View
         }
     }
 
-    private func fetchData()
+    @MainActor
+    private func fetchData() async
     {
-        Task
-        {
-            do
-            {
-                let results: [CourseClassInfo]
-                switch course.querySource
-                {
-                case .cas:
-                    let cookie = try await scheduleQuery.loginAndGetCookie(
-                        username: user.account.school_id,
-                        rsaPassword: user.account.encryptedPasswordSchool,
-                        mfaCodeProvider: { phone in
-                            await requestMFACode(maskedPhone: phone)
-                        }
-                    )
-                    results = try await CourseAPI.shared.fetchCourseClasses(
-                        cookie: cookie,
-                        xnm: course.xnm,
-                        xqm: course.xqm,
-                        kch_id: course.kch_id
-                    )
-                case .shishanyouni:
-                    guard let classCode = course.classCode, !classCode.isEmpty else
-                    {
-                        throw AllCourseQueryError.apiError("缺少 classCode，无法查询狮山有你课程详情。")
-                    }
-                    results = try await CourseAPI.shared.fetchCourseClassesFromShishanyouni(classCode: classCode)
-                }
+        let requestID = UUID()
+        fetchRequestID = requestID
+        errorMessage = nil
+        isLoading = true
 
-                await MainActor.run
-                {
-                    // 根据 jxb_id 分类
-                    self.groupedClasses = Dictionary(grouping: results, by: { $0.jxb_id })
-                    self.isLoading = false
-                }
-            }
-            catch
+        do
+        {
+            let results: [CourseClassInfo]
+            switch course.querySource
             {
-                print("详情查询失败: \(error)")
-                await MainActor.run { self.isLoading = false }
+            case .cas:
+                try CourseCASQuery.validate(account: user.account)
+                let username = user.account.school_id
+                let password = user.account.encryptedPasswordSchool
+                results = try await CourseCASQuery.run(
+                    api: scheduleQuery,
+                    username: username,
+                    password: password,
+                    mfaCodeProvider: { phone in
+                        await requestMFACode(maskedPhone: phone)
+                    },
+                    perform: { cookie in
+                        try await CourseAPI.shared.fetchCourseClasses(
+                            cookie: cookie,
+                            xnm: course.xnm,
+                            xqm: course.xqm,
+                            kch_id: course.kch_id
+                        )
+                    }
+                )
+                guard fetchRequestID == requestID, !Task.isCancelled else { return }
+            case .shishanyouni:
+                guard let classCode = course.classCode, !classCode.isEmpty else
+                {
+                    throw AllCourseQueryError.apiError("缺少 classCode，无法查询狮山有你课程详情。")
+                }
+                results = try await CourseAPI.shared.fetchCourseClassesFromShishanyouni(classCode: classCode)
             }
+
+            guard fetchRequestID == requestID, !Task.isCancelled else { return }
+            // 根据 jxb_id 分类
+            groupedClasses = Dictionary(grouping: results, by: { $0.jxb_id })
+            isLoading = false
+        }
+        catch
+        {
+            guard fetchRequestID == requestID, !Task.isCancelled else { return }
+            print("详情查询失败: \(error)")
+            errorMessage = error.localizedDescription
+            isLoading = false
         }
     }
 
@@ -194,24 +250,64 @@ struct CourseDetailView: View
             return
         }
 
-        let semester = curriculumStore.currentSemester
-        var savedCourses = curriculumStore.timetable(for: semester)?.courses ?? []
-        let coursesToAdd = parsedCourses.filter
-        { newCourse in
-            !savedCourses.contains(where: { isSameScheduleCourse($0, newCourse) })
-        }
-
-        guard !coursesToAdd.isEmpty else
+        // 写入学期由查询结果自带的 xnm/xqm 决定，而不是当前课表学期。
+        guard let semester = CourseScheduleAdder.targetSemester(for: course)
+        else
         {
-            addAlertMessage = "这个教学班已经在课表里啦。"
+            addAlertMessage = "无法确定这门课程所属的学期，暂时不能加入课表。"
             showAddAlert = true
             return
         }
 
-        savedCourses.append(contentsOf: coursesToAdd)
-        curriculumStore.saveCourses(savedCourses, for: semester)
+        let existing = curriculumStore.timetable(for: semester)?.courses ?? []
+        let coursesToAdd = CourseScheduleAdder.newCourses(parsedCourses, existing: existing)
+        guard !coursesToAdd.isEmpty else
+        {
+            addAlertMessage = "这个教学班已经在 \(semester.title) 的课表里啦。"
+            showAddAlert = true
+            return
+        }
+
+        let pending = PendingAddition(semester: semester, courses: coursesToAdd)
+        if semester == curriculumStore.currentSemester
+        {
+            performAdd(pending, switchSemester: false)
+        }
+        else
+        {
+            pendingAddition = pending
+        }
+    }
+
+    @MainActor
+    private func performAdd(_ pending: PendingAddition, switchSemester: Bool)
+    {
+        pendingAddition = nil
+        do
+        {
+            try CourseScheduleAdder.add(pending.courses, to: pending.semester, in: curriculumStore)
+        }
+        catch
+        {
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            addAlertMessage = "添加到课表失败：\(error.localizedDescription)"
+            showAddAlert = true
+            return
+        }
+
+        var switched = false
+        if switchSemester, pending.semester != curriculumStore.currentSemester
+        {
+            switched = curriculumStore.setCurrentSemester(pending.semester)
+        }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        addAlertMessage = "已添加「\(course.kcmc)」的 \(coursesToAdd.count) 条上课安排到 \(semester.title) 课表。"
+        addAlertMessage = "已添加「\(course.kcmc)」的 \(pending.courses.count) 条上课安排到 \(pending.semester.title) 课表。"
+        if switchSemester
+        {
+            addAlertMessage += switched
+                ? "当前学期已切换到 \(pending.semester.title)。"
+                : "未能切换当前学期，课程已保存在对应学期。"
+        }
         showAddAlert = true
     }
 
@@ -235,7 +331,7 @@ struct CourseDetailView: View
             teacher: normalizedOptional(info.xm ?? course.teacherName),
             weekList: weekList,
             weeks: normalizedOptional(info.zcd) ?? weekText(from: weekList),
-            term: SchoolDirectAPI.localTerm(from: course.xqm).map { "\(course.xnm)-\($0)" },
+            term: CourseScheduleAdder.targetSemester(for: course)?.storageString,
             colorRandom: stableColorIndex(for: course.kcmc),
             customColorHex: nil,
             isManual: true,
@@ -333,16 +429,13 @@ struct CourseDetailView: View
         name.unicodeScalars.reduce(0) { ($0 * 31 + Int($1.value)) % 32 }
     }
 
-    private func isSameScheduleCourse(_ lhs: Course, _ rhs: Course) -> Bool
-    {
-        lhs.name == rhs.name
-            && lhs.day == rhs.day
-            && lhs.start == rhs.start
-            && lhs.step == rhs.step
-            && lhs.room == rhs.room
-            && lhs.teacher == rhs.teacher
-            && lhs.weekList == rhs.weekList
-    }
+}
+
+private struct PendingAddition: Identifiable
+{
+    let id = UUID()
+    let semester: CurriculumSemester
+    let courses: [Course]
 }
 
 extension CourseDetailView

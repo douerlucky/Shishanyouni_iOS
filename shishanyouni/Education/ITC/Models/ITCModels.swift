@@ -96,6 +96,8 @@ enum ITCError: LocalizedError
     case parseFailed
     case networkError(String)
     case notLoggedIn
+    case sessionExpired
+    case courseMismatch
 
     var errorDescription: String?
     {
@@ -115,6 +117,10 @@ enum ITCError: LocalizedError
             return msg
         case .notLoggedIn:
             return "尚未登录，请先获取课程列表完成登录。"
+        case .sessionExpired:
+            return "登录已失效，请返回课程列表刷新后重试。"
+        case .courseMismatch:
+            return "切换课程后返回的作业不属于当前课程，请重试。"
         }
     }
 }

@@ -42,7 +42,7 @@ struct SchoolCalendarEvent: Identifiable, Codable {
     }
 
     func contains(date: Date) -> Bool {
-        let cal = Calendar.current
+        let cal = Calendar.school
         let target = cal.startOfDay(for: date)
         let start = cal.startOfDay(for: startDate)
         if let end = endDate {
@@ -55,6 +55,7 @@ struct SchoolCalendarEvent: Identifiable, Codable {
     func formattedDateRange() -> String {
         let fmt = DateFormatter()
         fmt.locale = Locale(identifier: "zh_CN")
+        fmt.timeZone = Calendar.school.timeZone
         if let end = endDate {
             if startDate == end {
                 fmt.dateFormat = "M月d日"
@@ -63,6 +64,7 @@ struct SchoolCalendarEvent: Identifiable, Codable {
             fmt.dateFormat = "M月d日"
             let endFmt = DateFormatter()
             endFmt.locale = Locale(identifier: "zh_CN")
+            endFmt.timeZone = Calendar.school.timeZone
             endFmt.dateFormat = "M月d日"
             return "\(fmt.string(from: startDate)) - \(endFmt.string(from: end))"
         }

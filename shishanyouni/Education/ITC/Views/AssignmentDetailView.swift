@@ -4,9 +4,14 @@ struct AssignmentDetailView: View
 {
     let assignment: ITC_Assignment
 
+    @EnvironmentObject private var user: User
+    @Environment(\.dismiss) private var dismiss
+
     @State private var detailAssignment: ITC_Assignment
     @State private var isLoading = true
+    @State private var isRefreshing = false
     @State private var errorMessage: String?
+    @State private var requestID = UUID()
 
     init(assignment: ITC_Assignment)
     {
@@ -18,12 +23,12 @@ struct AssignmentDetailView: View
     {
         Group
         {
-            if isLoading
+            if isLoading && detailAssignment.questionList == nil
             {
                 ProgressView("正在加载作业详情...")
                     .padding()
             }
-            else if let error = errorMessage
+            else if let error = errorMessage, detailAssignment.questionList == nil
             {
                 VStack(spacing: 16)
                 {
@@ -33,7 +38,9 @@ struct AssignmentDetailView: View
                     Text(error)
                         .font(.subheadline)
                         .foregroundColor(.secondary)
-                    Button("重试") { Task { await load() } }
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal)
+                    Button("重试") { Task { await load(force: true) } }
                         .nativeGlassButtonStyle(prominent: true)
                 }
             }
@@ -41,6 +48,16 @@ struct AssignmentDetailView: View
             {
                 List
                 {
+                    if let error = errorMessage
+                    {
+                        Section
+                        {
+                            Label(error, systemImage: "exclamationmark.triangle")
+                                .font(.footnote)
+                                .foregroundStyle(.orange)
+                        }
+                    }
+
                     Section("作业信息")
                     {
                         infoRow(title: "作业名称", value: detailAssignment.assignName)
@@ -87,6 +104,16 @@ struct AssignmentDetailView: View
                     }
                 }
                 .listStyle(.insetGrouped)
+                .refreshable { await load(force: true) }
+                .overlay(alignment: .top)
+                {
+                    if isRefreshing
+                    {
+                        ProgressView()
+                            .padding(8)
+                            .background(.regularMaterial, in: Capsule())
+                    }
+                }
             }
         }
         .navigationTitle("作业详情")
@@ -95,13 +122,19 @@ struct AssignmentDetailView: View
         {
             ToolbarItem(placement: .primaryAction)
             {
-                Button(action: { Task { await load() } })
+                Button(action: { Task { await load(force: true) } })
                 {
                     Image(systemName: "arrow.clockwise")
                 }
+                .disabled(isLoading || isRefreshing)
+                .accessibilityLabel("刷新作业详情")
             }
         }
         .task { await load() }
+        .onChange(of: user.account.school_id)
+        { _, _ in
+            dismiss()
+        }
     }
 
     // 按 sectionType 分组，保持原始顺序（不排序）
@@ -132,15 +165,21 @@ struct AssignmentDetailView: View
         return result
     }
 
-    private func load() async
+    /// `force == false` 时，列表已经预取到 `questionList` 就不重复请求；
+    /// 工具栏刷新按钮 / 下拉刷新传 `force: true`，此前被 `questionList != nil` 守卫短路、永远不刷新。
+    @MainActor
+    private func load(force: Bool = false) async
     {
-        guard detailAssignment.questionList == nil else
+        if !force, detailAssignment.questionList != nil
         {
             isLoading = false
             return
         }
 
-        isLoading = true
+        let currentRequest = UUID()
+        requestID = currentRequest
+        let hasContent = detailAssignment.questionList != nil
+        if hasContent { isRefreshing = true } else { isLoading = true }
         errorMessage = nil
 
         do
@@ -149,22 +188,20 @@ struct AssignmentDetailView: View
                 courseID: assignment.courseID,
                 assignID: assignment.assignID
             )
-            await MainActor.run
-            {
-                detailAssignment.ddlTime = detail.ddlTime
-                detailAssignment.fullGrade = detail.fullGrade
-                detailAssignment.allQuestionsCount = detail.allQuestionsCount
-                detailAssignment.questionList = detail.questionList
-                isLoading = false
-            }
+            guard requestID == currentRequest, !Task.isCancelled else { return }
+            detailAssignment.ddlTime = detail.ddlTime
+            detailAssignment.fullGrade = detail.fullGrade
+            detailAssignment.allQuestionsCount = detail.allQuestionsCount
+            detailAssignment.questionList = detail.questionList
+            isLoading = false
+            isRefreshing = false
         }
         catch
         {
-            await MainActor.run
-            {
-                errorMessage = error.localizedDescription
-                isLoading = false
-            }
+            guard requestID == currentRequest, !Task.isCancelled else { return }
+            errorMessage = error.localizedDescription
+            isLoading = false
+            isRefreshing = false
         }
     }
 

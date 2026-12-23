@@ -274,9 +274,15 @@ struct TeachingEvaluationView: View
 
         do
         {
-            guard !currentAccount.isEmpty, !password.isEmpty else
+            guard !currentAccount.isEmpty else
             {
                 throw TeachingEvaluationViewError.schoolAccountRequired
+            }
+            guard !password.isEmpty else
+            {
+                throw user.account.requiresPasswordReentry
+                    ? TeachingEvaluationViewError.passwordReentryRequired
+                    : TeachingEvaluationViewError.schoolAccountRequired
             }
             let currentAPI: TeachingEvaluationAPI
             if let api
@@ -309,7 +315,15 @@ struct TeachingEvaluationView: View
         catch
         {
             guard isCurrent(currentRequest, account: currentAccount, password: password) else { return }
-            if case TeachingEvaluationError.sessionUnavailable = error { api = nil }
+            if case TeachingEvaluationError.sessionUnavailable = error
+            {
+                api = nil
+                // 教务返回登录页说明缓存会话已失效：清掉 30 分钟 Cookie 缓存，重试时才会真正重登。
+                SchoolAcademicAPI.clearCachedCookie(
+                    username: currentAccount,
+                    serviceURL: SchoolDirectAPI.jwglLoginServiceURL
+                )
+            }
             errorMessage = error.localizedDescription
         }
     }
@@ -379,6 +393,16 @@ private struct EvaluationBrowserContext: Identifiable
 private enum TeachingEvaluationViewError: LocalizedError
 {
     case schoolAccountRequired
+    case passwordReentryRequired
 
-    var errorDescription: String? { "请先在账号页面绑定统一身份认证账号，再查询学生评教。" }
+    var errorDescription: String?
+    {
+        switch self
+        {
+        case .schoolAccountRequired:
+            return "请先在账号页面绑定统一身份认证账号，再查询学生评教。"
+        case .passwordReentryRequired:
+            return Account.passwordReentryGuidance
+        }
+    }
 }

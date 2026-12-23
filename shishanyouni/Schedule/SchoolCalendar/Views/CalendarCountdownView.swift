@@ -61,11 +61,11 @@ struct CalendarCountdownView: View {
 
     static func buildCountdownItems() -> [CountdownItem] {
         let events = SchoolCalendarStore.shared.loadEvents()
-        let today = Calendar.current.startOfDay(for: Date())
+        let today = Calendar.school.startOfDay(for: Date())
         var items: [CountdownItem] = []
 
         let examEvents = events
-            .filter { $0.type == .exam && Calendar.current.startOfDay(for: $0.startDate) > today }
+            .filter { $0.type == .exam && Calendar.school.startOfDay(for: $0.startDate) > today }
             .sorted { $0.startDate < $1.startDate }
         if let nextExam = examEvents.first {
             items.append(CountdownItem(
@@ -77,7 +77,7 @@ struct CalendarCountdownView: View {
         }
 
         let holidayEvents = events
-            .filter { $0.type == .holiday && Calendar.current.startOfDay(for: $0.startDate) > today }
+            .filter { $0.type == .holiday && Calendar.school.startOfDay(for: $0.startDate) > today }
             .sorted { $0.startDate < $1.startDate }
         if let nextHoliday = holidayEvents.first {
             items.append(CountdownItem(
@@ -89,7 +89,7 @@ struct CalendarCountdownView: View {
         }
 
         let endEvents = events
-            .filter { $0.type == .trimesterEnd && Calendar.current.startOfDay(for: $0.startDate) > today }
+            .filter { $0.type == .trimesterEnd && Calendar.school.startOfDay(for: $0.startDate) > today }
             .sorted { $0.startDate < $1.startDate }
         if let nextEnd = endEvents.first {
             items.append(CountdownItem(
@@ -100,18 +100,19 @@ struct CalendarCountdownView: View {
             ))
         }
 
-        let semesterStart = SchoolCalendarStore.shared.semesterStartDate()
-        let cal = Calendar.current
-        let startComps = cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: semesterStart)
-        if let firstMonday = cal.date(from: startComps),
-           let semesterEnd = cal.date(byAdding: .weekOfYear, value: 19, to: firstMonday),
-           cal.startOfDay(for: semesterEnd) > today {
-            items.append(CountdownItem(
-                title: "距学期结束",
-                targetDate: semesterEnd,
-                icon: "calendar.badge.clock",
-                color: .blue
-            ))
+        let cal = Calendar.school
+        if let semesterStart = SchoolCalendarStore.shared.semesterStartDate() {
+            let startComps = cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: semesterStart)
+            if let firstMonday = cal.date(from: startComps),
+               let semesterEnd = cal.date(byAdding: .weekOfYear, value: 19, to: firstMonday),
+               cal.startOfDay(for: semesterEnd) > today {
+                items.append(CountdownItem(
+                    title: "距学期结束",
+                    targetDate: semesterEnd,
+                    icon: "calendar.badge.clock",
+                    color: .blue
+                ))
+            }
         }
 
         return items

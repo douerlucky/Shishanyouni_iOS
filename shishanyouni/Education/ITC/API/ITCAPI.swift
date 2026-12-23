@@ -4,10 +4,20 @@ class ITCAPI: NSObject, URLSessionTaskDelegate
 {
     static let shared = ITCAPI()
 
-    private var cookieJar: [String: String] = [:]
+    /// 仅同模块 / `@testable` 可见：测试可注入脱敏的 URLProtocol 与内存会话。
+    var cookieJar: [String: String] = [:]
+    private let sessionConfiguration: URLSessionConfiguration
+
+    init(sessionConfiguration: URLSessionConfiguration = .default)
+    {
+        // CQ-3 follow-up：直连请求也要有明确请求级超时（默认 60s 太长）。
+        sessionConfiguration.timeoutIntervalForRequest = 30
+        self.sessionConfiguration = sessionConfiguration
+        super.init()
+    }
 
     private lazy var session: URLSession = {
-        let config = URLSessionConfiguration.default
+        let config = sessionConfiguration
         config.httpCookieStorage = nil
         config.httpShouldSetCookies = false
         config.httpCookieAcceptPolicy = .never
@@ -15,7 +25,7 @@ class ITCAPI: NSObject, URLSessionTaskDelegate
     }()
 
     private lazy var redirectSession: URLSession = {
-        let config = URLSessionConfiguration.default
+        let config = sessionConfiguration
         config.httpCookieStorage = nil
         config.httpShouldSetCookies = false
         config.httpCookieAcceptPolicy = .never
@@ -24,26 +34,25 @@ class ITCAPI: NSObject, URLSessionTaskDelegate
 
     var isLoggedIn: Bool { cookieJar["educg_session"] != nil }
 
+    /// 切换账号或退出登录时清空内存 Cookie，避免旧账号会话被继续使用。
+    func resetSession()
+    {
+        cookieJar.removeAll()
+    }
+
+    /// 会话失效时学校会以 HTTP 200 返回统一身份认证登录页，而不是 401。
+    /// 判据与 `TeachingEvaluationAPI` 的登录页识别保持一致。
+    static func isLoginPage(_ html: String) -> Bool
+    {
+        let text = String(html.prefix(4096)).lowercased()
+        return text.contains("name=\"execution\"")
+            || text.contains("login_slogin")
+            || text.contains("统一身份认证")
+    }
+
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void)
     {
         completionHandler(nil)
-    }
-
-    private func extractCookies(from response: HTTPURLResponse)
-    {
-        let headerFields = response.allHeaderFields.reduce(into: [String: String]())
-        {
-            partialResult, item in
-            if let key = item.key as? String, let value = item.value as? String
-            {
-                partialResult[key] = value
-            }
-        }
-        let cookies = HTTPCookie.cookies(withResponseHeaderFields: headerFields, for: response.url ?? URL(string: SchoolDirectAPI.casITCLoginURL)!)
-        for cookie in cookies
-        {
-            cookieJar[cookie.name] = cookie.value
-        }
     }
 
     private func getCookieHeader() -> String
@@ -64,114 +73,44 @@ class ITCAPI: NSObject, URLSessionTaskDelegate
 
     // MARK: - 登录 + 获取课程列表
 
-    func loginAndFetchCourses(username: String, rsaPassword: String) async throws -> [ITC_Course]
+    /// 通过统一身份认证登录并换取 ITC 会话。
+    ///
+    /// 复用教务的 `SchoolAcademicAPI`：短信 MFA（detect → 发码 → 校验）与 CAS 票据兑换都在那里实现；
+    /// 原来自建的 CAS 登录固定提交 `mfaState=` 空串，开启短信验证的账号会被一直当作登录失败。
+    func loginAndFetchCourses(
+        username: String,
+        rsaPassword: String,
+        mfaCodeProvider: MFACodeProvider? = nil
+    ) async throws -> [ITC_Course]
     {
         cookieJar = [:]
-
-        var request1 = URLRequest(url: URL(string: SchoolDirectAPI.casITCLoginURL)!)
-        request1.httpMethod = "GET"
-        request1.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", forHTTPHeaderField: "User-Agent")
-        request1.setValue("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", forHTTPHeaderField: "Accept")
-        request1.setValue("zh-CN,zh;q=0.9", forHTTPHeaderField: "Accept-Language")
-
-        let (data1, response1) = try await session.data(for: request1)
-        guard let httpResponse1 = response1 as? HTTPURLResponse else
-        {
-            throw ITCError.networkError("无法连接\(SchoolServiceName.unifiedIdentity)服务器。")
-        }
-        extractCookies(from: httpResponse1)
-
-        if let location = httpResponse1.allHeaderFields["Location"] as? String
-        {
-            return try await finishWithTicketLocation(location)
-        }
-
-        let html = String(data: data1, encoding: .utf8) ?? ""
-        guard let range = html.range(of: #"name="execution"\s+value="([^"]+)""#, options: .regularExpression)
-        else
-        {
-            throw ITCError.executionNotFound
-        }
-        let matchedText = String(html[range])
-        guard let valueStart = matchedText.range(of: "value=\""),
-              let valueEnd = matchedText.range(of: "\"", range: valueStart.upperBound ..< matchedText.endIndex)
-        else
-        {
-            throw ITCError.executionNotFound
-        }
-        let execution = String(matchedText[valueStart.upperBound ..< valueEnd.lowerBound])
-
-        var request2 = URLRequest(url: URL(string: SchoolDirectAPI.casITCLoginURL)!)
-        request2.httpMethod = "POST"
-        request2.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        request2.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36", forHTTPHeaderField: "User-Agent")
-        request2.setValue(SchoolDirectAPI.casITCLoginURL, forHTTPHeaderField: "Referer")
-        request2.setValue(SchoolDirectAPI.casOrigin, forHTTPHeaderField: "Origin")
-
-        let cookieHeader = getCookieHeader()
-        if !cookieHeader.isEmpty
-        {
-            request2.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        }
-
-        let bodyString = [
-            "username=\(HTTPForm.encode(username))",
-            "password=\(HTTPForm.encode(rsaPassword))",
-            "captcha=",
-            "currentMenu=1",
-            "failN=0",
-            "mfaState=",
-            "execution=\(HTTPForm.encode(execution))",
-            "_eventId=submit",
-            "geolocation=",
-            "fpVisitorId=\(HTTPForm.encode(CASClientEnvironment.fpVisitorId))",
-            "submit1=Login1",
-        ].joined(separator: "&")
-        request2.httpBody = bodyString.data(using: .utf8)
-
-        let (_, response2) = try await session.data(for: request2)
-        guard let httpResponse2 = response2 as? HTTPURLResponse else
-        {
-            throw ITCError.networkError("登录请求失败。")
-        }
-
-        if httpResponse2.statusCode == 200
-        {
-            throw ITCError.loginFailed("\(SchoolServiceName.unifiedIdentity)登录失败，请检查账号密码。")
-        }
-
-        guard let location3 = httpResponse2.allHeaderFields["Location"] as? String
-        else
-        {
-            throw ITCError.noLocation
-        }
-        extractCookies(from: httpResponse2)
-
-        return try await finishWithTicketLocation(location3)
-    }
-
-    private func finishWithTicketLocation(_ location: String) async throws -> [ITC_Course]
-    {
-        guard let url = URL(string: location) else { throw ITCError.networkError("票据地址无效。") }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.setValue(getCookieHeader(), forHTTPHeaderField: "Cookie")
-        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36", forHTTPHeaderField: "User-Agent")
-
-        let (_, response) = try await session.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse else
-        {
-            throw ITCError.networkError("票据交换失败。")
-        }
-        extractCookies(from: httpResponse)
-
+        let login = SchoolAcademicAPI(serviceURL: SchoolDirectAPI.casITCLoginURL)
+        let cookieHeader = try await login.loginAndGetCookie(
+            username: username,
+            rsaPassword: rsaPassword,
+            mfaCodeProvider: mfaCodeProvider
+        )
+        cookieJar = Self.parseCookieHeader(cookieHeader)
         guard cookieJar["educg_session"] != nil else
         {
             throw ITCError.cookieNotFound
         }
-
         return try await fetchCourseList()
+    }
+
+    /// 把 `a=b; c=d` 形式的 Cookie 请求头还原成字典，供 ITC 自己的请求构造器使用。
+    static func parseCookieHeader(_ header: String) -> [String: String]
+    {
+        var result: [String: String] = [:]
+        for pair in header.split(separator: ";")
+        {
+            let parts = pair.split(separator: "=", maxSplits: 1)
+            guard parts.count == 2 else { continue }
+            let name = parts[0].trimmingCharacters(in: .whitespacesAndNewlines)
+            let value = parts[1].trimmingCharacters(in: .whitespacesAndNewlines)
+            if !name.isEmpty { result[name] = value }
+        }
+        return result
     }
 
     func fetchCourseList() async throws -> [ITC_Course]
@@ -191,6 +130,8 @@ class ITCAPI: NSObject, URLSessionTaskDelegate
         {
             throw ITCError.parseFailed
         }
+
+        if Self.isLoginPage(html) { throw ITCError.sessionExpired }
 
         return parseCourses(from: html)
     }
@@ -224,7 +165,20 @@ class ITCAPI: NSObject, URLSessionTaskDelegate
     {
         guard isLoggedIn else { throw ITCError.notLoggedIn }
 
-        _ = try? await session.data(for: makeRequest("\(SchoolDirectAPI.itcCourseListPath)?courseID=\(courseID)"))
+        // 先切服务端的“当前课程”：失败（非 2xx / 跳转被拒 / 登录页）必须中止，
+        // 否则随后拿到的是上一门课的作业，界面却显示新课名。
+        let switchRequest = makeRequest("\(SchoolDirectAPI.itcCourseListPath)?courseID=\(courseID)")
+        let (switchData, switchResponse) = try await session.data(for: switchRequest)
+        guard let switchHTTP = switchResponse as? HTTPURLResponse,
+              (200 ..< 300).contains(switchHTTP.statusCode)
+        else
+        {
+            throw ITCError.networkError("切换课程失败，请稍后重试。")
+        }
+        if let switchHTML = String(data: switchData, encoding: .utf8), Self.isLoginPage(switchHTML)
+        {
+            throw ITCError.sessionExpired
+        }
 
         var request = makeRequest(SchoolDirectAPI.itcAssignmentPath)
         request.setValue(SchoolDirectAPI.casRootURL, forHTTPHeaderField: "Referer")
@@ -242,6 +196,8 @@ class ITCAPI: NSObject, URLSessionTaskDelegate
             throw ITCError.parseFailed
         }
 
+        if Self.isLoginPage(html) { throw ITCError.sessionExpired }
+
         var current: [ITC_Assignment] = []
         var history: [ITC_Assignment] = []
 
@@ -256,6 +212,12 @@ class ITCAPI: NSObject, URLSessionTaskDelegate
         {
             let tail = html[historyAnchor.lowerBound...]
             history = parseAssignmentLinks(from: String(tail), isCurrent: false, courseID: courseID)
+        }
+
+        // 链接里的 courseID 必须都是本次请求的课程；不一致说明服务端还停在上一门课。
+        if (current + history).contains(where: { $0.courseID != courseID })
+        {
+            throw ITCError.courseMismatch
         }
 
         return (current, history)
@@ -316,6 +278,8 @@ class ITCAPI: NSObject, URLSessionTaskDelegate
         {
             throw ITCError.parseFailed
         }
+
+        if Self.isLoginPage(html) { throw ITCError.sessionExpired }
 
         let ddlTime = parseDDLTime(from: html)
         let fullGrade = parseFullGrade(from: html)

@@ -276,10 +276,13 @@ struct Exam: Identifiable, Codable
         return Self.timeFormatter.date(from: "\(dateText) \(parts[index])")
     }
 
-    private static let timeFormatter: DateFormatter = {
+    /// 教务返回的 `kssj` 是学校当地时间（Asia/Shanghai），不随设备时区变化。
+    /// 倒计时、排序和系统日历都消费这里解析出的绝对时刻，必须固定用 `Calendar.school`。
+    static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = .autoupdatingCurrent
+        formatter.calendar = Calendar.school
+        formatter.timeZone = Calendar.school.timeZone
         formatter.dateFormat = "yyyy-MM-dd HH:mm"
         return formatter
     }()

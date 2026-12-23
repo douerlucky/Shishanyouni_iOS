@@ -16,7 +16,7 @@ struct WidgetSettingView: View
                     HStack(spacing: 12)
                     {
                         Image(systemName: "widget.large.badge.plus")
-                            .font(.system(size: 24, weight: .semibold))
+                            .font(.title2.weight(.semibold))
                             .foregroundStyle(.white)
                             .frame(width: 48, height: 48)
                             .background(colorStyle.resolve(.indigo), in: RoundedRectangle(cornerRadius: 14))
@@ -24,7 +24,7 @@ struct WidgetSettingView: View
                         VStack(alignment: .leading, spacing: 3)
                         {
                             Text("桌面小组件")
-                                .font(.system(size: 20, weight: .bold, design: .rounded))
+                                .font(.system(.title3, design: .rounded, weight: .bold))
 
                             Text("在主屏幕快速查看课表、下节课和近期日程")
                                 .font(.footnote)

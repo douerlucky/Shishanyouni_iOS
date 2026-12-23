@@ -22,3 +22,20 @@ enum CourseSelectionPreparation
     case direct(CourseChildClass)
     case needsChildSelection([CourseChildClass])
 }
+/// 退选规则检查的结果。未知值一律拦截写请求。
+enum DropCheckDecision: Equatable
+{
+    case allowed
+    case denied
+    case unknown
+
+    var logName: String
+    {
+        switch self
+        {
+        case .allowed: return "允许（服务端标量/标记=真）"
+        case .denied: return "拒绝（服务端标量/标记=假）"
+        case .unknown: return "无法识别"
+        }
+    }
+}

@@ -6,6 +6,15 @@ import Testing
 @Suite(.serialized)
 struct CASLoginFlowTests
 {
+    init()
+    {
+        // CASCookieCache 是进程级 UserDefaults 缓存：每个用例从干净状态开始，避免上一条登录被复用。
+        for namespace in ["academic.byjxyt", "academic.jwgl", "academic.studentAffairs", "academic.itc"]
+        {
+            CASCookieCache.clear(namespace: namespace, username: "cas-test-user")
+        }
+    }
+
     @Test("绑定 CAS 免短信时仍提交检测凭证和最新 Cookie")
     func binderKeepsStateWithoutSMS() async throws
     {

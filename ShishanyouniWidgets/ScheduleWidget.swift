@@ -55,15 +55,11 @@ struct Provider: TimelineProvider
     func getTimeline(in context: Context, completion: @escaping (Timeline<SimpleEntry>) -> ())
     {
         let now = Date()
-        var entries: [SimpleEntry] = []
-        for offset in 0 ..< 6
-        {
-            if let date = Calendar.current.date(byAdding: .minute, value: offset * 30, to: now)
-            {
-                entries.append(buildEntry(at: date))
-            }
-        }
-        completion(Timeline(entries: entries, policy: .atEnd))
+        let expiration = IAPWidgetShared.nextExpirationDate(after: now)
+        let dates = ScheduleWidgetTimeline.entryDates(now: now, subscriptionExpiration: expiration)
+        let entries = dates.map { buildEntry(at: $0) }
+        let reloadDate = ScheduleWidgetTimeline.reloadDate(now: now, entryDates: dates, subscriptionExpiration: expiration)
+        completion(Timeline(entries: entries, policy: .after(reloadDate)))
     }
 
     private func buildEntry(at date: Date) -> SimpleEntry
@@ -84,7 +80,8 @@ struct Provider: TimelineProvider
         let period = isCurrentTeachingWeek ? CurriculumClassSchedule.highlightedPeriod(at: date) : nil
         let semesterLabel = CurriculumWidgetShared.semesterLabel()
         let (bgName, bgOpacity) = CurriculumWidgetShared.backgroundMetadata()
-        let isCampusPassActive = IAPWidgetShared.loadStatus().isActive
+        // 按 entry 自身的时间读状态：过期后生成的 entry 会立即切到 locked，而不是沿用 now 的状态。
+        let isCampusPassActive = IAPWidgetShared.loadStatus(at: date).isActive
 
         let weeklyCourses = courses
             .filter { $0.weekList.contains(week) }

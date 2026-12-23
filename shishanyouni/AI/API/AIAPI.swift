@@ -28,7 +28,7 @@ enum AIAPI
 
     enum StreamResult
     {
-        case success(AsyncStream<String>)
+        case success(AsyncThrowingStream<String, Error>)
         case failure(Int, String)
     }
 
@@ -69,6 +69,7 @@ enum AIAPI
         let (bytes, response) = try await session.bytes(for: request)
         guard let httpResponse = response as? HTTPURLResponse else
         {
+            session.invalidateAndCancel()
             throw AIError.networkError("无效的服务器响应")
         }
 
@@ -76,17 +77,21 @@ enum AIAPI
         {
             var detail = ""
             for try await line in bytes.lines.prefix(5) { detail += line }
+            session.invalidateAndCancel()
             return .failure(httpResponse.statusCode, detail)
         }
 
-        let stream = AsyncStream<String>
+        // 用 AsyncThrowingStream 把网络错误/取消交给调用方，而不是吞掉后正常结束。
+        // onTermination 会在消费端 break、Task 取消或 stream 释放时取消内层读取并关掉 session。
+        let stream = AsyncThrowingStream<String, Error>
         { continuation in
-            Task
+            let task = Task
             {
                 do
                 {
                     for try await line in bytes.lines
                     {
+                        try Task.checkCancellation()
                         guard line.hasPrefix("data: ") else { continue }
                         let jsonStr = String(line.dropFirst(6))
                         if jsonStr == "[DONE]"
@@ -121,8 +126,19 @@ enum AIAPI
                 }
                 catch
                 {
-                    continuation.finish()
+                    if Task.isCancelled
+                    {
+                        continuation.finish(throwing: CancellationError())
+                    }
+                    else
+                    {
+                        continuation.finish(throwing: error)
+                    }
                 }
+            }
+            continuation.onTermination = { @Sendable _ in
+                task.cancel()
+                session.invalidateAndCancel()
             }
         }
         return .success(stream)

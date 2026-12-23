@@ -8,6 +8,8 @@ struct ClassGroupCard: View
     let jxbmc: String
     let infos: [CourseClassInfo]
     let showHeader: Bool
+    /// 这次添加将写入的课表学期（例如「2024-2025 第二学期」），在按钮下方明示。
+    let targetSemesterTitle: String?
     let onAddToSchedule: ([CourseClassInfo]) -> Void
 
     var body: some View
@@ -73,14 +75,23 @@ struct ClassGroupCard: View
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                Button(action: { onAddToSchedule(infos) })
+                VStack(alignment: .trailing, spacing: 4)
                 {
-                    Label("添加到课表", systemImage: "plus.circle.fill")
-                        .font(.system(size: 12, weight: .semibold))
+                    Button(action: { onAddToSchedule(infos) })
+                    {
+                        Label("添加到课表", systemImage: "plus.circle.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .nativeGlassButtonStyle(prominent: true)
+                    .tint(.accentColor)
+                    .controlSize(.small)
+                    if let targetSemesterTitle
+                    {
+                        Text("写入\(targetSemesterTitle)")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
                 }
-                .nativeGlassButtonStyle(prominent: true)
-                .tint(.accentColor)
-                .controlSize(.small)
             }
             .padding(.horizontal)
             .padding(.top, 8)

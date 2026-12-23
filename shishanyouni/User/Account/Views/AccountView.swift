@@ -64,14 +64,16 @@ struct AccountView: View
                     HStack {
                         Label("绑定与管理账号", systemImage: "person.badge.key")
                         Spacer()
-                        Text(user.account.isCASBound || user.account.isShishanyouniBound ? "已绑定" : "未绑定")
+                        Text(bindingStatusText)
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
             } header: {
                 Text("学校账号")
             } footer: {
-                if !user.account.school_id.isEmpty {
+                if user.account.requiresPasswordReentry {
+                    Text("账号已绑定，但本次启动没有可用的学校密码（关闭「记住密码」后重启会这样）。请点「绑定与管理账号」重新输入密码。")
+                } else if !user.account.school_id.isEmpty {
                     Text("课表和学业只显示学制内已开始的学期。调整学制不会删除已保存的课程、考试或成绩。")
                 }
             }
@@ -107,6 +109,16 @@ struct AccountView: View
             Button("好", role: .cancel) {}
         } message: {
             Text("请重试，或检查设备存储空间。")
+        }
+    }
+
+    private var bindingStatusText: String
+    {
+        switch user.account.credentialHealth
+        {
+        case .unbound: return "未绑定"
+        case .ready: return "已绑定"
+        case .passwordReentryRequired: return "需重新输入密码"
         }
     }
 }

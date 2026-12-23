@@ -1,41 +1,48 @@
 import Foundation
 
-class GymCloudAPI: NSObject, URLSessionTaskDelegate
+class GymCloudAPI
 {
-    // 手动存储 cookies (用于登录过程中的状态追踪)
-    private var cookieJar: [String: String] = [:]
+    private let loginClient: CASLoginClient
+    private let cacheNamespace = "gym"
 
-    private lazy var session: URLSession = {
-        let config = URLSessionConfiguration.default
-        config.httpCookieStorage = nil
-        config.httpShouldSetCookies = false
-        config.httpCookieAcceptPolicy = .never
-        return URLSession(configuration: config, delegate: self, delegateQueue: nil)
-    }()
-
-    // 禁止自动重定向
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void)
+    init(sessionConfiguration: URLSessionConfiguration = .default)
     {
-        completionHandler(nil)
+        loginClient = CASLoginClient(configuration: .init(
+            loginURL: SchoolDirectAPI.casGymLoginURL,
+            logTag: "Gym",
+            cookiePolicy: .byName,
+            sessionConfiguration: sessionConfiguration,
+            loginPageUserAgent: CASUserAgent.compact,
+            loginFormUserAgent: CASUserAgent.compact
+        ))
     }
 
-    private func extractCookies(from response: HTTPURLResponse)
+    /// 业务请求与登录共用同一个手动管理 Cookie 的 URLSession。
+    private var session: URLSession { loginClient.session }
+
+    // MARK: - 会话缓存
+
+    /// 业务接口返回未登录 / 401 后清掉该账号的会话缓存，再重新调用登录。
+    static func clearCachedRunCookie(username: String)
     {
-        let headerFields = response.allHeaderFields.reduce(into: [String: String]()) { partialResult, item in
-            if let key = item.key as? String, let value = item.value as? String {
-                partialResult[key] = value
-            }
-        }
-        let cookies = HTTPCookie.cookies(withResponseHeaderFields: headerFields, for: response.url ?? URL(string: SchoolDirectAPI.casGymLoginURL)!)
-        for cookie in cookies {
-            cookieJar[cookie.name] = cookie.value
-            print("[Cookie] 更新: \(cookie.name)")
-        }
+        CASCookieCache.clear(namespace: "gym", username: username)
     }
 
-    private func getCookieHeader() -> String
+    func invalidateCachedRunCookie(username: String)
     {
-        return cookieJar.map { "\($0.key)=\($0.value)" }.joined(separator: "; ")
+        CASCookieCache.clear(namespace: cacheNamespace, username: username)
+    }
+
+    private func cachedRunCookie(username: String) -> String?
+    {
+        guard let cookies = CASCookieCache.load(namespace: cacheNamespace, username: username),
+              let phpSessId = cookies["PHPSESSID"], !phpSessId.isEmpty,
+              let userKey = cookies["userKey"], !userKey.isEmpty
+        else
+        {
+            return nil
+        }
+        return "PHPSESSID=\(phpSessId); userKey=\(userKey)"
     }
 
     private func finishGymLoginWithTicketLocation(_ location: String) async throws -> String
@@ -43,27 +50,29 @@ class GymCloudAPI: NSObject, URLSessionTaskDelegate
         print("Step 3: GET Ticket 链接")
         var request3 = URLRequest(url: URL(string: location)!)
         request3.httpMethod = "GET"
-        request3.setValue(getCookieHeader(), forHTTPHeaderField: "Cookie")
+        request3.setValue(loginClient.cookieHeader(), forHTTPHeaderField: "Cookie")
 
         let (_, response3) = try await session.data(for: request3)
         guard let httpResponse3 = response3 as? HTTPURLResponse,
-              let finalLocation = httpResponse3.allHeaderFields["Location"] as? String
+              let finalLocation = httpResponse3.value(forHTTPHeaderField: "Location")
         else
         {
             throw NSError(domain: "Step3Failed", code: 500)
         }
-        extractCookies(from: httpResponse3)
+        loginClient.extractCookies(from: httpResponse3)
 
         print("Step 4: GET 最终地址获取 PHPSESSID & userKey")
         var request4 = URLRequest(url: URL(string: finalLocation)!)
         request4.httpMethod = "GET"
-        request4.setValue(getCookieHeader(), forHTTPHeaderField: "Cookie")
+        request4.setValue(loginClient.cookieHeader(), forHTTPHeaderField: "Cookie")
 
         let (_, response4) = try await session.data(for: request4)
         guard let httpResponse4 = response4 as? HTTPURLResponse else { throw NSError(domain: "Network", code: 0) }
-        extractCookies(from: httpResponse4)
+        loginClient.extractCookies(from: httpResponse4)
 
-        if let phpSessId = cookieJar["PHPSESSID"], let userKey = cookieJar["userKey"]
+        if let phpSessId = loginClient.cookieValue(named: "PHPSESSID"),
+           let userKey = loginClient.cookieValue(named: "userKey"),
+           !phpSessId.isEmpty, !userKey.isEmpty
         {
             return "PHPSESSID=\(phpSessId); userKey=\(userKey)"
         }
@@ -71,206 +80,78 @@ class GymCloudAPI: NSObject, URLSessionTaskDelegate
         throw NSError(domain: "CookieNotFound", code: 404)
     }
 
-    private func performMFAIfNeeded(username: String, password: String, mfaCodeProvider: MFACodeProvider?) async throws -> String {
-        // Debug 模式可强制触发验证码输入弹窗，便于本地联调 UI 流程
-        if CASClientEnvironment.forcePromptEnabled {
-            guard let provider = mfaCodeProvider else {
-                throw CASMFAError.needCodeInput
+    /// 核心逻辑：登录并获取南湖跑系统的 PHPSESSID 和 userKey。
+    /// 30 分钟 TTL 内复用同一账号的 CAS 会话缓存；并发调用合并为一次登录。
+    func loginAndGetRunCookie(
+        username: String,
+        rsaPassword: String,
+        mfaCodeProvider: MFACodeProvider? = nil,
+        forceRefresh: Bool = false
+    ) async throws -> String
+    {
+        if forceRefresh
+        {
+            CASCookieCache.clear(namespace: cacheNamespace, username: username)
+        }
+        else if let cookie = cachedRunCookie(username: username)
+        {
+            return cookie
+        }
+
+        let flightKey = "\(cacheNamespace)|\(username)"
+        return try await CASLoginFlight.shared.value(forKey: flightKey)
+        {
+            if !forceRefresh, let cookie = self.cachedRunCookie(username: username)
+            {
+                return cookie
             }
-            let code = await MFACodeContext.requestCode(
-                using: provider,
-                maskedPhone: CASClientEnvironment.maskedPhone,
-                sendCodeAction: { nil }
+            return try await self.performGymLogin(
+                username: username,
+                rsaPassword: rsaPassword,
+                mfaCodeProvider: mfaCodeProvider
             )
-            guard let code, !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                throw CASMFAError.cancelled
-            }
-            return ""
         }
-
-        var detectRequest = URLRequest(url: URL(string: SchoolDirectAPI.mfaDetectURL)!)
-        detectRequest.httpMethod = "POST"
-        detectRequest.setValue("application/x-www-form-urlencoded; charset=UTF-8", forHTTPHeaderField: "Content-Type")
-        detectRequest.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
-        detectRequest.setValue(getCookieHeader(), forHTTPHeaderField: "Cookie")
-        detectRequest.setValue(SchoolDirectAPI.casGymLoginURL, forHTTPHeaderField: "Referer")
-        detectRequest.setValue(SchoolDirectAPI.casOrigin, forHTTPHeaderField: "Origin")
-        detectRequest.httpBody = [
-            "username=\(HTTPForm.encode(username))",
-            "password=\(HTTPForm.encode(password))",
-            "fpVisitorId=\(HTTPForm.encode(CASClientEnvironment.fpVisitorId))",
-        ].joined(separator: "&").data(using: .utf8)
-
-        let (detectData, detectResponse) = try await session.data(for: detectRequest)
-        guard let detectHTTP = detectResponse as? HTTPURLResponse else {
-            throw NSError(domain: "MFADetectFailed", code: 500)
-        }
-        extractCookies(from: detectHTTP)
-
-        let detect = try JSONDecoder().decode(CASMFADetectResponse.self, from: detectData)
-        guard detect.code == 0, let detectInfo = detect.data else {
-            throw CASMFAError.initFailed
-        }
-        print("[MFA][Gym] detect need=\(detectInfo.need), securePhone=\(detectInfo.mfaTypeSecurePhone ?? false)")
-        // state 是本次登录检测凭证；免短信验证也必须随表单提交。
-        guard let state = detectInfo.state, !state.isEmpty else {
-            throw CASMFAError.initFailed
-        }
-        guard detectInfo.need else {
-            print("[MFA][Gym] 无需短信验证，保留检测凭证继续登录。")
-            return state
-        }
-        guard (detectInfo.mfaTypeSecurePhone ?? false) else {
-            throw CASMFAError.unsupportedType
-        }
-        guard let provider = mfaCodeProvider else {
-            throw CASMFAError.needCodeInput
-        }
-
-        var initComponents = URLComponents(string: SchoolDirectAPI.mfaInitSecurePhoneURL)!
-        initComponents.queryItems = [URLQueryItem(name: "state", value: state)]
-        var initRequest = URLRequest(url: initComponents.url!)
-        initRequest.httpMethod = "GET"
-        initRequest.setValue(getCookieHeader(), forHTTPHeaderField: "Cookie")
-        initRequest.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
-        let (initData, initResponse) = try await session.data(for: initRequest)
-        guard let initHTTP = initResponse as? HTTPURLResponse else {
-            throw NSError(domain: "MFAInitFailed", code: 500)
-        }
-        extractCookies(from: initHTTP)
-
-        let initResult = try JSONDecoder().decode(CASMFAInitResponse.self, from: initData)
-        guard initResult.code == 0, let initInfo = initResult.data else {
-            throw CASMFAError.initFailed
-        }
-
-        let sendCodeAction: () async -> String? = {
-            do
-            {
-                var sendRequest = URLRequest(url: URL(string: initInfo.attestServerUrl + SchoolDirectAPI.securePhoneSendPath)!)
-                sendRequest.httpMethod = "POST"
-                sendRequest.setValue("application/json; charset=UTF-8", forHTTPHeaderField: "Content-Type")
-                sendRequest.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
-                sendRequest.setValue(self.getCookieHeader(), forHTTPHeaderField: "Cookie")
-                sendRequest.httpBody = try JSONSerialization.data(withJSONObject: ["gid": initInfo.gid], options: [])
-
-                let (sendData, sendResponse) = try await self.session.data(for: sendRequest)
-                guard let sendHTTP = sendResponse as? HTTPURLResponse else {
-                    return CASMFAError.sendFailed.localizedDescription
-                }
-                self.extractCookies(from: sendHTTP)
-                let sendResult = try JSONDecoder().decode(CASMFACommonResponse.self, from: sendData)
-                return sendResult.code == 0 ? nil : CASMFAError.sendFailed.localizedDescription
-            }
-            catch
-            {
-                return error.localizedDescription
-            }
-        }
-
-        let code = await MFACodeContext.requestCode(
-            using: provider,
-            maskedPhone: initInfo.securePhone,
-            sendCodeAction: sendCodeAction
-        )
-        guard let code, !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw CASMFAError.cancelled
-        }
-
-        var validRequest = URLRequest(url: URL(string: initInfo.attestServerUrl + SchoolDirectAPI.securePhoneVerifyPath)!)
-        validRequest.httpMethod = "POST"
-        validRequest.setValue("application/json; charset=UTF-8", forHTTPHeaderField: "Content-Type")
-        validRequest.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
-        validRequest.setValue(getCookieHeader(), forHTTPHeaderField: "Cookie")
-        validRequest.httpBody = try JSONSerialization.data(withJSONObject: ["gid": initInfo.gid, "code": code], options: [])
-
-        let (validData, validResponse) = try await session.data(for: validRequest)
-        guard let validHTTP = validResponse as? HTTPURLResponse else {
-            throw NSError(domain: "MFAValidFailed", code: 500)
-        }
-        extractCookies(from: validHTTP)
-        let validResult = try JSONDecoder().decode(CASMFACommonResponse.self, from: validData)
-        guard validResult.code == 0, validResult.data?.status == 2 else {
-            throw CASMFAError.verifyFailed
-        }
-
-        return state
     }
 
-    /// 核心逻辑：登录并获取南湖跑系统的 PHPSESSID 和 userKey
-    func loginAndGetRunCookie(username: String, rsaPassword: String, mfaCodeProvider: MFACodeProvider? = nil) async throws -> String
+    private func performGymLogin(username: String, rsaPassword: String, mfaCodeProvider: MFACodeProvider?) async throws -> String
     {
-        // ===== Step 1: GET 获取 CAS 登录页面的 execution 参数 =====
-        print("Step 1: 获取 CAS Execution")
-        var request1 = URLRequest(url: URL(string: SchoolDirectAPI.casGymLoginURL)!)
-        request1.httpMethod = "GET"
-        request1.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36", forHTTPHeaderField: "User-Agent")
+        CASCookieCache.clear(namespace: cacheNamespace, username: username)
+        loginClient.clearCookies()
 
-        let (data1, response1) = try await session.data(for: request1)
-        guard let httpResponse1 = response1 as? HTTPURLResponse else { throw NSError(domain: "Network", code: 0) }
-        extractCookies(from: httpResponse1)
-
-        if let ticketLocation = httpResponse1.allHeaderFields["Location"] as? String
+        let cookie: String
+        switch try await loginClient.fetchLoginPage()
         {
+        case .alreadyAuthenticated(let ticketLocation):
             print("✨ 复用 CAS 登录态换取体育系统 Cookie")
-            return try await finishGymLoginWithTicketLocation(ticketLocation)
+            cookie = try await finishGymLoginWithTicketLocation(ticketLocation)
+        case .loginForm(let execution):
+            let mfaState = try await loginClient.performMFAIfNeeded(
+                username: username,
+                password: rsaPassword,
+                mfaCodeProvider: mfaCodeProvider
+            )
+            switch try await loginClient.submitLogin(
+                username: username,
+                password: rsaPassword,
+                execution: execution,
+                mfaState: mfaState
+            )
+            {
+            case .rejected(let data):
+                throw CASLoginFailure.error(from: data)
+            case .redirect(let statusCode, let location):
+                guard let location else
+                {
+                    throw NSError(domain: "LoginFailed", code: statusCode)
+                }
+                cookie = try await finishGymLoginWithTicketLocation(location)
+            case .unexpectedStatus(let statusCode):
+                throw NSError(domain: "LoginFailed", code: statusCode)
+            }
         }
 
-        let html = String(data: data1, encoding: .utf8) ?? ""
-        guard let range = html.range(of: #"name="execution"\s+value="([^"]+)""#, options: .regularExpression),
-              let valueStart = html[range].range(of: "value=\""),
-              let valueEnd = html[range].range(of: "\"", range: valueStart.upperBound ..< html[range].endIndex)
-        else
-        {
-            throw NSError(domain: "ParseError", code: 404)
-        }
-        let execution = String(html[range][valueStart.upperBound ..< valueEnd.lowerBound])
-
-        // ===== Step 2: POST 提交登录表单 =====
-        print("Step 2: POST CAS 登录表单")
-        var request2 = URLRequest(url: URL(string: SchoolDirectAPI.casGymLoginURL)!)
-        request2.httpMethod = "POST"
-        request2.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        request2.setValue(SchoolDirectAPI.casOrigin, forHTTPHeaderField: "Origin")
-        request2.setValue(SchoolDirectAPI.casGymLoginURL, forHTTPHeaderField: "Referer")
-        request2.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36", forHTTPHeaderField: "User-Agent")
-
-        let mfaState = try await performMFAIfNeeded(username: username, password: rsaPassword, mfaCodeProvider: mfaCodeProvider)
-        // MFA 检测/验证可能更新会话，最终提交使用最新 Cookie。
-        request2.setValue(getCookieHeader(), forHTTPHeaderField: "Cookie")
-
-        let bodyString = [
-            "username=\(HTTPForm.encode(username))",
-            "password=\(HTTPForm.encode(rsaPassword))",
-            "captcha=",
-            "currentMenu=1",
-            "failN=0",
-            "mfaState=\(HTTPForm.encode(mfaState))",
-            "execution=\(HTTPForm.encode(execution))",
-            "_eventId=submit",
-            "geolocation=",
-            "fpVisitorId=\(HTTPForm.encode(CASClientEnvironment.fpVisitorId))",
-            "submit1=Login1",
-        ].joined(separator: "&")
-
-        request2.httpBody = bodyString.data(using: .utf8)
-
-        let (data2, response2) = try await session.data(for: request2)
-        guard let httpResponse2 = response2 as? HTTPURLResponse else { throw NSError(domain: "Network", code: 0) }
-        extractCookies(from: httpResponse2)
-
-        if httpResponse2.statusCode == 200 {
-            throw CASLoginFailure.error(from: data2)
-        }
-
-        guard let ticketLocation = httpResponse2.allHeaderFields["Location"] as? String
-        else
-        {
-            print("❌ 登录仍然失败，状态码: \(httpResponse2.statusCode)")
-            throw NSError(domain: "LoginFailed", code: httpResponse2.statusCode)
-        }
-
-        return try await finishGymLoginWithTicketLocation(ticketLocation)
+        CASCookieCache.save(loginClient.cookieSnapshot(), namespace: cacheNamespace, username: username)
+        return cookie
     }
 
     /// 获取并解析环湖跑分数

@@ -3,13 +3,18 @@ import Photos
 
 /// 只申请写入照片的权限。根据长图实际尺寸限制像素数，避免多学期按屏幕倍率生成超大位图。
 @MainActor
-func exportAcademicImage(kind: AcademicQueryKind, sections: [AcademicSection]) async throws
+func exportAcademicImage(kind: AcademicQueryKind, sections: [AcademicSection],
+                         scope: AcademicScope = AcademicScope(), totalCourseCount: Int? = nil,
+                         exportedAt: Date = Date()) async throws
 {
     guard !sections.isEmpty else { throw AcademicExportError.noGrades }
     let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
     guard status == .authorized || status == .limited else { throw AcademicExportError.photoAccessDenied }
 
-    let renderer = ImageRenderer(content: AcademicExportView(kind: kind, sections: sections))
+    let renderer = ImageRenderer(content: AcademicExportView(
+        kind: kind, sections: sections, scope: scope, totalCourseCount: totalCourseCount,
+        exportedAt: exportedAt
+    ))
     renderer.isOpaque = true
     var height: CGFloat = 0
     renderer.render { size, _ in height = size.height }

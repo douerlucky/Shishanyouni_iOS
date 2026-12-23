@@ -9,6 +9,7 @@ struct AnalysisResultView: View
     let missingHint: String
     let isLoading: Bool
     let result: String
+    var errorMessage: String? = nil
     let actionTitle: String
     let action: () -> Void
 
@@ -23,6 +24,25 @@ struct AnalysisResultView: View
                     Text("已读取 \(dataCount) 条\(dataName)")
                         .font(.caption)
                         .foregroundColor(.secondary)
+                }
+
+                if let errorMessage, !errorMessage.isEmpty
+                {
+                    HStack(alignment: .top, spacing: 8)
+                    {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundColor(.orange)
+                        Text(errorMessage)
+                            .font(.footnote)
+                            .foregroundColor(.red)
+                            .textSelection(.enabled)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12)
+                            .fill(Color.red.opacity(0.08))
+                    )
                 }
 
                 if result.isEmpty && !isLoading
@@ -46,7 +66,7 @@ struct AnalysisResultView: View
                     {
                         Button(action: action)
                         {
-                            Label(actionTitle, systemImage: "sparkles")
+                            Label(errorMessage == nil ? actionTitle : "重试", systemImage: "sparkles")
                                 .font(.headline)
                                 .frame(maxWidth: .infinity)
                                 .contentShape(Rectangle())
@@ -111,9 +131,15 @@ struct AIChatView: View
 {
     @Environment(\.colorStyle) private var colorStyle
     @ObservedObject var vm: AIAssistantViewModel
+    let account: String
 
     @State private var input = ""
     @FocusState private var inputFocused: Bool
+
+    private var trimmedInput: String
+    {
+        input.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     var body: some View
     {
@@ -159,19 +185,51 @@ struct AIChatView: View
                             }
                             .padding(.leading, 12)
                         }
+
+                        if let error = vm.chatError
+                        {
+                            VStack(alignment: .leading, spacing: 8)
+                            {
+                                Text(error)
+                                    .font(.footnote)
+                                    .foregroundColor(.red)
+                                    .textSelection(.enabled)
+                                Button("重试")
+                                {
+                                    vm.retryLastChat(account: account)
+                                }
+                                .font(.footnote)
+                                .nativeGlassButtonStyle()
+                            }
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12)
+                                    .fill(Color.red.opacity(0.08))
+                            )
+                        }
                     }
                     .padding()
                 }
+                // 流式正文每增长一次都滚到最新；不能用消息条数（只在首 chunk 变一次）。
                 .onChange(of: vm.chatMessages.count)
-                {
-                    if let last = vm.chatMessages.last
-                    {
-                        withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
-                    }
-                }
+                { _, _ in scrollToBottom(proxy) }
+                .onChange(of: vm.chatMessages.last?.content)
+                { _, _ in scrollToBottom(proxy) }
+                .onChange(of: vm.isChatLoading)
+                { _, _ in scrollToBottom(proxy) }
             }
 
             inputBar
+        }
+    }
+
+    private func scrollToBottom(_ proxy: ScrollViewProxy)
+    {
+        guard let last = vm.chatMessages.last else { return }
+        withAnimation(.easeOut(duration: 0.15))
+        {
+            proxy.scrollTo(last.id, anchor: .bottom)
         }
     }
 
@@ -188,19 +246,37 @@ struct AIChatView: View
                         .fill(Color(uiColor: .secondarySystemGroupedBackground))
                 )
                 .focused($inputFocused)
+                .disabled(vm.isChatLoading)
 
-            Button
+            if vm.isChatLoading
             {
-                let text = input
-                input = ""
-                Task { await vm.sendChat(text) }
-            } label:
-            {
-                Image(systemName: "arrow.up.circle.fill")
-                    .font(.system(size: 30))
-                    .foregroundColor(vm.isChatLoading ? .gray : .blue)
+                Button
+                {
+                    vm.cancelChat()
+                } label:
+                {
+                    Image(systemName: "stop.circle.fill")
+                        .font(.system(size: 30))
+                        .foregroundColor(.red)
+                }
+                .accessibilityLabel("停止生成")
             }
-            .disabled(vm.isChatLoading)
+            else
+            {
+                Button
+                {
+                    let text = input
+                    input = ""
+                    Task { await vm.sendChat(text, account: account) }
+                } label:
+                {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 30))
+                        .foregroundColor(trimmedInput.isEmpty ? .gray : .blue)
+                }
+                .disabled(trimmedInput.isEmpty)
+                .accessibilityLabel("发送")
+            }
         }
         .padding(.horizontal)
         .padding(.vertical, 10)

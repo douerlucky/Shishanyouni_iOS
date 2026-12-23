@@ -74,6 +74,39 @@ struct CourseActionFeedback: Identifiable
     let title: String
     let message: String
     let kind: Kind
+    /// unknown 回查后仍未确认时，Alert 上提供「重新核验」入口（只读回查，不重发写请求）。
+    var followUp: CourseFeedbackFollowUp? = nil
+}
+
+/// unknown（服务端已受理但核验失败）后自动只读回查的结果。
+enum CourseRecheckOutcome: Equatable
+{
+    case confirmed
+    case notConfirmed
+    case readFailed
+}
+
+/// 把“回查是否成功 + 目标是否出现在已选列表”翻译成回查结论（纯函数，便于单测）。
+enum CourseRecheckDecision
+{
+    static func selection(readSucceeded: Bool, isSelected: Bool) -> CourseRecheckOutcome
+    {
+        guard readSucceeded else { return .readFailed }
+        return isSelected ? .confirmed : .notConfirmed
+    }
+
+    static func drop(readSucceeded: Bool, isStillSelected: Bool) -> CourseRecheckOutcome
+    {
+        guard readSucceeded else { return .readFailed }
+        return isStillSelected ? .notConfirmed : .confirmed
+    }
+}
+
+/// 「重新核验」按钮对应的只读回查目标。
+enum CourseFeedbackFollowUp
+{
+    case recheckSelection(CourseSearchResult)
+    case recheckDrop(SelectedCourse)
 }
 
 /// 选课页只挂载一个 Alert；这样确认框和结果提示不会互相覆盖。

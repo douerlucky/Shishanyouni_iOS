@@ -4,7 +4,7 @@
 <dict>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.cn.edu.hzau.shishanyouni</string>
+		<string>group.com.lancang.shishanyouni</string>
 	</array>
 </dict>
 </plist>

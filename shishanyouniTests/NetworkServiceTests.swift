@@ -16,14 +16,18 @@ struct NetworkServiceTests
         for (path, domain, code, attempts) in [
             ("other", "FakeBusiness", NSURLErrorTimedOut, 1),
             ("cancelled", NSURLErrorDomain, NSURLErrorCancelled, 1),
+            ("offline", NSURLErrorDomain, NSURLErrorNotConnectedToInternet, 1),
             ("timeout", NSURLErrorDomain, NSURLErrorTimedOut, 2),
         ]
         {
             NetworkErrorProtocol.reset()
             let url = try #require(URL(string: "https://test.invalid/\(path)"))
+            let policy = RetryPolicy(maxRetries: 1, baseDelay: 0, maxJitter: 0, totalDeadline: 5)
             do
             {
-                _ = try await NetworkService.perform(with: session, request: URLRequest(url: url), retries: 1)
+                _ = try await NetworkService.perform(
+                    with: session, request: URLRequest(url: url), retryPolicy: policy
+                )
                 Issue.record("模拟请求应失败")
             }
             catch
@@ -63,7 +67,13 @@ private final class NetworkErrorProtocol: URLProtocol, @unchecked Sendable
         Self.lock.lock(); Self.count += 1; Self.lock.unlock()
         let path = request.url?.path
         let domain = path == "/other" ? "FakeBusiness" : NSURLErrorDomain
-        let code = path == "/cancelled" ? NSURLErrorCancelled : NSURLErrorTimedOut
+        let code: Int
+        switch path
+        {
+        case "/cancelled": code = NSURLErrorCancelled
+        case "/offline": code = NSURLErrorNotConnectedToInternet
+        default: code = NSURLErrorTimedOut
+        }
         client?.urlProtocol(self, didFailWithError: NSError(domain: domain, code: code))
     }
 

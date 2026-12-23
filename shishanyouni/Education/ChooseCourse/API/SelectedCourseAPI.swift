@@ -42,7 +42,7 @@ final class SelectedCourseAPI
         )
         do
         {
-            let (data, response) = try await NetworkService.perform(request: request)
+            let (data, response) = try await NetworkService.perform(request: request, retryPolicy: .readOnly)
             guard let httpResponse = response as? HTTPURLResponse else
             {
                 throw SelectedCourseQueryError.invalidResponse

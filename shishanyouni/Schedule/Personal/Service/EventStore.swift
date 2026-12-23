@@ -37,10 +37,14 @@ class EventStore {
     }
 
     // MARK: - 完成状态管理
+    /// 与旧版 DateFormatter（yyyy-MM-dd，设备时区）输出完全一致的键；无 DateFormatter 分配。
+    static func completionKey(for eventId: UUID, date: Date) -> String {
+        let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return "\(eventId.uuidString)_\(String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0))"
+    }
+
     func completionKey(for eventId: UUID, date: Date) -> String {
-        let dateFormatter = DateFormatter()
-        dateFormatter.dateFormat = "yyyy-MM-dd"
-        return "\(eventId.uuidString)_\(dateFormatter.string(from: date))"
+        Self.completionKey(for: eventId, date: date)
     }
 
     func setCompletion(eventId: UUID, date: Date, completed: Bool) {

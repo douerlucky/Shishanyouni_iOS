@@ -45,18 +45,28 @@ final class CourseCatalogService
         return resolved
     }
 
+    /// 目录每页条数。原来固定 10 条且每页重拉 Index + Display（3 请求/页），
+    /// 现在提到 20 条并复用 reset 时缓存的页面上下文，翻页只发目录请求本身。
+    static let pageSize = 20
+    /// 学校若把每页条数压回旧版 10 条，仍按“满 10 条可能还有下一段”判断 hasMore。
+    static let minimumFullPageSize = 10
+
     /// 加载选课主页某个类别的一段课程目录。
     ///
     /// 这里故意只解析课程目录，不提前为每一门课请求教学班详情。目录可能一次返回
     /// 十门课，只有用户真正点“选课”时才需要短期教学班 token；延迟读取能明显减少
     /// 首屏等待，也避免无意义地给教务系统发送大量请求。
+    ///
+    /// - Parameter context: reset 时缓存的页面上下文。非 nil 时跳过 Index + Display
+    ///   两个与翻页无关的请求，直接复用当前会话的规则与字段。
     func loadCatalog(
         category: CourseCatalogCategory,
         rangeStart: Int,
         rangeEnd: Int,
         cookie: String,
         semester: SelectedCourseSemester,
-        keyword: String = ""
+        keyword: String = "",
+        context: CourseSelectionContext? = nil
     ) async throws -> CourseCatalogPage
     {
         guard rangeStart > 0, rangeEnd >= rangeStart else
@@ -70,11 +80,21 @@ final class CourseCatalogService
         )
         // 每次切换分类都按网页的 queryCourse → Display 顺序，读取当前账号对应的规则。
         // 不能把其它账号抓到的 xkkz_id / 年级 / 专业参数覆盖进来。
-        var categoryContext = try await CourseSelectionPageService.load(
-            cookie: cookie,
-            semester: semester,
-            category: category
-        )
+        let baseContext: CourseSelectionContext
+        if let context
+        {
+            baseContext = context
+        }
+        else
+        {
+            baseContext = try await CourseSelectionPageService.load(
+                cookie: cookie,
+                semester: semester,
+                category: category
+            )
+        }
+        // 搜索参数只写到本次请求用的副本里，缓存下来的 baseContext 不携带 filter_list。
+        var categoryContext = baseContext
         var parameters = catalogParameters(
             context: categoryContext,
             rangeStart: rangeStart,
@@ -101,11 +121,17 @@ final class CourseCatalogService
             : allCourses.filter { matches($0, keyword: normalizedKeyword) }
         let courses = catalogSummaries(from: matchedCourses)
         let returnedCount = CourseSelectionJSON.catalogRows(in: payload).count
-        let hasMore = catalogHasMore(
+        let hasMore = Self.catalogHasMore(
             payload: payload,
             returnedCount: returnedCount,
             requestedStart: rangeStart,
             requestedEnd: rangeEnd
+        )
+        let nextRangeStart = Self.catalogNextRangeStart(
+            requestedStart: rangeStart,
+            requestedEnd: rangeEnd,
+            returnedCount: returnedCount,
+            hasMore: hasMore
         )
         ChooseCourseDebug.info(
             "课程目录解析：类别=\(category.title)，服务端记录=\(returnedCount)，可展示=\(courses.count)，还有更多=\(hasMore ? "是" : "否")"
@@ -113,9 +139,10 @@ final class CourseCatalogService
         return CourseCatalogPage(
             courses: courses,
             hasMore: hasMore,
-            nextRangeStart: rangeEnd + 1,
+            nextRangeStart: nextRangeStart,
             semester: categoryContext.resolvedSemester(fallback: semester),
-            overview: categoryContext.overview
+            overview: categoryContext.overview,
+            context: baseContext
         )
     }
 
@@ -226,21 +253,40 @@ final class CourseCatalogService
         return parameters
     }
 
-    private func catalogHasMore(
+    /// `hasMore` 的边界判断（静态纯函数，便于 table-driven 单测）。
+    ///
+    /// 以“本段实际覆盖到第几条”为准：部分模板把 `totalResult` 固定写 0，此时
+    /// 用“返回满一段”判断。学校若把每页压回 10 条，也按 10 条判满页，不会因为
+    /// 请求 20 条只返回 10 条就误判为已到末尾。
+    static func catalogHasMore(
         payload: Any,
         returnedCount: Int,
         requestedStart: Int,
         requestedEnd: Int
     ) -> Bool
     {
-        // 部分正方模板即使返回了 tmpList，仍把 totalResult 固定写为 0；
-        // 这种 0 不是可靠总数，改用本段是否返回满记录来继续判断。
+        guard returnedCount > 0 else { return false }
+        let lastCovered = requestedStart + returnedCount - 1
         if let total = CourseSelectionJSON.totalResult(in: payload), total > 0
         {
-            return total > requestedEnd
+            return total > lastCovered
         }
-        // 没有总数时，正方通常用“返回满一段”表示仍可能有下一段。
-        return returnedCount >= (requestedEnd - requestedStart + 1)
+        let assumedPageSize = max(1, min(requestedEnd - requestedStart + 1, minimumFullPageSize))
+        return returnedCount >= assumedPageSize
+    }
+
+    /// 下一段从哪一条开始。服务端可能只返回比请求更少的一条（页大小被限制），
+    /// 必须按实际返回数推进，不能在 1–20 只拿到 10 条时直接跳到 21 漏掉 11–20。
+    static func catalogNextRangeStart(
+        requestedStart: Int,
+        requestedEnd: Int,
+        returnedCount: Int,
+        hasMore: Bool
+    ) -> Int
+    {
+        guard hasMore else { return requestedEnd + 1 }
+        let lastCovered = requestedStart + returnedCount - 1
+        return min(requestedEnd, lastCovered) + 1
     }
 
     /// PartDisplay 的 `tmpList` 常常按教学班而不是按课程聚合。移动端首层只展示

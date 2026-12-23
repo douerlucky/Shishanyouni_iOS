@@ -14,6 +14,8 @@ struct AcademicView: View
     @State private var actionError: String?
     @State private var manualRequest: ManualAcademicForm.Request?
     @State private var showSubscription = false
+    @State private var showRecoveryConfirmation = false
+    @State private var recoveryMessage: String?
 
     private var keyword: String { searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var periods: [AcademicPeriod] { AcademicPeriod.options(in: user.account.studyPeriod) }
@@ -21,7 +23,10 @@ struct AcademicView: View
     var body: some View
     {
         let academic = user.visibleAcademic
+        let scope = AcademicScope(period: period)
         let sections = academic.sections(for: page, year: period?.year, term: period?.term, search: keyword)
+        // 统计与长图只受学期筛选影响，不跟随列表搜索词。
+        let scopeSections = scope.sections(in: academic, kind: page)
         ScrollViewReader
         { proxy in
             ScrollView
@@ -38,6 +43,13 @@ struct AcademicView: View
                         Text("最近导入 \(lastImport.formatted(.dateTime.year().month().day().hour().minute()))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                    }
+
+                    if let warning = user.academicLoadWarning {
+                        Label(warning, systemImage: "exclamationmark.triangle")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                            .padding(.horizontal)
                     }
 
                     results(sections)
@@ -68,7 +80,7 @@ struct AcademicView: View
             ToolbarItemGroup(placement: .topBarTrailing)
             {
                 AcademicToolbar(
-                    kind: page, sections: sections,
+                    kind: page, sections: scopeSections, scope: scope,
                     showSubscription: $showSubscription
                 )
 
@@ -125,6 +137,21 @@ struct AcademicView: View
             manualRequest = nil
             deletion = nil
             focusedID = nil
+            recoveryMessage = nil
+            showRecoveryConfirmation = false
+        }
+        .confirmationDialog("尝试从旧版缓存找回？", isPresented: $showRecoveryConfirmation, titleVisibility: .visible) {
+            Button("备份损坏数据并找回") { recoveryMessage = user.recoverAcademic() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("会先备份当前无法读取的原始数据，再移除损坏档案并重新读取旧版缓存。若没有可用的旧版缓存，本地学业档案会被重置，需要重新从学校导入。")
+        }
+        .alert("找回结果", isPresented: Binding(
+            get: { recoveryMessage != nil }, set: { if !$0 { recoveryMessage = nil } }
+        )) {
+            Button("好的", role: .cancel) {}
+        } message: {
+            Text(recoveryMessage ?? "")
         }
     }
 
@@ -150,7 +177,9 @@ struct AcademicView: View
     @ViewBuilder
     private func results(_ sections: [AcademicSection]) -> some View
     {
-        if sections.isEmpty {
+        if user.academicLoadError != nil {
+            academicLoadFailure
+        } else if sections.isEmpty {
             if keyword.isEmpty { emptyState }
             else { ContentUnavailableView.search(text: keyword) }
         } else if page == .exam {
@@ -242,6 +271,21 @@ struct AcademicView: View
         } actions: {
             Button("从学校导入") { showImport = true }
                 .buttonStyle(.borderedProminent)
+        }
+    }
+
+    /// 读失败不能被当成「暂无成绩」。保留重试入口，并提供备份损坏数据后的旧版缓存找回。
+    private var academicLoadFailure: some View
+    {
+        ContentUnavailableView
+        {
+            Label("本地学业数据读取失败", systemImage: "exclamationmark.triangle")
+        } description: {
+            Text("原有的学业记录仍保存在本机，没有被覆盖。请先重试；如果仍然失败，可以尝试从旧版缓存找回。")
+        } actions: {
+            Button("重试") { user.retryLoadAcademic() }
+                .buttonStyle(.borderedProminent)
+            Button("尝试从旧版缓存找回") { showRecoveryConfirmation = true }
         }
     }
 

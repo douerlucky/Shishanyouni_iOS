@@ -13,6 +13,10 @@ final class User: ObservableObject
 {
     @Published var account: Account
     @Published private(set) var academic = Academic()
+    /// 本地学业档案读取失败时的提示。非 nil 时页面必须显示错误态，不能伪装成「暂无成绩」。
+    @Published private(set) var academicLoadError: String?
+    /// 旧版缓存迁移时被跳过的条目数提示。
+    @Published private(set) var academicLoadWarning: String?
     let curriculum = CurriculumStore.shared
     let schedule = EventStore.shared
 
@@ -60,12 +64,47 @@ final class User: ObservableObject
     private func loadAcademic(username: String)
     {
         do {
-            academic = try academicStore.load(username: username)
-            academicOwner = username
+            apply(try academicStore.loadResult(username: username), username: username)
         } catch {
             // 不把读失败的空档案写回磁盘，也不展示上一个用户的记录。
             academicOwner = nil
             academic = Academic()
+            academicLoadError = error.localizedDescription
+            academicLoadWarning = nil
+        }
+    }
+
+    private func apply(_ result: AcademicStore.LoadResult, username: String)
+    {
+        academic = result.academic
+        academicOwner = username
+        academicLoadError = nil
+        academicLoadWarning = result.migrationFailures > 0
+            ? "有 \(result.migrationFailures) 条旧版学业缓存因学期信息无效未能迁移，其余记录已保留。"
+            : nil
+    }
+
+    /// 读失败后重试：重新从本地存储读取当前账号的学业档案。
+    func retryLoadAcademic()
+    {
+        loadAcademic(username: account.school_id)
+    }
+
+    /// 读失败后的找回：备份损坏数据，再按旧版缓存重放；返回可直接展示的结果文案。
+    @discardableResult
+    func recoverAcademic() -> String
+    {
+        let username = account.school_id
+        do {
+            let result = try academicStore.recover(username: username)
+            apply(result, username: username)
+            if result.academic.records.isEmpty {
+                return "未找到可恢复的旧版缓存，本地学业档案已重置。损坏的原始数据已备份，请重新从学校导入。"
+            }
+            return "已从旧版缓存恢复 \(result.academic.records.count) 条记录。"
+        } catch {
+            academicLoadError = error.localizedDescription
+            return "找回失败：\(error.localizedDescription)"
         }
     }
 
@@ -74,7 +113,7 @@ final class User: ObservableObject
     {
         guard !username.isEmpty, username == account.school_id else { throw CancellationError() }
         if academicOwner != username { loadAcademic(username: username) }
-        guard academicOwner == username else { throw AcademicStore.StoreError.unavailable }
+        guard academicOwner == username else { throw AcademicStore.StoreError.readFailed }
         var next = academic
         let result = try update(&next)
         try academicStore.save(next, username: username)

@@ -26,7 +26,7 @@ enum CurriculumAssessmentAPI
         request.httpBody = "xnm=\(encodedYear)&xqm=\(encodedTerm)&doType=app&kblx="
             .data(using: .utf8)
 
-        let (data, response) = try await NetworkService.perform(request: request)
+        let (data, response) = try await NetworkService.perform(request: request, retryPolicy: .readOnly)
         guard let http = response as? HTTPURLResponse else
         {
             throw CurriculumAssessmentError.invalidResponse

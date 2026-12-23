@@ -91,17 +91,11 @@ struct CalendarMonthView: View {
             var comps = calendar.dateComponents([.year, .month], from: firstDay)
             comps.day = day
             if let date = calendar.date(from: comps) {
-                let schoolCount = schoolEvents.filter { $0.contains(date: date) }.count
-                let dayStart = calendar.startOfDay(for: date)
-                let dayEnd = calendar.date(byAdding: DateComponents(day: 1, second: -1), to: dayStart) ?? dayStart
-                let personalCount = personalEvents.flatMap { $0.instances(in: dayStart...dayEnd) }.count
                 days.append(DayInfo(
                     date: date,
                     day: day,
                     isCurrentMonth: true,
-                    isToday: calendar.isDate(date, inSameDayAs: today),
-                    schoolEventCount: schoolCount,
-                    personalEventCount: personalCount
+                    isToday: calendar.isDate(date, inSameDayAs: today)
                 ))
             }
         }
@@ -118,7 +112,35 @@ struct CalendarMonthView: View {
             }
         }
         
-        return days
+        return applyingEventCounts(to: days)
+    }
+
+    /// 一次性为整个日历网格（含相邻月补位）计算事件数：
+    /// 避免旧实现对 31 天每天重复 flatMap 全部重复事件（长期重复事件会造成上万次 DateFormatter 与 UserDefaults 读取）。
+    private func applyingEventCounts(to days: [DayInfo]) -> [DayInfo]
+    {
+        guard let first = days.first?.date, let last = days.last?.date else { return days }
+        let start = calendar.startOfDay(for: first)
+        let lastDay = calendar.startOfDay(for: last)
+        let end = calendar.date(byAdding: DateComponents(day: 1, second: -1), to: lastDay) ?? lastDay
+        let range = start ... end
+
+        var personalCounts: [Date: Int] = [:]
+        let completions = EventStore.shared.getAllCompletions()
+        for event in personalEvents
+        {
+            for instance in event.instances(in: range, completions: completions)
+            {
+                personalCounts[calendar.startOfDay(for: instance.date), default: 0] += 1
+            }
+        }
+
+        return days.map { day in
+            var updated = day
+            updated.schoolEventCount = schoolEvents.filter { $0.contains(date: day.date) }.count
+            updated.personalEventCount = personalCounts[calendar.startOfDay(for: day.date)] ?? 0
+            return updated
+        }
     }
 }
 

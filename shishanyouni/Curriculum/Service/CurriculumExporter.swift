@@ -5,16 +5,34 @@
 //  Created by douer_lucky on 2026/3/16.
 //
 
+import Photos
 import SwiftUI
 
+/// 课表导出相册可能出现的错误。成功与否以 PHPhotoLibrary 的写入结果为准。
+enum CurriculumExportError: LocalizedError
+{
+    case renderFailed
+    case photoAccessDenied
+
+    var errorDescription: String?
+    {
+        switch self
+        {
+        case .renderFailed: return "课表图片生成失败，请重试。"
+        case .photoAccessDenied: return "没有相册写入权限，请在系统设置中允许添加照片。"
+        }
+    }
+}
+
+/// 生成当前显示周的课表图片并写入相册。
+/// 只有 PHPhotoLibrary 的写入成功后才返回，失败会抛出可显示的 localizedDescription。
 @MainActor
 func exportCurriculumAsImage(
     courses: [Course],
     week: Int,
     datesCurWeek: [Int],
-    month: Int?,
-    completion: @escaping () -> Void
-) {
+    month: Int?
+) async throws {
     let view = CurriculumExportView(
         courses: courses,
         week: week,
@@ -26,8 +44,7 @@ func exportCurriculumAsImage(
     renderer.scale = 3.0
 
     guard let rendered = renderer.uiImage else {
-        print("❌ 渲染失败")
-        return
+        throw CurriculumExportError.renderFailed
     }
 
     // 去掉 alpha 通道
@@ -41,9 +58,13 @@ func exportCurriculumAsImage(
         rendered.draw(at: .zero)
     }
 
-    UIImageWriteToSavedPhotosAlbum(opaqueImage, nil, nil, nil)
-    print("✅ 课表已保存到相册")
-    completion()   // 触发回调
+    let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+    guard status == .authorized || status == .limited else {
+        throw CurriculumExportError.photoAccessDenied
+    }
+    try await PHPhotoLibrary.shared().performChanges {
+        PHAssetChangeRequest.creationRequestForAsset(from: opaqueImage)
+    }
 }
 
 // 专门用于导出的静态 View（不含底部按钮等 UI）

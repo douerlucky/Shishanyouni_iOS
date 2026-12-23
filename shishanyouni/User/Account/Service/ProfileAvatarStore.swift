@@ -29,4 +29,10 @@ enum ProfileAvatarStore
         try data.write(to: url, options: .atomic)
         return thumbnail
     }
+
+    /// 退出账号或切换账号时删除本机头像文件（AC-7）。
+    static func delete()
+    {
+        try? FileManager.default.removeItem(at: url)
+    }
 }

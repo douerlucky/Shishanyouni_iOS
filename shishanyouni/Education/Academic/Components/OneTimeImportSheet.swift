@@ -44,6 +44,7 @@ struct OneTimeImportSheet: View
 
     private var buttonTitle: String {
         if importer.canResume { return "继续导入剩余项目" }
+        if importer.hasUnavailable { return "重新检查未开放学期" }
         let period = range.year == nil ? "所有学期" : range.title
         return "一键导入\(period)\(kind?.title ?? "考试和成绩")"
     }
@@ -60,7 +61,7 @@ struct OneTimeImportSheet: View
                 if task != nil {
                     Section {
                         let progress = importer.componentProgress
-                        let done = progress?.done ?? importer.completed.count
+                        let done = progress?.done ?? importer.processedCount
                         let total = progress?.total ?? importer.total
                         ProgressView(value: Double(done), total: Double(max(total, 1))) {
                             Text(progress.map { "成绩组成 · \($0.course)" } ?? importer.current?.title ?? "正在准备导入")
@@ -71,6 +72,11 @@ struct OneTimeImportSheet: View
                 } else if let errorMessage {
                     Section("导入未完成") {
                         Text(errorMessage).foregroundStyle(.secondary)
+                        if importer.hasUnavailable {
+                            Text("未开放项目已跳过，不再算作剩余项目；学期开放后可点下方按钮重新检查。")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
                         if let summary = importer.componentSummary { Text(summary).font(.footnote) }
                         if !importer.completed.isEmpty {
                             Button("查看已保存的结果") { showResults = true }

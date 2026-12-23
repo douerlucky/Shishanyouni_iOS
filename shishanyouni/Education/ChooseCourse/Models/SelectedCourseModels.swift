@@ -439,7 +439,7 @@ struct SelectedCourseSemester: Equatable
     let academicYear: String
     let termCode: String
 
-    static func current(at date: Date = Date(), calendar: Calendar = .current) -> SelectedCourseSemester
+    static func current(at date: Date = Date(), calendar: Calendar = .school) -> SelectedCourseSemester
     {
         let year = calendar.component(.year, from: date)
         let month = calendar.component(.month, from: date)

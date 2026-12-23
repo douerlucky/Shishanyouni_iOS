@@ -26,6 +26,7 @@ final class LeaveAPI
         configuration.httpShouldSetCookies = true
         configuration.urlCache = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.timeoutIntervalForRequest = 30
         self.storage = storage
         cookies.forEach { storage.setCookie($0) }
         session = URLSession(configuration: configuration, delegate: LeaveRedirectDelegate(), delegateQueue: nil)

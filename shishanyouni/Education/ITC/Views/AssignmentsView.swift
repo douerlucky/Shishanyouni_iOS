@@ -5,22 +5,30 @@ struct AssignmentsView: View
     let courseID: String
     let courseName: String
 
+    @EnvironmentObject private var user: User
+    @Environment(\.dismiss) private var dismiss
+
     @State private var currentAssignments: [ITC_Assignment] = []
     @State private var historyAssignments: [ITC_Assignment] = []
     @State private var isLoading = true
+    @State private var isRefreshing = false
     @State private var isLoadingDetails = false
     @State private var errorMessage: String?
+    @State private var detailErrors: [String: String] = [:]
+    @State private var detailCache: [String: ITC_Assignment] = [:]
+    /// 同一时刻只允许一轮列表刷新（包括详情加载）在跑。
+    @State private var activeLoadID: UUID?
 
     var body: some View
     {
         Group
         {
-            if isLoading
+            if isLoading && currentAssignments.isEmpty && historyAssignments.isEmpty
             {
                 ProgressView("正在加载作业列表...")
                     .padding()
             }
-            else if let error = errorMessage
+            else if let error = errorMessage, currentAssignments.isEmpty && historyAssignments.isEmpty
             {
                 VStack(spacing: 16)
                 {
@@ -54,16 +62,17 @@ struct AssignmentsView: View
                 {
                     LazyVStack(spacing: 0)
                     {
+                        if let error = errorMessage
+                        {
+                            refreshErrorBanner(error)
+                        }
+
                         if !currentAssignments.isEmpty
                         {
                             sectionHeader("当前作业", systemImage: "clock.fill", color: .blue)
                             ForEach(currentAssignments)
                             { assignment in
-                                NavigationLink(destination: AssignmentDetailView(assignment: assignment))
-                                {
-                                    AssignmentCard(assignment: assignment)
-                                }
-                                .buttonStyle(.plain)
+                                assignmentRow(assignment)
                             }
                         }
 
@@ -72,11 +81,7 @@ struct AssignmentsView: View
                             sectionHeader("历史作业", systemImage: "clock.arrow.circlepath", color: .secondary)
                             ForEach(historyAssignments)
                             { assignment in
-                                NavigationLink(destination: AssignmentDetailView(assignment: assignment))
-                                {
-                                    AssignmentCard(assignment: assignment)
-                                }
-                                .buttonStyle(.plain)
+                                assignmentRow(assignment)
                             }
                         }
                     }
@@ -106,6 +111,16 @@ struct AssignmentsView: View
                         }
                     }
                 }
+                .overlay(alignment: .top)
+                {
+                    if isRefreshing
+                    {
+                        ProgressView()
+                            .padding(8)
+                            .background(.regularMaterial, in: Capsule())
+                            .padding(.top, 4)
+                    }
+                }
             }
         }
         .navigationTitle(courseName)
@@ -118,9 +133,75 @@ struct AssignmentsView: View
                 {
                     Image(systemName: "arrow.clockwise")
                 }
+                .accessibilityLabel("刷新作业列表")
             }
         }
         .task { await load() }
+        .onChange(of: user.account.school_id)
+        { _, _ in
+            // 账号已切换：旧账号课程的作业不再展示，返回课程列表会按新账号重载。
+            dismiss()
+        }
+    }
+
+    @ViewBuilder
+    private func assignmentRow(_ assignment: ITC_Assignment) -> some View
+    {
+        VStack(alignment: .leading, spacing: 4)
+        {
+            NavigationLink(destination: AssignmentDetailView(assignment: assignment))
+            {
+                AssignmentCard(assignment: assignment)
+            }
+            .buttonStyle(.plain)
+
+            if detailErrors[assignment.assignID] != nil
+            {
+                HStack(spacing: 6)
+                {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundColor(.orange)
+                    Text("详情加载失败")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    Button("重试")
+                    {
+                        Task { await retryDetail(assignment) }
+                    }
+                    .font(.caption.weight(.semibold))
+                    .accessibilityLabel("重新加载\(assignment.assignName)的详情")
+                }
+                .padding(.horizontal, 4)
+                .padding(.bottom, 8)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func refreshErrorBanner(_ message: String) -> some View
+    {
+        HStack(alignment: .top, spacing: 8)
+        {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundColor(.orange)
+            VStack(alignment: .leading, spacing: 2)
+            {
+                Text("刷新失败，显示的是上次加载的作业。")
+                    .font(.footnote.weight(.medium))
+                Text(message)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .lineLimit(3)
+            }
+            Spacer()
+            Button("重试") { Task { await load() } }
+                .font(.footnote.weight(.semibold))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+        .padding(.bottom, 8)
     }
 
     @ViewBuilder
@@ -144,83 +225,88 @@ struct AssignmentsView: View
 
     // MARK: - Data loading
 
+    @MainActor
     private func load() async
     {
-        isLoading = true
+        guard activeLoadID == nil, !isLoadingDetails else { return }
+        let requestID = UUID()
+        activeLoadID = requestID
+        defer { if activeLoadID == requestID { activeLoadID = nil } }
+
+        let hasContent = !currentAssignments.isEmpty || !historyAssignments.isEmpty
+        if hasContent { isRefreshing = true } else { isLoading = true }
         errorMessage = nil
 
         do
         {
             let result = try await ITCAPI.shared.fetchAssignments(courseID: courseID)
-            await MainActor.run
-            {
-                currentAssignments = result.current
-                historyAssignments = result.history
-                isLoading = false
-            }
-            await loadDetailsForAll()
+            guard activeLoadID == requestID, !Task.isCancelled else { return }
+            currentAssignments = result.current
+            historyAssignments = result.history
+            detailErrors = [:]
+            applyCachedDetails()
+            isLoading = false
+            isRefreshing = false
+            await loadDetailsIfNeeded()
         }
         catch
         {
-            await MainActor.run
-            {
-                errorMessage = error.localizedDescription
-                isLoading = false
-            }
+            guard activeLoadID == requestID, !Task.isCancelled else { return }
+            errorMessage = error.localizedDescription
+            isLoading = false
+            isRefreshing = false
         }
     }
 
-    private func loadDetailsForAll() async
+    /// 只补没有缓存、也没有失败记录的详情；成功过的详情在刷新列表后不再重复请求。
+    @MainActor
+    private func loadDetailsIfNeeded() async
     {
-        guard !currentAssignments.isEmpty || !historyAssignments.isEmpty else { return }
-
-        await MainActor.run { isLoadingDetails = true }
-
         let all = currentAssignments + historyAssignments
+        let missing = all.filter { detailCache[$0.assignID] == nil && detailErrors[$0.assignID] == nil }
+        await fetchDetails(missing)
+    }
 
-        let enriched = await withTaskGroup(of: (String, ITC_Assignment?).self)
-        { group in
-            for assignment in all
-            {
-                group.addTask
-                {
-                    do
-                    {
-                        let detail = try await ITCAPI.shared.fetchAssignmentDetailForList(
-                            courseID: assignment.courseID,
-                            assignID: assignment.assignID
-                        )
-                        return (assignment.assignID, detail)
-                    }
-                    catch
-                    {
-                        print("加载作业 \(assignment.assignID) 详情失败: \(error)")
-                        return (assignment.assignID, nil)
-                    }
-                }
-            }
+    @MainActor
+    private func retryDetail(_ assignment: ITC_Assignment) async
+    {
+        guard !isLoadingDetails else { return }
+        detailErrors.removeValue(forKey: assignment.assignID)
+        await fetchDetails([assignment])
+    }
 
-            var result: [String: ITC_Assignment] = [:]
-            for await (id, detail) in group
-            {
-                if let detail { result[id] = detail }
-            }
-            return result
+    @MainActor
+    private func fetchDetails(_ targets: [ITC_Assignment]) async
+    {
+        guard !targets.isEmpty, !isLoadingDetails else { return }
+        isLoadingDetails = true
+        let outcome = await AssignmentDetailLoader.load(assignments: targets)
+        { assignment in
+            try await ITCAPI.shared.fetchAssignmentDetailForList(
+                courseID: assignment.courseID,
+                assignID: assignment.assignID
+            )
         }
+        isLoadingDetails = false
+        guard !Task.isCancelled else { return }
 
-        await MainActor.run
-        {
-            isLoadingDetails = false
-            currentAssignments = currentAssignments.map
-            { assignment in
-                guard let detail = enriched[assignment.assignID] else { return assignment }
-                return merge(assignment, with: detail)
-            }
-            historyAssignments = historyAssignments.map
-            { assignment in
-                guard let detail = enriched[assignment.assignID] else { return assignment }
-                return merge(assignment, with: detail)
-            }
+        for (id, detail) in outcome.details { detailCache[id] = detail }
+        for (id, message) in outcome.errors where !message.isEmpty { detailErrors[id] = message }
+        applyCachedDetails()
+    }
+
+    @MainActor
+    private func applyCachedDetails()
+    {
+        currentAssignments = currentAssignments.map
+        { assignment in
+            guard let detail = detailCache[assignment.assignID] else { return assignment }
+            return merge(assignment, with: detail)
+        }
+        historyAssignments = historyAssignments.map
+        { assignment in
+            guard let detail = detailCache[assignment.assignID] else { return assignment }
+            return merge(assignment, with: detail)
         }
     }
 

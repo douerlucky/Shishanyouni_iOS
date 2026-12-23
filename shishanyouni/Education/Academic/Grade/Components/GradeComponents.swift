@@ -3,11 +3,12 @@ import SwiftUI
 // MARK: - 绩点圆环
 
 private struct GPARing: View {
-    let gpa: Double
+    /// nil 表示没有可计入的课程/学分：显示「—」而不是 0.00。
+    let gpa: Double?
     let color: Color
     var isSummary: Bool = false
 
-    private var progress: Double { min(gpa / 4.0, 1.0) }
+    private var progress: Double { min((gpa ?? 0) / 4.0, 1.0) }
 
     var body: some View {
         ZStack {
@@ -21,7 +22,7 @@ private struct GPARing: View {
                 .animation(.easeOut(duration: 0.6), value: gpa)
 
             VStack(spacing: 4) {
-                Text(String(format: "%.2f", gpa))
+                Text(gpa.map { String(format: "%.2f", $0) } ?? "—")
                     .font(.system(size: isSummary ? 23 : 17, weight: .bold, design: .rounded))
                     .foregroundColor(color)
                 if isSummary {
@@ -111,6 +112,8 @@ struct GradeSummaryCard: View
 {
     /// 仅传入已勾选的课程
     let includedGrades: [Grade]
+    /// 当前范围内全部可计入 GPA 的校内课程数；用于显示「已计入 N / 共 M 门」。
+    var totalCourseCount: Int? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View
@@ -118,22 +121,61 @@ struct GradeSummaryCard: View
         let stats = GradeStatistics(includedGrades)
         VStack(spacing: 12)
         {
-            GPARing(gpa: stats.gpa, color: summaryGpaColor(stats.gpa), isSummary: true)
-                .frame(width: 108, height: 108)
-
-            let layout = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(spacing: 14))
-                : AnyLayout(HStackLayout(spacing: 0))
-            layout {
-                metric("平均分", stats.averageScore.map { String(format: "%.2f", $0) })
-                metric("加权平均分", stats.weightedScore.map { String(format: "%.2f", $0) })
-                metric("记录课程", "\(stats.courseCount) 门")
-                metric("总学分", String(format: "%.1f", stats.totalCredits))
+            if let emptyTitle = stats.gpaEmptyTitle
+            {
+                emptyState(stats: stats, title: emptyTitle)
             }
-            .fixedSize(horizontal: false, vertical: true)
+            else
+            {
+                GPARing(gpa: stats.gpa, color: summaryGpaColor(stats.gpa), isSummary: true)
+                    .frame(width: 108, height: 108)
+
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: 14))
+                    : AnyLayout(HStackLayout(spacing: 0))
+                layout {
+                    metric("平均分", stats.averageScore.map { String(format: "%.2f", $0) })
+                    metric("加权平均分", stats.weightedScore.map { String(format: "%.2f", $0) })
+                    metric("已计入课程", stats.includedCourseText(total: totalCourseCount ?? stats.courseCount))
+                    metric("已计入学分", String(format: "%.1f", stats.totalCredits))
+                }
+                .fixedSize(horizontal: false, vertical: true)
+
+                Text("仅统计已勾选的校内课程；未勾选课程不计入平均分、学分和 GPA。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
         }
         .academicCard(padding: 13)
         .padding(.horizontal, 16)
+    }
+
+    /// 没有可计入 GPA 的课程（或学分为 0）时，避免继续展示 0.00 的绩点。
+    private func emptyState(stats: GradeStatistics, title: String) -> some View
+    {
+        VStack(spacing: 8)
+        {
+            GPARing(gpa: nil, color: .secondary, isSummary: true)
+                .frame(width: 108, height: 108)
+            Text(title)
+                .font(.headline)
+                .multilineTextAlignment(.center)
+            if stats.courseCount == 0, let total = totalCourseCount, total > 0
+            {
+                Text("共 \(total) 门校内课程，当前未计入 GPA。可在成绩页的课程卡片右上角重新勾选。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            else if stats.courseCount > 0
+            {
+                Text("已计入 \(stats.courseCount) 门课程，但学分合计为 0。请检查课程学分或重新导入。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
     }
 
     private func metric(_ title: String, _ value: String?) -> some View

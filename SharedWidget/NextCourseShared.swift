@@ -186,19 +186,32 @@ enum NextCourseWidgetShared
         return midnight
     }
 
-    /// WidgetKit 不是常驻计时器；在 24 小时内用约 5 分钟粒度刷新倒计时文字。
-    /// 课程开始和结束仍由 `nextRefreshDate` 精确作为时间线切换点。
+    /// 倒计时文字改用 `Text(timerInterval:)` 由系统自己走秒，不再需要 5 分钟一次的
+    /// timeline 刷新。这里只在「目标时刻进入 24 小时倒计时窗口」这一刻返回一次刷新点，
+    /// 让「X 天后」文案切换成自走计时；窗口内返回 nil。
     static func nextCountdownRefreshDate(after date: Date, for course: WidgetNextCourse?) -> Date?
     {
         guard let course else { return nil }
         let targetDate = course.startDate <= date ? course.endDate : course.startDate
         let countdownStart = targetDate.addingTimeInterval(-24 * 60 * 60)
-        if countdownStart > date { return countdownStart }
+        guard countdownStart > date, targetDate > date else { return nil }
+        return countdownStart
+    }
 
-        let interval: TimeInterval = 5 * 60
-        let rounded = (floor(date.timeIntervalSince1970 / interval) + 1) * interval
-        let nextTick = Date(timeIntervalSince1970: rounded)
-        return min(nextTick, targetDate)
+    /// 下一次请求 timeline 刷新的时间：只发生在真实状态变化点
+    /// （开课 / 下课 / 跨日 / 进入 48h 窗口 / 进入 24h 倒计时窗口 / 订阅到期）。
+    /// 不再按 5 分钟粒度刷新，一天的重载次数远小于 WidgetKit 预算。
+    static func nextTimelineRefreshDate(
+        after date: Date,
+        in courses: [WidgetNextCourse],
+        subscriptionExpiration: Date? = nil
+    ) -> Date
+    {
+        let transition = nextRefreshDate(after: date, in: courses)
+        let followingTransition = nextRefreshDate(after: transition, in: courses)
+        let countdownStart = nextCountdownRefreshDate(after: date, for: currentOrNextCourse(at: date, in: courses))
+        let candidates = [followingTransition, subscriptionExpiration, countdownStart].compactMap { $0 }
+        return candidates.min() ?? followingTransition
     }
 
     private static func currentCourseComesBefore(_ lhs: WidgetNextCourse, _ rhs: WidgetNextCourse) -> Bool

@@ -12,6 +12,7 @@ import UIKit
 struct MainTabView: View
 {
     @EnvironmentObject var user: User
+    @EnvironmentObject var iapStore: IAPStore
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorStyle) private var colorStyle
     @AppStorage(PreferenceKey.lastShownWhatsNewVersion) private var lastShownWhatsNewVersion = ""
@@ -19,7 +20,7 @@ struct MainTabView: View
     @AppStorage(PreferenceKey.showScheduleTab) private var showScheduleTab = true
     @AppStorage(PreferenceKey.showPersonalSchedule) private var showPersonalSchedule = true
     @AppStorage(PreferenceKey.showCampusPassFeatures) private var showCampusPassFeatures = true
-    @State private var showWhatsNew = false
+    @State private var whatsNewRelease: WhatsNewRelease?
 
     private var isScheduleTabVisible: Bool
     {
@@ -100,7 +101,7 @@ struct MainTabView: View
             guard phase == .active else { return }
             Task
             {
-                await IAPStore.shared.refreshEntitlements()
+                await iapStore.refreshEntitlements()
             }
         }
         .onAppear
@@ -108,18 +109,20 @@ struct MainTabView: View
             migrateLegacyFeatureDisplayModeIfNeeded()
             keepSelectionAvailableInCurrentMode()
             showWhatsNewIfNeeded()
+            // AC-11：用户同意使用声明后才真正请求 StoreKit 商品与权益。
+            Task { await iapStore.bootstrap() }
         }
         .onChange(of: showScheduleTab)
         {
             keepSelectionAvailableInCurrentMode()
         }
         // 无论点「开始使用」还是下滑关闭，都记为已展示。
-        .sheet(isPresented: $showWhatsNew, onDismiss: markWhatsNewShown)
+        .sheet(item: $whatsNewRelease)
         {
-            WhatsNewView
+            release in
+            WhatsNewView(release: release)
             {
-                markWhatsNewShown()
-                showWhatsNew = false
+                whatsNewRelease = nil
             }
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
@@ -145,16 +148,13 @@ struct MainTabView: View
 
     private func showWhatsNewIfNeeded()
     {
-        guard lastShownWhatsNewVersion != AppVersion.updateID else { return }
+        // 只按营销版本精确匹配：没有该版本的新功能内容时不弹（补丁版不再重弹上一版文案）。
+        guard let release = WhatsNewCatalog.release(for: AppVersion.version),
+              lastShownWhatsNewVersion != release.id else { return }
 
         // 弹出时立即记录：即使 Sheet 还开着时 App 被划掉，下次启动也不会再弹。
-        markWhatsNewShown()
-        showWhatsNew = true
-    }
-
-    private func markWhatsNewShown()
-    {
-        lastShownWhatsNewVersion = AppVersion.updateID
+        lastShownWhatsNewVersion = release.id
+        whatsNewRelease = release
     }
 
     private func keepSelectionAvailableInCurrentMode()

@@ -14,52 +14,48 @@ struct AllClub: View
 
     var body: some View
     {
-        NavigationView
+        Group
         {
-            Group
+            if viewModel.isLoading
             {
-                if viewModel.isLoading
+                VStack(spacing: 16)
                 {
-                    VStack(spacing: 16)
-                    {
-                        ProgressView().scaleEffect(1.4)
-                        Text("加载社团列表…")
-                            .foregroundColor(.secondary)
-                            .font(.subheadline)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ProgressView().scaleEffect(1.4)
+                    Text("加载社团列表…")
+                        .foregroundColor(.secondary)
+                        .font(.subheadline)
                 }
-                else if let err = viewModel.errorMessage
-                {
-                    VStack(spacing: 16)
-                    {
-                        Image(systemName: "wifi.exclamationmark")
-                            .font(.system(size: 44))
-                            .foregroundColor(.secondary)
-                        Text(err)
-                            .multilineTextAlignment(.center)
-                            .foregroundColor(.secondary)
-                        Button("重试") { Task { await viewModel.fetchClubs() } }
-                            .nativeGlassButtonStyle(prominent: true)
-                    }
-                    .padding()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                else
-                {
-                    ClubIndexList(groups: displayGroups, searchText: searchText)
-                        .searchable(
-                            text: $searchText,
-                            placement: .navigationBarDrawer(displayMode: .always),
-                            prompt: "搜索社团名称"
-                        )
-                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .navigationTitle("全部社团")
-            .navigationBarTitleDisplayMode(.large)
-            .toolbar(.hidden, for: .tabBar)
+            else if let err = viewModel.errorMessage
+            {
+                VStack(spacing: 16)
+                {
+                    Image(systemName: "wifi.exclamationmark")
+                        .font(.system(size: 44))
+                        .foregroundColor(.secondary)
+                    Text(err)
+                        .multilineTextAlignment(.center)
+                        .foregroundColor(.secondary)
+                    Button("重试") { Task { await viewModel.fetchClubs() } }
+                        .nativeGlassButtonStyle(prominent: true)
+                }
+                .padding()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            else
+            {
+                ClubIndexList(groups: displayGroups, searchText: searchText)
+                    .searchable(
+                        text: $searchText,
+                        placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: "搜索社团名称"
+                    )
+            }
         }
-        .navigationViewStyle(.stack)
+        .navigationTitle("全部社团")
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar(.hidden, for: .tabBar)
         .task { await viewModel.fetchClubs() }
     }
 }

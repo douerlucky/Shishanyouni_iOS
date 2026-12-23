@@ -72,11 +72,12 @@ struct ShishanyouniV3API: Sendable
         body[endpoint.usernameField] = username
         body["portalToken"] = credentials.portalToken
         if endpoint.usesAcademicSession { body["jwxtToken"] = credentials.jwxtToken ?? "" }
-        return try await post(endpoint.url, body: body)
+        // business 是只读查询（POST），显式启用只读重试。
+        return try await post(endpoint.url, body: body, retryPolicy: .readOnly)
     }
 
     private func post<Body: Encodable>(
-        _ urlString: String, body: Body, timeout: TimeInterval = 120
+        _ urlString: String, body: Body, timeout: TimeInterval = 120, retryPolicy: RetryPolicy = .none
     ) async throws -> ShishanyouniV3Response
     {
         guard let url = URL(string: urlString) else { throw ShishanyouniV3Error.invalidParameters }
@@ -87,7 +88,7 @@ struct ShishanyouniV3API: Sendable
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpBody = try JSONEncoder().encode(body)
         let (data, response) = try await NetworkService.perform(
-            with: session, request: request, retries: 0, timeout: timeout
+            with: session, request: request, timeout: timeout, retryPolicy: retryPolicy
         )
         guard let http = response as? HTTPURLResponse else { throw ShishanyouniV3Error.invalidResponse }
         guard (200 ..< 300).contains(http.statusCode) else

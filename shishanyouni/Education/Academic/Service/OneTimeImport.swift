@@ -21,6 +21,8 @@ final class OneTimeImport: ObservableObject
 
     @Published private(set) var current: Item?
     @Published private(set) var completed: Set<Item> = []
+    /// 学校明确返回「学期未开放」的项：本轮已经处理过（跳过），不能让它把 canResume 拖成恒真。
+    @Published private(set) var unavailable: Set<Item> = []
     private(set) var total = 0
     private var original: Academic?
 
@@ -30,7 +32,12 @@ final class OneTimeImport: ObservableObject
     private var savedComponentIDs = Set<String>()
     var savedComponents: Int { savedComponentIDs.count }
 
-    var canResume: Bool { componentProgress != nil || (!completed.isEmpty && completed.count < total) }
+    /// 已完成 + 已跳过的未开放项数；进度条据此走到 100%。
+    var processedCount: Int { completed.count + unavailable.count }
+    var hasUnavailable: Bool { !unavailable.isEmpty }
+    var unavailableTitles: [String] { unavailable.map(\.title).sorted() }
+
+    var canResume: Bool { componentProgress != nil || (processedCount > 0 && processedCount < total) }
 
     var componentSummary: String? {
         guard savedComponents > 0 || !skippedComponents.isEmpty else { return nil }
@@ -44,6 +51,7 @@ final class OneTimeImport: ObservableObject
         original = nil
         current = nil
         completed.removeAll()
+        unavailable.removeAll()
         total = 0
         componentProgress = nil
         gradeIDs.removeAll()
@@ -77,15 +85,19 @@ final class OneTimeImport: ObservableObject
 
         func session(for kind: AcademicQueryKind) async throws -> String {
             if let cookie = cookies[kind] { return cookie }
-            let cookie = try await login.login(kind, username: username, password: user.account.encryptedPasswordSchool)
+            let cookie = try await login.login(kind, username: username,
+                                               password: user.account.encryptedPasswordSchool,
+                                               requiresPasswordReentry: user.account.requiresPasswordReentry)
             try checkAccount()
             guard !cookie.isEmpty else { throw GradeQueryError.sessionUnavailable }
             cookies[kind] = cookie
             return cookie
         }
 
+        // 续查沿用已跳过的未开放项；主动重新开始（或重新检查未开放学期）则重新尝试它们。
+        prepareForRun()
         componentProgress = nil
-        let unopened = try await process(semesters: semesters, kind: kind) { item in
+        _ = try await process(semesters: semesters, kind: kind) { item in
             try checkAccount()
 
             let year = String(item.period.year)
@@ -132,9 +144,15 @@ final class OneTimeImport: ObservableObject
                 try user.saveGradeComponents(result, for: grade, username: username)
             }
         }
-        if !unopened.isEmpty {
-            throw ShishanyouniV3Error.business(unopened.joined(separator: "、") + "未开放。")
+        if !unavailable.isEmpty {
+            throw ShishanyouniV3Error.business(unavailableTitles.joined(separator: "、") + "未开放。")
         }
+    }
+
+    /// 主动开始新一轮导入时重新检查未开放学期；硬错误后的续查不重试已跳过的项。
+    func prepareForRun()
+    {
+        if !canResume { unavailable.removeAll() }
     }
 
     /// 仅在本次 Sheet 中续查未完成项。主动重新导入时仍会检查学校是否更正了成绩。
@@ -146,7 +164,7 @@ final class OneTimeImport: ObservableObject
         let plan = kinds.flatMap { kind in semesters.map { Item(kind: kind, period: $0) } }
         total = plan.count
         var unavailable: [String] = []
-        for item in plan where !completed.contains(item) {
+        for item in plan where !completed.contains(item) && !self.unavailable.contains(item) {
             try Task.checkCancellation()
             current = item
             do {
@@ -156,6 +174,7 @@ final class OneTimeImport: ObservableObject
                 try Task.checkCancellation()
                 let message = error.localizedDescription
                 guard message.contains("学期"), message.contains("未开放") else { throw error }
+                self.unavailable.insert(item)
                 unavailable.append(item.title)
             }
         }

@@ -4,36 +4,12 @@ struct ElectricityView: View
 {
     @EnvironmentObject var user: User
     @Environment(\.colorStyle) private var colorStyle
-    @AppStorage(PreferenceKey.electricityRoomID) var savedRoomId: String = ""
-    @AppStorage(PreferenceKey.electricityRoomName) var savedRoomName: String = ""
+    @StateObject private var viewModel = ElectricityViewModel()
 
-    @State private var electricityRecords: [ElectricityRecord] = []
-    @State private var isLoading = false
-
-    // 绑定弹窗与联动状态
-    @State private var showBindingSheet = false
-    @State private var buildings: [PickerItem] = []
-    @State private var floors: [PickerItem] = []
-    @State private var rooms: [PickerItem] = []
-
-    @State private var selectedBuildingId = ""
-    @State private var selectedFloorId = ""
-    @State private var selectedRoomId = ""
-
-    // 弹窗提示
-    @State private var showAlert = false
-    @State private var alertTitle = ""
-    @State private var alertMessage = ""
-    @State private var showMFASheet = false
-    @State private var mfaMaskedPhone = ""
-    @State private var mfaCode = ""
-    @State private var mfaContinuation: CheckedContinuation<String?, Never>?
-    @State private var mfaSendCodeAction: (() async -> String?)?
-    @State private var sessionToken: String = ""
-    @State private var loginTask: Task<String, Error>?
-    @State private var errorRetryAction: (() -> Void)?
-
-    private let query = ElectricityAPI()
+    private var accountTaskID: String
+    {
+        "\(user.account.school_id)|\(user.account.encryptedPasswordSchool)|\(user.account.requiresPasswordReentry)"
+    }
 
     var body: some View
     {
@@ -44,7 +20,7 @@ struct ElectricityView: View
 
             VStack
             {
-                if savedRoomId.isEmpty
+                if viewModel.savedRoomId.isEmpty
                 {
                     emptyStateView
                 }
@@ -57,10 +33,14 @@ struct ElectricityView: View
             VStack
             {
                 Spacer()
-                ElectricityBindingButton(prepareBinding: prepareBinding, savedRoomId: $savedRoomId)
+                ElectricityBindingButton(
+                    prepareBinding: { viewModel.prepareBinding() },
+                    savedRoomId: viewModel.savedRoomId,
+                    savedRoomName: viewModel.savedRoomName
+                )
             }
 
-            if isLoading
+            if viewModel.isLoading
             {
                 ProgressView("正在同步...")
                     .padding()
@@ -71,35 +51,30 @@ struct ElectricityView: View
         }
         .navigationTitle("电费查询")
         .toolbar(.hidden, for: .tabBar)
-
-        .onAppear
+        .task(id: accountTaskID)
         {
-            if !savedRoomId.isEmpty
-            {
-                fetchElectricity()
-            }
-        }
-        .sheet(isPresented: $showBindingSheet)
-        {
-            bindingWheelView
-        }
-        .alert(isPresented: $showAlert)
-        {
-            Alert(
-                title: Text(alertTitle),
-                message: Text(alertMessage),
-                primaryButton: .default(Text("重试"), action: { errorRetryAction?() }),
-                secondaryButton: .cancel(Text("好"))
+            viewModel.activate(
+                account: user.account.school_id,
+                password: user.account.encryptedPasswordSchool,
+                requiresPasswordReentry: user.account.requiresPasswordReentry
             )
         }
-        .sheet(isPresented: $showMFASheet) {
+        .sheet(isPresented: $viewModel.showBindingSheet, onDismiss: { viewModel.bindingDidDismiss() })
+        {
+            ElectricityBindingSheet(viewModel: viewModel)
+        }
+        .sheet(isPresented: $viewModel.showMFASheet)
+        {
             MFACodeInputSheet(
-                maskedPhone: mfaMaskedPhone,
-                code: $mfaCode,
-                onSendCode: $mfaSendCodeAction,
-                onCancel: { resolveMFACode(nil) },
-                onConfirm: { resolveMFACode(mfaCode.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                maskedPhone: viewModel.mfaMaskedPhone,
+                code: $viewModel.mfaCode,
+                onSendCode: $viewModel.mfaSendCodeAction,
+                onCancel: { viewModel.resolveMFACode(nil) },
+                onConfirm: { viewModel.resolveMFACode(viewModel.mfaCode.trimmingCharacters(in: .whitespacesAndNewlines)) }
             )
+        }
+        .alert(item: $viewModel.alert) { alert in
+            ElectricityAlertView.make(alert)
         }
     }
 
@@ -111,88 +86,142 @@ struct ElectricityView: View
         {
             VStack(spacing: 16)
             {
-                if let record = electricityRecords.first
+                if let record = viewModel.records.first
                 {
-                    // 余额大卡片
-                    VStack(alignment: .leading, spacing: 12)
+                    if !viewModel.savedRoomName.isEmpty
                     {
-                        HStack
+                        HStack(spacing: 6)
                         {
-                            VStack(alignment: .leading, spacing: 4)
-                            {
-                                Text("当前余额 (元)")
-                                    .font(.subheadline)
-                                    .opacity(0.8)
-                                Text(record.balance)
-                                    .font(.system(size: 48, weight: .bold, design: .rounded))
-                            }
+                            Image(systemName: "house.fill")
+                            Text("已绑定：\(viewModel.savedRoomName)")
                             Spacer()
-                            Image(systemName: "bolt.fill")
-                                .font(.system(size: 40))
-                                .foregroundColor(colorStyle.accentColor == nil ? .yellow : .white)
                         }
-
-                        Divider().background(Color.white.opacity(0.3))
-
-                        HStack
-                        {
-                            Label(record.accountAddress, systemImage: "mappin.and.ellipse")
-                            Spacer()
-                            Text(record.roomTypeName ?? "本科生")
-                                .font(.caption)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Capsule().fill(Color.white.opacity(0.2)))
-                        }
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 4)
                     }
-                    .padding(24)
-                    .background(colorStyle.resolve(.blue))
-                    .foregroundColor(.white)
-                    .cornerRadius(25)
-                    .shadow(color: colorStyle.resolve(.blue).opacity(0.3), radius: 10, x: 0, y: 5)
-
-                    VStack(alignment: .leading, spacing: 12)
-                    {
-                        HStack
-                        {
-                            VStack(alignment: .leading, spacing: 4)
-                            {
-                                Text("电表读数 (度)")
-                                    .font(.subheadline)
-                                    .opacity(0.8)
-                                Text("\(record.baseMeterList?.first?.lastReading ?? 0, specifier: "%.2f")")
-                                    .font(.system(size: 48, weight: .bold, design: .rounded))
-                            }
-                            Spacer()
-                            Image(systemName: "gauge.medium")
-                                .font(.system(size: 40))
-                                .foregroundColor(.white)
-                        }
-                    }
-                    .padding(24)
-                    .background(colorStyle.resolve(.green))
-                    .foregroundColor(.white)
-                    .cornerRadius(25)
-                    .shadow(color: colorStyle.resolve(.green).opacity(0.3), radius: 10, x: 0, y: 5)
-
-                    // 详情列表
-                    VStack(spacing: 0)
-                    {
-                        infoRow(title: "最后抄表时间", value: record.lastUpdate, icon: "clock", color: colorStyle.resolve(.green))
-                    }
-                    .background(Color(.secondarySystemGroupedBackground))
-                    .cornerRadius(15)
+                    balanceCard(record)
+                    meterCard(record)
+                    infoRow(title: "最后抄表时间", value: record.lastUpdate, icon: "clock", color: colorStyle.resolve(.green))
+                        .background(Color(.secondarySystemGroupedBackground))
+                        .cornerRadius(15)
                 }
+                else if !viewModel.isLoading
+                {
+                    emptyRecordsView
+                }
+
+                Text("低余额提醒需要开启通知权限并记住密码，后台约每 2 小时检查一次。")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 4)
             }
             .padding()
         }
-        .refreshable
-        {
-            fetchElectricity()
-        }
+        .refreshable { await viewModel.refreshAndWait() }
     }
 
-    // MARK: - 未绑定视图
+    private func balanceCard(_ record: ElectricityRecord) -> some View
+    {
+        VStack(alignment: .leading, spacing: 12)
+        {
+            HStack
+            {
+                VStack(alignment: .leading, spacing: 4)
+                {
+                    Text("当前余额 (元)")
+                        .font(.subheadline)
+                        .opacity(0.8)
+                    Text(record.balance)
+                        .font(.system(size: 48, weight: .bold, design: .rounded))
+                }
+                Spacer()
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 40))
+                    .foregroundColor(colorStyle.accentColor == nil ? .yellow : .white)
+            }
+
+            Divider().background(Color.white.opacity(0.3))
+
+            HStack
+            {
+                Label(record.accountAddress, systemImage: "mappin.and.ellipse")
+                Spacer()
+                if let roomTypeName = record.roomTypeName, !roomTypeName.isEmpty
+                {
+                    Text(roomTypeName)
+                        .font(.caption)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(Color.white.opacity(0.2)))
+                }
+            }
+        }
+        .padding(24)
+        .background(colorStyle.resolve(.blue))
+        .foregroundColor(.white)
+        .cornerRadius(25)
+        .shadow(color: colorStyle.resolve(.blue).opacity(0.3), radius: 10, x: 0, y: 5)
+    }
+
+    private func meterCard(_ record: ElectricityRecord) -> some View
+    {
+        VStack(alignment: .leading, spacing: 12)
+        {
+            HStack
+            {
+                VStack(alignment: .leading, spacing: 4)
+                {
+                    Text("电表读数 (度)")
+                        .font(.subheadline)
+                        .opacity(0.8)
+                    if let reading = record.baseMeterList?.first?.lastReading
+                    {
+                        Text("\(reading, specifier: "%.2f")")
+                            .font(.system(size: 48, weight: .bold, design: .rounded))
+                    }
+                    else
+                    {
+                        Text("—")
+                            .font(.system(size: 48, weight: .bold, design: .rounded))
+                    }
+                }
+                Spacer()
+                Image(systemName: "gauge.medium")
+                    .font(.system(size: 40))
+                    .foregroundColor(.white)
+            }
+        }
+        .padding(24)
+        .background(colorStyle.resolve(.green))
+        .foregroundColor(.white)
+        .cornerRadius(25)
+        .shadow(color: colorStyle.resolve(.green).opacity(0.3), radius: 10, x: 0, y: 5)
+    }
+
+    // MARK: - 空结果 / 未绑定
+
+    private var emptyRecordsView: some View
+    {
+        VStack(spacing: 16)
+        {
+            Image(systemName: "bolt.slash.circle")
+                .font(.system(size: 56))
+                .foregroundColor(.secondary)
+            Text("暂未查到该房间电费")
+                .font(.headline)
+            if !viewModel.savedRoomName.isEmpty
+            {
+                Text("当前绑定：\(viewModel.savedRoomName)")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+            }
+            Button("重试") { viewModel.refresh() }
+                .nativeGlassButtonStyle(prominent: true)
+        }
+        .padding(.top, 60)
+    }
 
     private var emptyStateView: some View
     {
@@ -216,90 +245,6 @@ struct ElectricityView: View
         }
     }
 
-    // MARK: - 滚轮绑定视图 (Wheel Picker)
-
-    private var bindingWheelView: some View
-    {
-        NavigationView
-        {
-            VStack(spacing: 0)
-            {
-                Text("请选择宿舍房间号")
-                    .font(.subheadline).foregroundColor(.secondary).padding(.top)
-
-                HStack(spacing: 0)
-                {
-                    // 楼栋 Picker
-                    Picker("楼栋", selection: $selectedBuildingId)
-                    {
-                        ForEach(buildings) { Text($0.label).tag($0.value) }
-                    }
-                    .pickerStyle(.wheel)
-                    .onChange(of: selectedBuildingId)
-                    { _, newValue in
-                        updateFloors(for: newValue)
-                    }
-
-                    // 楼层 Picker
-                    Picker("楼层", selection: $selectedFloorId)
-                    {
-                        if floors.isEmpty { Text("-").tag("") }
-                        ForEach(floors) { Text($0.label).tag($0.value) }
-                    }
-                    .pickerStyle(.wheel)
-                    .onChange(of: selectedFloorId)
-                    { _, newValue in
-                        let floorNum = newValue.components(separatedBy: "-").first ?? newValue
-                        updateRooms(buildingId: selectedBuildingId, floor: floorNum)
-                    }
-                    // 房间 Picker
-                    Picker("房间", selection: $selectedRoomId)
-                    {
-                        if rooms.isEmpty { Text("-").tag("") }
-                        ForEach(rooms) { Text($0.label).tag($0.value) }
-                    }
-                    .pickerStyle(.wheel)
-                }
-                .frame(height: 250)
-
-                // 路径预览
-                VStack(alignment: .leading, spacing: 12)
-                {
-                    Text("当前选择").font(.caption).foregroundColor(.secondary)
-                    HStack
-                    {
-                        Image(systemName: "location.fill").foregroundColor(colorStyle.resolve(.blue))
-                        Text(getCurrentSelectionPath())
-                            .font(.headline)
-                        Spacer()
-                    }
-                    .padding().background(Color(.secondarySystemGroupedBackground)).cornerRadius(12)
-                }
-                .padding()
-                Spacer()
-            }
-            .navigationTitle("绑定房间")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar
-            {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { showBindingSheet = false } }
-                ToolbarItem(placement: .confirmationAction)
-                {
-                    Button("完成") { confirmBinding() }
-                        .disabled(selectedRoomId.isEmpty)
-                }
-            }
-        }
-    }
-
-    private func getCurrentSelectionPath() -> String
-    {
-        let b = buildings.first(where: { $0.value == selectedBuildingId })?.label ?? ""
-        let f = floors.first(where: { $0.value == selectedFloorId })?.label ?? ""
-        let r = rooms.first(where: { $0.value == selectedRoomId })?.label ?? ""
-        return "\(b) \(f) \(r)".trimmingCharacters(in: .whitespaces)
-    }
-
     private func infoRow(title: String, value: String, icon: String, color: Color) -> some View
     {
         HStack(spacing: 15)
@@ -316,256 +261,159 @@ struct ElectricityView: View
         }
         .padding()
     }
+}
 
-    // MARK: - 业务逻辑
+// MARK: - 错误提示
 
-    private func prepareBinding()
+enum ElectricityAlertView
+{
+    static func make(_ alert: ElectricityAlert) -> Alert
     {
-        isLoading = true
-        Task
+        if let retry = alert.retry
         {
-            do
-            {
-                let token = try await loginToken()
-                let list = try await query.fetchBuildingList(token: token)
-                await MainActor.run
-                {
-                    self.buildings = list
-                    if let first = list.first
-                    {
-                        self.selectedBuildingId = first.value
-                        // 初始加载第一栋楼的楼层
-                        fetchFloors(buildingId: first.value)
-                    }
-                    self.isLoading = false
-                    self.showBindingSheet = true
-                }
-            }
-            catch { await showError(error) }
+            return Alert(
+                title: Text(alert.title),
+                message: Text(alert.message),
+                primaryButton: .default(Text("重试"), action: retry),
+                secondaryButton: .cancel(Text("好"))
+            )
         }
+        return Alert(
+            title: Text(alert.title),
+            message: Text(alert.message),
+            dismissButton: .cancel(Text("好"))
+        )
     }
+}
 
-    private func updateFloors(for bId: String)
+// MARK: - 绑定房间 sheet
+
+private struct ElectricityBindingSheet: View
+{
+    @ObservedObject var viewModel: ElectricityViewModel
+    @Environment(\.colorStyle) private var colorStyle
+
+    var body: some View
     {
-        Task
+        NavigationStack
         {
-            do
+            VStack(spacing: 0)
             {
-                let token = try await loginToken()
-                let list = try await query.fetchFloorList(token: token, buildingId: bId)
-                await MainActor.run
+                Text("请选择宿舍房间号")
+                    .font(.subheadline).foregroundColor(.secondary).padding(.top)
+
+                if viewModel.buildings.isEmpty
                 {
-                    self.floors = list
-                    if let firstFloor = list.first
+                    if viewModel.isBindingLoading
                     {
-                        self.selectedFloorId = firstFloor.value
-                        // 注意这里：从 "1-1770..." 中提取出 "1"
-                        let floorNum = firstFloor.value.components(separatedBy: "-").first ?? firstFloor.value
-                        updateRooms(buildingId: bId, floor: floorNum)
-                    }
-                }
-            }
-            catch { await showError(error) }
-        }
-    }
-
-    private func updateRooms(buildingId: String, floor: String)
-    {
-        Task
-        {
-            do
-            {
-                let token = try await loginToken()
-                let list = try await query.fetchRoomList(token: token, buildingId: buildingId, floorNum: floor)
-                await MainActor.run
-                {
-                    self.rooms = list
-                    self.selectedRoomId = list.first?.value ?? ""
-                }
-            }
-            catch { await showError(error) }
-        }
-    }
-
-    private func fetchFloors(buildingId: String)
-    {
-        Task
-        {
-            do
-            {
-                let token = try await loginToken()
-                let list = try await query.fetchFloorList(token: token, buildingId: buildingId)
-                await MainActor.run
-                {
-                    self.floors = list
-                    if let first = list.first
-                    {
-                        self.selectedFloorId = first.value
-                        // 加载第一层的房间
-                        let floorNum = first.value.components(separatedBy: "-").first ?? first.value
-                        fetchRooms(buildingId: buildingId, floor: floorNum)
-                    }
-                }
-            }
-            catch { await showError(error) }
-        }
-    }
-
-    private func fetchRooms(buildingId: String, floor: String)
-    {
-        Task
-        {
-            do
-            {
-                let token = try await loginToken()
-                // 这里调用的是 API: /base/rooms/getRoomListByBuildIdAndFloor
-                let list = try await query.fetchRoomList(token: token, buildingId: buildingId, floorNum: floor)
-                await MainActor.run
-                {
-                    self.rooms = list
-                    if let first = list.first
-                    {
-                        self.selectedRoomId = first.value
+                        ProgressView("正在加载楼栋…")
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                     else
                     {
-                        self.selectedRoomId = ""
+                        VStack(spacing: 12)
+                        {
+                            Text("暂未获取到楼栋列表")
+                                .foregroundColor(.secondary)
+                            Button("重试") { viewModel.prepareBinding() }
+                                .nativeGlassButtonStyle(prominent: true)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                }
-            }
-            catch { await showError(error) }
-        }
-    }
-
-    private func confirmBinding()
-    {
-        if let room = rooms.first(where: { $0.value == selectedRoomId })
-        {
-            savedRoomId = selectedRoomId
-            savedRoomName = room.label
-            showBindingSheet = false
-            fetchElectricity()
-        }
-    }
-
-    private func fetchElectricity()
-    {
-        isLoading = true
-        Task
-        {
-            do
-            {
-                let token = try await loginToken()
-                let records = try await query.fetchElectricityAccount(token: token, roomId: savedRoomId)
-                await MainActor.run
-                {
-                    self.electricityRecords = records
-                    self.isLoading = false
-                    ElectricityBGTaskManager.shared.scheduleNext()
-                }
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
-            }
-            catch { await showError(error) }
-        }
-    }
-
-    private func showError(_ error: Error) async
-    {
-        await MainActor.run
-        {
-            isLoading = false
-            alertTitle = "错误"
-            if let nsError = error as NSError?, nsError.code == 401 || nsError.code == 403
-            {
-                sessionToken = ""
-                loginTask = nil
-            }
-            if(user.account.school_id.isEmpty && user.account.plainPassword.isEmpty)
-            {
-                self.alertMessage = "好像忘记了登录，请先去登录吧！"
-            }
-            else
-            {
-                if let nsError = error as NSError?,
-                   let serverMessage = nsError.userInfo["msg"] as? String,
-                   !serverMessage.isEmpty
-                {
-                    alertMessage = "\(serverMessage)（code: \(nsError.code)）"
                 }
                 else
                 {
-                    alertMessage = error.localizedDescription
+                    wheelPickers
+                    selectionPreview
+                    Spacer()
                 }
             }
-            UINotificationFeedbackGenerator().notificationOccurred(.error)
-            errorRetryAction = { [self] in fetchElectricity() }
-            showAlert = true
-        }
-    }
-
-    private func loginToken() async throws -> String {
-        if !sessionToken.isEmpty
-        {
-            return sessionToken
-        }
-
-        if let existingTask = loginTask
-        {
-            return try await existingTask.value
-        }
-
-        let task = Task<String, Error> {
-            try await query.loginAndGetToken(
-                username: user.account.school_id,
-                rsaPassword: user.account.encryptedPasswordSchool,
-                mfaCodeProvider: { phone in
-                    await requestMFACode(maskedPhone: phone)
+            .navigationTitle("绑定房间")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar
+            {
+                ToolbarItem(placement: .cancellationAction)
+                {
+                    Button("取消") { viewModel.showBindingSheet = false }
                 }
-            )
-        }
-
-        await MainActor.run
-        {
-            loginTask = task
-        }
-
-        do
-        {
-            let token = try await task.value
-            await MainActor.run
-            {
-                sessionToken = token
-                loginTask = nil
+                ToolbarItem(placement: .confirmationAction)
+                {
+                    Button("完成") { viewModel.confirmBinding() }
+                        .disabled(viewModel.selectedRoomId.isEmpty || viewModel.isBindingLoading)
+                }
             }
-            return token
-        }
-        catch
-        {
-            await MainActor.run
+            .overlay
             {
-                loginTask = nil
+                if viewModel.isBindingLoading, !viewModel.buildings.isEmpty
+                {
+                    ProgressView()
+                        .padding()
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color(.systemBackground)))
+                        .shadow(radius: 8)
+                }
             }
-            throw error
+            .alert(item: $viewModel.bindingAlert) { alert in
+                ElectricityAlertView.make(alert)
+            }
         }
     }
 
-    @MainActor
-    private func requestMFACode(maskedPhone: String?) async -> String? {
-        mfaMaskedPhone = maskedPhone ?? ""
-        mfaCode = ""
-        mfaSendCodeAction = MFACodeContext.activeSendCodeAction
-        await Task.yield()
-        showMFASheet = true
-        return await withCheckedContinuation { continuation in
-            mfaContinuation = continuation
+    private var wheelPickers: some View
+    {
+        HStack(spacing: 0)
+        {
+            Picker("楼栋", selection: Binding(
+                get: { viewModel.selectedBuildingId },
+                set: { viewModel.selectBuilding($0) }
+            ))
+            {
+                ForEach(viewModel.buildings) { Text($0.label).tag($0.value) }
+            }
+            .pickerStyle(.wheel)
+
+            Picker("楼层", selection: Binding(
+                get: { viewModel.selectedFloorId },
+                set: { viewModel.selectFloor($0) }
+            ))
+            {
+                if viewModel.floors.isEmpty { Text("-").tag("") }
+                ForEach(viewModel.floors) { Text($0.label).tag($0.value) }
+            }
+            .pickerStyle(.wheel)
+
+            Picker("房间", selection: Binding(
+                get: { viewModel.selectedRoomId },
+                set: { viewModel.selectRoom($0) }
+            ))
+            {
+                if viewModel.rooms.isEmpty { Text("-").tag("") }
+                ForEach(viewModel.rooms) { Text($0.label).tag($0.value) }
+            }
+            .pickerStyle(.wheel)
         }
+        .frame(height: 250)
     }
 
-    @MainActor
-    private func resolveMFACode(_ code: String?) {
-        showMFASheet = false
-        mfaContinuation?.resume(returning: code)
-        mfaContinuation = nil
-        mfaSendCodeAction = nil
+    private var selectionPreview: some View
+    {
+        VStack(alignment: .leading, spacing: 12)
+        {
+            Text("当前选择").font(.caption).foregroundColor(.secondary)
+            HStack
+            {
+                Image(systemName: "location.fill").foregroundColor(colorStyle.resolve(.blue))
+                Text(viewModel.currentSelectionPath)
+                    .font(.headline)
+                Spacer()
+            }
+            .padding().background(Color(.secondarySystemGroupedBackground)).cornerRadius(12)
+        }
+        .padding()
     }
+}
+
+#Preview
+{
+    ElectricityView()
+        .environmentObject(User())
 }

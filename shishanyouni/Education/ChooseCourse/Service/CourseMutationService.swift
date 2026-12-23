@@ -61,7 +61,7 @@ final class CourseMutationService
             semester: currentSemester
         )
         ChooseCourseDebug.info("选课前已选列表核验：当前 \(selectedBefore.count) 门")
-        if contains(course: course, in: selectedBefore)
+        if SelectedCourseMatching.contains(course: course, in: selectedBefore)
         {
             ChooseCourseDebug.warning("选课未提交：该课程已在已选列表中")
             return CourseMutationResult(
@@ -86,7 +86,7 @@ final class CourseMutationService
         ChooseCourseDebug.context("选课最终提交", values: context.values, requiredFields: CourseSelectionContext.selectionRequiredFields)
 
         var parameters: [(String, String)] = [
-            ("kcmc", selectionCaption(for: course)),
+            ("kcmc", Self.selectionCaption(for: course)),
             ("kch_id", course.courseID),
             ("jxb_ids", teachingClass.selectionTokens.joined(separator: ","))
         ]
@@ -94,8 +94,8 @@ final class CourseMutationService
 
         // retryCount 为 0：即使超时也绝不自动再发一次可能改变课表的请求。
         let data = try await CourseSelectionAPI.request(.submit, cookie: cookie, parameters: parameters)
-        let serverResult = mutationResult(from: data, successMarkers: ["选课成功", "已选上"])
-        ChooseCourseDebug.info("选课接口业务结果：\(debugStatus(serverResult.status))；\(serverResult.message)")
+        let serverResult = Self.mutationResult(from: data, successMarkers: ["选课成功", "已选上"])
+        ChooseCourseDebug.info("选课接口业务结果：\(Self.debugStatus(serverResult.status))；\(serverResult.message)")
         guard serverResult.status == .success else { return serverResult }
 
         // 正方的 HTTP 200 只说明已处理请求，因此必须再核验一次；核验失败绝不重复提交。
@@ -105,7 +105,7 @@ final class CourseMutationService
                 cookie: cookie,
                 semester: currentSemester
             )
-            if contains(course: course, in: selectedAfter)
+            if SelectedCourseMatching.contains(course: course, in: selectedAfter)
             {
                 ChooseCourseDebug.info("选课结果核验成功：已选列表现有 \(selectedAfter.count) 门")
                 return CourseMutationResult(
@@ -146,7 +146,7 @@ final class CourseMutationService
             cookie: cookie,
             semester: currentSemester
         )
-        guard let current = selectedCourses.first(where: { matches($0, course) }) else
+        guard let current = selectedCourses.first(where: { SelectedCourseMatching.sameCourse($0, course) }) else
         {
             ChooseCourseDebug.warning("退选未提交：目标课程不在刚刷新的已选列表中")
             return CourseMutationResult(
@@ -188,7 +188,7 @@ final class CourseMutationService
         }
 
         let checkData = try await CourseSelectionAPI.request(.dropCheck, cookie: cookie, parameters: checkParameters)
-        let checkDecision = dropCheckDecision(from: checkData)
+        let checkDecision = Self.dropCheckDecision(from: checkData)
         ChooseCourseDebug.info("退选规则检查解析：\(checkDecision.logName)")
         guard checkDecision == .allowed else
         {
@@ -221,15 +221,15 @@ final class CourseMutationService
         ChooseCourseDebug.context("退选最终提交", values: context.values, requiredFields: dropFields)
         var dropParameters: [(String, String)] = [
             ("kch_id", current.courseID),
-            ("kcmc", selectionCaption(for: current)),
+            ("kcmc", Self.selectionCaption(for: current)),
             ("jxb_ids", current.selectionTokens.joined(separator: ","))
         ]
         dropParameters.append(contentsOf: dropFields.map { ($0, context.value($0)) })
         dropParameters.append(("txbsfrl", context.value("txbsfrl").isEmpty ? "0" : context.value("txbsfrl")))
 
         let dropData = try await CourseSelectionAPI.request(.drop, cookie: cookie, parameters: dropParameters)
-        let serverResult = mutationResult(from: dropData, successMarkers: ["退课成功", "退选成功"])
-        ChooseCourseDebug.info("退选接口业务结果：\(debugStatus(serverResult.status))；\(serverResult.message)")
+        let serverResult = Self.mutationResult(from: dropData, successMarkers: ["退课成功", "退选成功"])
+        ChooseCourseDebug.info("退选接口业务结果：\(Self.debugStatus(serverResult.status))；\(serverResult.message)")
         guard serverResult.status == .success else { return serverResult }
 
         // 网页会在退课后同步志愿顺序；同步失败不掩盖已经提交的退课结果。
@@ -237,9 +237,9 @@ final class CourseMutationService
         do
         {
             let syncData = try await CourseSelectionAPI.request(.preferenceSync, cookie: cookie, parameters: [("zypxs", ""), ("jxb_ids", "")])
-            let syncResult = mutationResult(from: syncData, successMarkers: ["成功"])
+            let syncResult = Self.mutationResult(from: syncData, successMarkers: ["成功"])
             synchronizationNote = syncResult.status == .success ? " 志愿顺序已同步。" : " 志愿顺序同步未返回明确成功，请到网页确认。"
-            ChooseCourseDebug.info("退选后志愿顺序同步：\(debugStatus(syncResult.status))")
+            ChooseCourseDebug.info("退选后志愿顺序同步：\(Self.debugStatus(syncResult.status))")
         }
         catch
         {
@@ -253,7 +253,7 @@ final class CourseMutationService
                 cookie: cookie,
                 semester: currentSemester
             )
-            if !selectedAfter.contains(where: { matches($0, current) })
+            if !SelectedCourseMatching.contains(course: current, in: selectedAfter)
             {
                 ChooseCourseDebug.info("退选结果核验成功：目标课程已从已选列表移除")
                 return CourseMutationResult(
@@ -280,16 +280,7 @@ final class CourseMutationService
         }
     }
 
-    private func contains(course: CourseSearchResult, in selectedCourses: [SelectedCourse]) -> Bool
-    {
-        selectedCourses.contains
-        {
-            (!$0.courseID.isEmpty && $0.courseID == course.courseID)
-                || (!$0.courseCode.orEmpty.isEmpty && $0.courseCode == course.courseCode)
-        }
-    }
-
-    private func debugStatus(_ status: CourseMutationStatus) -> String
+    private static func debugStatus(_ status: CourseMutationStatus) -> String
     {
         switch status
         {
@@ -299,13 +290,8 @@ final class CourseMutationService
         }
     }
 
-    private func matches(_ lhs: SelectedCourse, _ rhs: SelectedCourse) -> Bool
-    {
-        (!lhs.courseID.isEmpty && lhs.courseID == rhs.courseID)
-            || (!lhs.courseCode.orEmpty.isEmpty && lhs.courseCode == rhs.courseCode)
-    }
 
-    private func selectionCaption(for course: CourseSearchResult) -> String
+    private static func selectionCaption(for course: CourseSearchResult) -> String
     {
         let rawCaption = course.selectionCaption.ifEmpty(course.courseName)
         let base = rawCaption.hasPrefix("(") ? rawCaption : "(\(course.courseCode))\(rawCaption)"
@@ -313,7 +299,7 @@ final class CourseMutationService
         return "\(base) 简介 - \(course.credit) 学分"
     }
 
-    private func selectionCaption(for course: SelectedCourse) -> String
+    private static func selectionCaption(for course: SelectedCourse) -> String
     {
         let rawCaption = course.selectionCaption.ifEmpty(course.courseName)
         let base = rawCaption.hasPrefix("(") ? rawCaption : "(\(course.courseCode ?? course.courseID))\(rawCaption)"
@@ -321,7 +307,7 @@ final class CourseMutationService
         return "\(base) 简介 - \(credit) 学分"
     }
 
-    private func mutationResult(from data: Data, successMarkers: [String]) -> CourseMutationResult
+    static func mutationResult(from data: Data, successMarkers: [String]) -> CourseMutationResult
     {
         // 正方有些版本把业务结果直接返回为顶层数字/字符串（例如 `1\r\n`）。
         // 允许 JSON fragment，避免把实际成功误报成“结果待确认”。
@@ -356,27 +342,10 @@ final class CourseMutationService
         )
     }
 
-    private enum DropCheckDecision: Equatable
-    {
-        case allowed
-        case denied
-        case unknown
-
-        var logName: String
-        {
-            switch self
-            {
-            case .allowed: return "允许（服务端标量/标记=真）"
-            case .denied: return "拒绝（服务端标量/标记=假）"
-            case .unknown: return "无法识别"
-            }
-        }
-    }
-
     /// 退选规则接口有时返回 `1\r\n` 这类顶层 JSON 标量。
     /// `JSONSerialization` 不带 `.fragmentsAllowed` 时会把它误判为非法 JSON，
     /// 进而阻止本来允许的退选；这里只接受明确的允许/拒绝标记，未知值仍然拦截写请求。
-    private func dropCheckDecision(from data: Data) -> DropCheckDecision
+    static func dropCheckDecision(from data: Data) -> DropCheckDecision
     {
         if let payload = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]),
            let decision = dropCheckDecision(from: payload)
@@ -392,7 +361,7 @@ final class CourseMutationService
         return Self.dropCheckDecision(for: text) ?? .unknown
     }
 
-    private func dropCheckDecision(from payload: Any) -> DropCheckDecision?
+    private static func dropCheckDecision(from payload: Any) -> DropCheckDecision?
     {
         if let value = payload as? Bool { return value ? .allowed : .denied }
         if let value = payload as? NSNumber
@@ -445,7 +414,7 @@ final class CourseMutationService
         }
     }
 
-    private func responseIndicatesSuccess(_ payload: Any?) -> Bool
+    static func responseIndicatesSuccess(_ payload: Any?) -> Bool
     {
         if let object = payload as? [String: Any]
         {
@@ -467,7 +436,7 @@ final class CourseMutationService
 
     /// 正方的最终写接口用 `flag` 表示业务结果；`-1`、`0` 并不意味着网络失败，
     /// 而是服务端已经拒绝了本次选课/退选。这里单独识别，避免把协议值显示给用户。
-    private func responseIndicatesRejection(_ payload: Any?) -> Bool
+    static func responseIndicatesRejection(_ payload: Any?) -> Bool
     {
         if let object = payload as? [String: Any]
         {
@@ -484,7 +453,7 @@ final class CourseMutationService
         return false
     }
 
-    private func isRejectedBusinessFlag(_ rawValue: String) -> Bool
+    static func isRejectedBusinessFlag(_ rawValue: String) -> Bool
     {
         switch rawValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         {
@@ -497,7 +466,7 @@ final class CourseMutationService
 
     /// 保留服务端的中文业务原因；只有像 `0,<ID>,59` / `1,<ID>,61` 这样的机器协议才翻译成本地文案。
     /// 这样“一个课程只能报一个志愿”等服务端规则能原样出现在系统 Alert 中。
-    private func explicitRejectionMessage(from payload: Any?, rawData: Data) -> String?
+    private static func explicitRejectionMessage(from payload: Any?, rawData: Data) -> String?
     {
         guard responseIndicatesRejection(payload) else { return nil }
 
@@ -516,7 +485,7 @@ final class CourseMutationService
     /// 示例中的 `0,52F32D19E2054082E065000000000001,59` 或
     /// `1,532763208783A95EE065000000000001,61` 不可直接展示：
     /// 中间是教学班 ID，末尾是内部人数数据。该格式配合拒绝 flag 即表示无余量。
-    private func isOpaqueCapacityRejection(_ value: String) -> Bool
+    private static func isOpaqueCapacityRejection(_ value: String) -> Bool
     {
         value.range(
             of: #"^\s*[01]\s*,\s*[0-9A-Fa-f]{16,}\s*,\s*\d+\s*$"#,
@@ -526,7 +495,7 @@ final class CourseMutationService
 
     /// 协议字段或 token 不是面向用户的结果说明。返回泛化文案既避免泄露临时参数，
     /// 也不会让用户把 `0,<ID>,59` 一类内容误认为成功。
-    private func isOpaqueSelectionProtocol(_ value: String) -> Bool
+    private static func isOpaqueSelectionProtocol(_ value: String) -> Bool
     {
         value.range(
             of: #"^\s*(?:-?\d+|[A-Za-z]+)(?:\s*,\s*(?:[0-9A-Fa-f]{16,}|-?\d+))+\s*$"#,
@@ -534,7 +503,7 @@ final class CourseMutationService
         ) != nil
     }
 
-    private func rawMessage(in object: [String: Any]) -> String
+    private static func rawMessage(in object: [String: Any]) -> String
     {
         for key in ["msg", "message", "error", "detail", "data"]
         {
@@ -544,7 +513,7 @@ final class CourseMutationService
         return ""
     }
 
-    private func sanitizedMessage(from payload: Any?, rawData: Data) -> String
+    static func sanitizedMessage(from payload: Any?, rawData: Data) -> String
     {
         var message = ""
         if let object = payload as? [String: Any]
@@ -596,7 +565,7 @@ final class CourseMutationService
         return message.replacingOccurrences(of: #"(?i)(?<![0-9a-f])[0-9a-f]{24,}(?![0-9a-f])"#, with: "<已隐藏>", options: .regularExpression)
     }
 
-    private func scalarString(_ value: Any?) -> String
+    private static func scalarString(_ value: Any?) -> String
     {
         switch value
         {
@@ -608,9 +577,4 @@ final class CourseMutationService
             return ""
         }
     }
-}
-
-private extension Optional where Wrapped == String
-{
-    var orEmpty: String { self ?? "" }
 }

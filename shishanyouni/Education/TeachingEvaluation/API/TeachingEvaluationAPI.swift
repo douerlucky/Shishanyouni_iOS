@@ -30,6 +30,7 @@ final class TeachingEvaluationAPI
         configuration.httpShouldSetCookies = true
         configuration.urlCache = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.timeoutIntervalForRequest = 30
         cookieStorage = storage
         cookies.forEach { storage.setCookie($0) }
         session = URLSession(configuration: configuration, delegate: EvaluationRedirectDelegate(), delegateQueue: nil)

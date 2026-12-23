@@ -39,10 +39,11 @@ enum AIAnalysis
 
     // MARK: - 绩点分析提示词
 
-    static func buildGPAAnalysisPrompt(semesters: [AISemesterGradeData], username: String) -> String
+    /// 不包含学号等身份信息：学业分析只需成绩与课表，减少发送给第三方的个人数据。
+    static func buildGPAAnalysisPrompt(semesters: [AISemesterGradeData]) -> String
     {
         var lines: [String] = []
-        lines.append("以下是一名华中农业大学学生（学号 \(username)）的成绩数据，请进行绩点与学业分析。")
+        lines.append("以下是一名华中农业大学学生的成绩数据，请进行绩点与学业分析。")
         lines.append("要求：用简洁中文回答，3-5 个自然段。先给出整体绩点评定，再分析趋势与薄弱科目，最后给出可执行的提升建议。")
 
         for semester in semesters
@@ -63,10 +64,10 @@ enum AIAnalysis
 
     // MARK: - 课程分析提示词
 
-    static func buildCourseAnalysisPrompt(courses: [Course], semesters: [AISemesterGradeData], username: String) -> String
+    static func buildCourseAnalysisPrompt(courses: [Course], semesters: [AISemesterGradeData]) -> String
     {
         var lines: [String] = []
-        lines.append("以下是一名华中农业大学学生（学号 \(username)）的本学期课表与历史成绩，请进行课程学习分析。")
+        lines.append("以下是一名华中农业大学学生的本学期课表与历史成绩，请进行课程学习分析。")
         lines.append("要求：用简洁中文回答，3-5 个自然段。先按课程性质（必修/选修）梳理当前课程，再结合历史成绩给出学习重点与时间安排建议。")
 
         if !courses.isEmpty

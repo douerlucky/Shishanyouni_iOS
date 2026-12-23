@@ -4,43 +4,62 @@ import Foundation
 
 // MARK: - 电费系统登录查询类
 
-class ElectricityAPI: NSObject, URLSessionTaskDelegate
+class ElectricityAPI
 {
-    private var cookieJar: [String: String] = [:]
+    private let loginClient: CASLoginClient
+    private let cacheNamespace = "electricity"
 
-    private lazy var session: URLSession = {
-        let config = URLSessionConfiguration.default
-        config.httpCookieStorage = nil
-        config.httpShouldSetCookies = false
-        config.httpCookieAcceptPolicy = .never
-        return URLSession(configuration: config, delegate: self, delegateQueue: nil)
-    }()
-
-    // MARK: - 禁用自动重定向
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void)
+    init(sessionConfiguration: URLSessionConfiguration = .default)
     {
-        completionHandler(nil)
+        loginClient = CASLoginClient(configuration: .init(
+            loginURL: SchoolDirectAPI.casElectricityLoginURL,
+            logTag: "Electricity",
+            cookiePolicy: .byName,
+            sessionConfiguration: sessionConfiguration,
+            loginPageUserAgent: CASUserAgent.compact,
+            loginFormUserAgent: CASUserAgent.chrome,
+            loginFormExtraHeaders: [
+                "Accept": "*/*",
+                "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+            ]
+        ))
     }
 
-    // MARK: - Helper Methods
+    /// 业务请求与登录共用同一个手动管理 Cookie 的 URLSession。
+    private var session: URLSession { loginClient.session }
+
+    // MARK: - Cookie 兼容入口
 
     private func extractCookies(from response: HTTPURLResponse)
     {
-        let headerFields = response.allHeaderFields.reduce(into: [String: String]()) { partialResult, item in
-            if let key = item.key as? String, let value = item.value as? String {
-                partialResult[key] = value
-            }
-        }
-        let cookies = HTTPCookie.cookies(withResponseHeaderFields: headerFields, for: response.url ?? URL(string: SchoolDirectAPI.casElectricityLoginURL)!)
-        for cookie in cookies {
-            cookieJar[cookie.name] = cookie.value
-        }
+        loginClient.extractCookies(from: response)
     }
 
     private func getCookieHeader() -> String
     {
-        return cookieJar.map { "\($0.key)=\($0.value)" }.joined(separator: "; ")
+        loginClient.cookieHeader()
+    }
+
+    // MARK: - 会话缓存
+
+    /// 业务接口返回 token 失效 / 401 / 403 后清掉该账号的会话缓存，再重新调用登录。
+    static func clearCachedToken(username: String)
+    {
+        CASCookieCache.clear(namespace: "electricity", username: username)
+    }
+
+    func invalidateCachedToken(username: String)
+    {
+        CASCookieCache.clear(namespace: cacheNamespace, username: username)
+    }
+
+    private func cachedToken(username: String) -> String?
+    {
+        guard let entry = CASCookieCache.loadEntry(namespace: cacheNamespace, username: username) else
+        {
+            return nil
+        }
+        return entry.token ?? ""
     }
 
     private func extractToken(from urlString: String?) -> String?
@@ -107,6 +126,7 @@ class ElectricityAPI: NSObject, URLSessionTaskDelegate
 
     private func findSessionTokenInCookies() -> String?
     {
+        let cookies = loginClient.cookieSnapshot()
         let tokenCookieNames = [
             "token",
             "Token",
@@ -122,13 +142,13 @@ class ElectricityAPI: NSObject, URLSessionTaskDelegate
 
         for name in tokenCookieNames
         {
-            if let value = cookieJar[name], !value.isEmpty
+            if let value = cookies[name], !value.isEmpty
             {
                 return value
             }
         }
 
-        for value in cookieJar.values
+        for value in cookies.values
         {
             if let token = extractJWT(from: value)
             {
@@ -205,204 +225,104 @@ class ElectricityAPI: NSObject, URLSessionTaskDelegate
         return headers
     }
 
-    private func performMFAIfNeeded(username: String, password: String, mfaCodeProvider: MFACodeProvider?) async throws -> String {
-        // Debug 模式可强制触发验证码输入弹窗，便于本地联调 UI 流程
-        if CASClientEnvironment.forcePromptEnabled {
-            guard let provider = mfaCodeProvider else {
-                throw CASMFAError.needCodeInput
-            }
-            let code = await MFACodeContext.requestCode(
-                using: provider,
-                maskedPhone: CASClientEnvironment.maskedPhone,
-                sendCodeAction: { nil }
-            )
-            guard let code, !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                throw CASMFAError.cancelled
-            }
-            return ""
-        }
-
-        var detectRequest = URLRequest(url: URL(string: SchoolDirectAPI.mfaDetectURL)!)
-        detectRequest.httpMethod = "POST"
-        detectRequest.setValue("application/x-www-form-urlencoded; charset=UTF-8", forHTTPHeaderField: "Content-Type")
-        detectRequest.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
-        detectRequest.setValue(getCookieHeader(), forHTTPHeaderField: "Cookie")
-        detectRequest.setValue(SchoolDirectAPI.casElectricityLoginURL, forHTTPHeaderField: "Referer")
-        detectRequest.setValue(SchoolDirectAPI.casOrigin, forHTTPHeaderField: "Origin")
-        detectRequest.httpBody = [
-            "username=\(HTTPForm.encode(username))",
-            "password=\(HTTPForm.encode(password))",
-            "fpVisitorId=\(HTTPForm.encode(CASClientEnvironment.fpVisitorId))",
-        ].joined(separator: "&").data(using: .utf8)
-
-        let (detectData, detectResponse) = try await session.data(for: detectRequest)
-        guard let detectHTTP = detectResponse as? HTTPURLResponse else {
-            throw NSError(domain: "MFADetectFailed", code: 500)
-        }
-        extractCookies(from: detectHTTP)
-
-        let detect = try JSONDecoder().decode(CASMFADetectResponse.self, from: detectData)
-        guard detect.code == 0, let detectInfo = detect.data else {
-            throw CASMFAError.initFailed
-        }
-        print("[MFA][Electricity] detect need=\(detectInfo.need), securePhone=\(detectInfo.mfaTypeSecurePhone ?? false)")
-        // state 是本次登录检测凭证；免短信验证也必须随表单提交。
-        guard let state = detectInfo.state, !state.isEmpty else {
-            throw CASMFAError.initFailed
-        }
-        guard detectInfo.need else {
-            print("[MFA][Electricity] 无需短信验证，保留检测凭证继续登录。")
-            return state
-        }
-        guard (detectInfo.mfaTypeSecurePhone ?? false) else {
-            throw CASMFAError.unsupportedType
-        }
-        guard let provider = mfaCodeProvider else {
-            throw CASMFAError.needCodeInput
-        }
-
-        var initComponents = URLComponents(string: SchoolDirectAPI.mfaInitSecurePhoneURL)!
-        initComponents.queryItems = [URLQueryItem(name: "state", value: state)]
-        var initRequest = URLRequest(url: initComponents.url!)
-        initRequest.httpMethod = "GET"
-        initRequest.setValue(getCookieHeader(), forHTTPHeaderField: "Cookie")
-        initRequest.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
-        let (initData, initResponse) = try await session.data(for: initRequest)
-        guard let initHTTP = initResponse as? HTTPURLResponse else {
-            throw NSError(domain: "MFAInitFailed", code: 500)
-        }
-        extractCookies(from: initHTTP)
-
-        let initResult = try JSONDecoder().decode(CASMFAInitResponse.self, from: initData)
-        guard initResult.code == 0, let initInfo = initResult.data else {
-            throw CASMFAError.initFailed
-        }
-
-        let sendCodeAction: () async -> String? = {
-            do
-            {
-                var sendRequest = URLRequest(url: URL(string: initInfo.attestServerUrl + SchoolDirectAPI.securePhoneSendPath)!)
-                sendRequest.httpMethod = "POST"
-                sendRequest.setValue("application/json; charset=UTF-8", forHTTPHeaderField: "Content-Type")
-                sendRequest.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
-                sendRequest.setValue(self.getCookieHeader(), forHTTPHeaderField: "Cookie")
-                sendRequest.httpBody = try JSONSerialization.data(withJSONObject: ["gid": initInfo.gid], options: [])
-
-                let (sendData, sendResponse) = try await self.session.data(for: sendRequest)
-                guard let sendHTTP = sendResponse as? HTTPURLResponse else {
-                    return CASMFAError.sendFailed.localizedDescription
-                }
-                self.extractCookies(from: sendHTTP)
-                let sendResult = try JSONDecoder().decode(CASMFACommonResponse.self, from: sendData)
-                return sendResult.code == 0 ? nil : CASMFAError.sendFailed.localizedDescription
-            }
-            catch
-            {
-                return error.localizedDescription
-            }
-        }
-
-        let code = await MFACodeContext.requestCode(
-            using: provider,
-            maskedPhone: initInfo.securePhone,
-            sendCodeAction: sendCodeAction
-        )
-        guard let code, !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw CASMFAError.cancelled
-        }
-
-        var validRequest = URLRequest(url: URL(string: initInfo.attestServerUrl + SchoolDirectAPI.securePhoneVerifyPath)!)
-        validRequest.httpMethod = "POST"
-        validRequest.setValue("application/json; charset=UTF-8", forHTTPHeaderField: "Content-Type")
-        validRequest.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
-        validRequest.setValue(getCookieHeader(), forHTTPHeaderField: "Cookie")
-        validRequest.httpBody = try JSONSerialization.data(withJSONObject: ["gid": initInfo.gid, "code": code], options: [])
-
-        let (validData, validResponse) = try await session.data(for: validRequest)
-        guard let validHTTP = validResponse as? HTTPURLResponse else {
-            throw NSError(domain: "MFAValidFailed", code: 500)
-        }
-        extractCookies(from: validHTTP)
-        let validResult = try JSONDecoder().decode(CASMFACommonResponse.self, from: validData)
-        guard validResult.code == 0, validResult.data?.status == 2 else {
-            throw CASMFAError.verifyFailed
-        }
-
-        return state
-    }
-
     // MARK: - 核心登录逻辑：获取Token
 
-    func loginAndGetToken(username: String, rsaPassword: String, mfaCodeProvider: MFACodeProvider? = nil) async throws -> String
+    /// 30 分钟 TTL 内复用该账号的电费会话（token + Cookie）；过期或 forceRefresh 时重新 CAS 登录。
+    /// 同一账号的并发调用会合并为一次登录。
+    func loginAndGetToken(
+        username: String,
+        rsaPassword: String,
+        mfaCodeProvider: MFACodeProvider? = nil,
+        forceRefresh: Bool = false
+    ) async throws -> String
+    {
+        if forceRefresh
+        {
+            CASCookieCache.clear(namespace: cacheNamespace, username: username)
+        }
+        else if let token = cachedToken(username: username)
+        {
+            return token
+        }
+
+        let flightKey = "\(cacheNamespace)|\(username)"
+        return try await CASLoginFlight.shared.value(forKey: flightKey)
+        {
+            if !forceRefresh, let token = self.cachedToken(username: username)
+            {
+                return token
+            }
+            return try await self.performElectricityLogin(
+                username: username,
+                rsaPassword: rsaPassword,
+                mfaCodeProvider: mfaCodeProvider
+            )
+        }
+    }
+
+    private func performElectricityLogin(
+        username: String,
+        rsaPassword: String,
+        mfaCodeProvider: MFACodeProvider?
+    ) async throws -> String
     {
         // 每次重新登录前清理旧会话，避免混入过期 Cookie
-        cookieJar.removeAll()
+        CASCookieCache.clear(namespace: cacheNamespace, username: username)
+        loginClient.clearCookies()
 
         // --- Step 1: GET 获取 execution ---
-        var request1 = URLRequest(url: URL(string: SchoolDirectAPI.casElectricityLoginURL)!)
-        request1.httpMethod = "GET"
-        request1.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36", forHTTPHeaderField: "User-Agent")
-
-        let (data1, response1) = try await session.data(for: request1)
-        guard let httpResponse1 = response1 as? HTTPURLResponse else { throw NSError(domain: "Step1Failed", code: 500) }
-        extractCookies(from: httpResponse1)
-
-        let html = String(data: data1, encoding: .utf8) ?? ""
-        guard let range = html.range(of: #"name="execution"\s+value="([^"]+)""#, options: .regularExpression)
-        else
+        let execution: String
+        switch try await loginClient.fetchLoginPage()
         {
+        case .loginForm(let value):
+            execution = value
+        case .alreadyAuthenticated:
+            // 电费旧链路未处理「已登录直接 302」的情况，保持按找不到 execution 处理。
             throw NSError(domain: "ExecutionNotFound", code: 404)
         }
-        let matchedText = String(html[range])
-        guard let valueStart = matchedText.range(of: "value=\""),
-              let valueEnd = matchedText.range(of: "\"", range: valueStart.upperBound ..< matchedText.endIndex)
-        else
-        {
-            throw NSError(domain: "ExecutionParseError", code: 404)
-        }
-        let execution = String(matchedText[valueStart.upperBound ..< valueEnd.lowerBound])
 
-        let mfaState = try await performMFAIfNeeded(username: username, password: rsaPassword, mfaCodeProvider: mfaCodeProvider)
+        let mfaState = try await loginClient.performMFAIfNeeded(
+            username: username,
+            password: rsaPassword,
+            mfaCodeProvider: mfaCodeProvider
+        )
 
         // --- Step 2: POST 提交登录表单 ---
-        var request2 = URLRequest(url: URL(string: SchoolDirectAPI.casElectricityLoginURL)!)
-        request2.httpMethod = "POST"
-        request2.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        request2.allHTTPHeaderFields = standardHeaders(token: "", includeCookies: true) // 初始化时 Token 为空
-        request2.setValue(SchoolDirectAPI.casElectricityLoginURL, forHTTPHeaderField: "Referer")
-        request2.setValue(SchoolDirectAPI.casOrigin, forHTTPHeaderField: "Origin")
-        request2.setValue(getCookieHeader(), forHTTPHeaderField: "Cookie")
-
-        let bodyString = [
-            "username=\(HTTPForm.encode(username))",
-            "password=\(HTTPForm.encode(rsaPassword))",
-            "captcha=",
-            "currentMenu=1",
-            "failN=0",
-            "mfaState=\(HTTPForm.encode(mfaState))",
-            "execution=\(HTTPForm.encode(execution))",
-            "_eventId=submit",
-            "geolocation=",
-            "fpVisitorId=\(HTTPForm.encode(CASClientEnvironment.fpVisitorId))",
-            "submit1=Login1",
-        ].joined(separator: "&")
-        request2.httpBody = bodyString.data(using: .utf8)
-
-        let (data2, response2) = try await session.data(for: request2)
-        guard let httpResponse2 = response2 as? HTTPURLResponse
-        else
+        let location3: String
+        switch try await loginClient.submitLogin(
+            username: username,
+            password: rsaPassword,
+            execution: execution,
+            mfaState: mfaState
+        )
         {
+        case .rejected(let data):
+            throw CASLoginFailure.error(from: data)
+        case .redirect(let statusCode, let location):
+            guard let location else
+            {
+                throw NSError(domain: "LoginFailed_NoTicketLocation", code: 401)
+            }
+            print("[Electricity][CAS] POST /cas/login -> \(statusCode)，已收到服务端跳转。")
+            location3 = location
+        case .unexpectedStatus:
             throw NSError(domain: "LoginFailed_NoTicketLocation", code: 401)
         }
-        extractCookies(from: httpResponse2)
-        if httpResponse2.statusCode == 200 {
-            throw CASLoginFailure.error(from: data2)
-        }
-        guard let location3 = httpResponse2.allHeaderFields["Location"] as? String else {
-            throw NSError(domain: "LoginFailed_NoTicketLocation", code: 401)
-        }
-        print("[Electricity][CAS] POST /cas/login -> \(httpResponse2.statusCode)，已收到服务端跳转。")
 
+        let token = try await finishElectricityLogin(location3: location3)
+        // 成功后才写缓存：token 是电费 Bearer 凭据，Cookie 供后续链路复用。
+        CASCookieCache.save(
+            cookies: loginClient.cookieSnapshot(),
+            token: token,
+            namespace: cacheNamespace,
+            username: username
+        )
+        return token
+    }
+
+    /// 用 CAS 票据（location3）继续电费 SSO 跳转并提取 token；沿用原有 token 探测顺序。
+    private func finishElectricityLogin(location3: String) async throws -> String
+    {
         // --- Step 3: GET Ticket 链接 ---
         var request3 = URLRequest(url: URL(string: location3)!)
         request3.httpMethod = "GET"
@@ -410,7 +330,7 @@ class ElectricityAPI: NSObject, URLSessionTaskDelegate
 
         let (_, response3) = try await session.data(for: request3)
         guard let httpResponse3 = response3 as? HTTPURLResponse,
-              let location4 = httpResponse3.allHeaderFields["Location"] as? String
+              let location4 = httpResponse3.value(forHTTPHeaderField: "Location")
         else
         {
             throw NSError(domain: "Step3Failed_NoFinalLocation", code: 500)
@@ -451,7 +371,7 @@ class ElectricityAPI: NSObject, URLSessionTaskDelegate
                 return token
             }
 
-            if let redirectAfterCallback = httpResponse4.allHeaderFields["Location"] as? String
+            if let redirectAfterCallback = httpResponse4.value(forHTTPHeaderField: "Location")
             {
                 if let token = extractToken(from: redirectAfterCallback), !token.isEmpty
                 {

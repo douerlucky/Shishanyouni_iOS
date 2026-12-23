@@ -99,7 +99,7 @@ private struct NextCourseDesktopSmallView: View
 
                 Spacer(minLength: 0)
 
-                Text(countdownText)
+                countdownLabel
                     .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
                     .foregroundStyle(accentColor)
                     .lineLimit(1)
@@ -142,23 +142,25 @@ private struct NextCourseDesktopSmallView: View
         }
     }
 
-    /// 大于 24 小时只报“X 天后”；进入 24 小时窗口才显示小时和分钟，避免秒数挤出省略号。
-    private var countdownText: String
+    private var countdownTarget: Date
     {
-        let targetDate = isInProgress ? course.endDate : course.startDate
-        let seconds = max(targetDate.timeIntervalSince(referenceDate), 0)
+        isInProgress ? course.endDate : course.startDate
+    }
 
+    /// 24 小时以外只报「X 天后」；进入 24 小时窗口后改用系统自走的 `Text(timerInterval:)`，
+    /// 不再依赖 WidgetKit 每 5 分钟刷新一次时间线。
+    @ViewBuilder
+    private var countdownLabel: some View
+    {
+        let seconds = countdownTarget.timeIntervalSince(referenceDate)
         if seconds > 24 * 60 * 60
         {
-            return "\(Int(ceil(seconds / (24 * 60 * 60))))天后"
+            Text("\(Int(ceil(seconds / (24 * 60 * 60))))天后")
         }
-
-        let components = Calendar.current.dateComponents([.hour, .minute], from: referenceDate, to: targetDate)
-        let hours = max(components.hour ?? 0, 0)
-        let minutes = max(components.minute ?? 0, 0)
-        if hours > 0 { return "\(hours)小时\(minutes)分后" }
-        if minutes > 0 { return "\(minutes)分后" }
-        return isInProgress ? "即将下课" : "即将上课"
+        else
+        {
+            Text(timerInterval: referenceDate...max(referenceDate, countdownTarget), countsDown: true)
+        }
     }
 }
 

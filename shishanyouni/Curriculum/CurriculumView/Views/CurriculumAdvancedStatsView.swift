@@ -10,10 +10,17 @@ import SwiftUI
 struct CurriculumAdvancedStatsView: View {
     @Environment(\.colorStyle) private var colorStyle
     let courses: [Course]
-    let semesterStartDate: Date
     let currentWeek: Int
+    /// 只在 View 初始化时算一次；避免 body 内多个子视图反复重算（原实现约 O(98²×n)）。
+    private let snapshot: CurriculumStatsSnapshot
 
     @State private var showDonutChart = true
+
+    init(courses: [Course], semesterStartDate: Date, currentWeek: Int) {
+        self.courses = courses
+        self.currentWeek = currentWeek
+        self.snapshot = CurriculumStatsSnapshot(courses: courses)
+    }
 
     private var scheduledCourses: [Course] { courses.filter(\.hasScheduledTime) }
 
@@ -42,73 +49,10 @@ struct CurriculumAdvancedStatsView: View {
         let occupancy: Double
     }
 
-    var overview: SemesterOverview {
-        let allCourses = scheduledCourses
-        let totalPeriods = allCourses.reduce(0) { acc, c in acc + c.step * c.weekList.count }
-        let totalWeeks = Set(allCourses.flatMap(\.weekList)).count
-
-        var dayPeriods: [Int: Int] = [:]
-        for c in allCourses {
-            dayPeriods[c.day, default: 0] += c.step * c.weekList.count
-        }
-        let peak = dayPeriods.max(by: { $0.value < $1.value }) ?? (1, 0)
-        let avgDaily = totalWeeks > 0 ? Double(totalPeriods) / Double(totalWeeks * 7) : 0
-
-        return SemesterOverview(
-            totalCourses: courses.groupedForCourseManagement().count,
-            totalPeriods: totalPeriods,
-            totalHours: Double(totalPeriods) * 0.75,
-            peakDay: Weekday.title(for: peak.key) ?? "—",
-            peakDayPeriods: peak.value,
-            avgDailyPeriods: avgDaily,
-            totalWeeksWithClasses: totalWeeks
-        )
-    }
-
-    var weeklyData: [WeeklyData] {
-        let allWeeks = Set(scheduledCourses.flatMap(\.weekList)).sorted()
-        let maxP = allWeeks.map { week in
-            scheduledCourses.filter { $0.weekList.contains(week) }.reduce(0) { $0 + $1.step }
-        }.max() ?? 1
-        return allWeeks.map { week in
-            let weekCourses = scheduledCourses.filter { $0.weekList.contains(week) }
-            return WeeklyData(
-                id: week,
-                week: week,
-                periods: weekCourses.reduce(0) { $0 + $1.step },
-                courseNames: weekCourses.map(\.name),
-                maxPeriods: maxP
-            )
-        }
-    }
-
-    var subjectDistribution: [(name: String, periods: Int, ratio: Double)] {
-        var dict: [String: Int] = [:]
-        for c in scheduledCourses {
-            dict[c.name, default: 0] += c.step * c.weekList.count
-        }
-        let total = dict.values.reduce(0, +)
-        return dict.map { ($0.key, $0.value, total > 0 ? Double($0.value) / Double(total) : 0) }
-            .sorted { $0.1 > $1.1 }
-    }
-
-    var slotHeatmap: [SlotHeat] {
-        let totalWeeks = Set(scheduledCourses.flatMap(\.weekList)).count
-        var heat: [SlotHeat] = []
-        for day in 1...7 {
-            for period in CurriculumClassSchedule.displayOrder {
-                let weeksOccupied = scheduledCourses.filter { c in
-                    c.day == day && CurriculumClassSchedule.displayPeriods(
-                        start: c.start,
-                        end: c.endPeriod
-                    ).contains(period)
-                }.flatMap(\.weekList).reduce(into: Set<Int>()) { $0.insert($1) }.count
-                let occupancy = totalWeeks > 0 ? Double(weeksOccupied) / Double(totalWeeks) : 0
-                heat.append(SlotHeat(id: "\(day)_\(period)", day: day, period: period, occupancy: occupancy))
-            }
-        }
-        return heat
-    }
+    var overview: SemesterOverview { snapshot.overview }
+    var weeklyData: [WeeklyData] { snapshot.weeklyData }
+    var subjectDistribution: [(name: String, periods: Int, ratio: Double)] { snapshot.subjectDistribution }
+    var slotHeatmap: [SlotHeat] { snapshot.slotHeatmap }
 
     var body: some View {
         ScrollView {
@@ -337,7 +281,7 @@ struct CurriculumAdvancedStatsView: View {
                             .frame(width: 28)
 
                         ForEach(1...7, id: \.self) { day in
-                            let slot = slotHeatmap.first { $0.day == day && $0.period == period }
+                            let slot = snapshot.heatmapByKey["\(day)_\(period)"]
                             let occ = slot?.occupancy ?? 0
                             RoundedRectangle(cornerRadius: 3)
                                 .fill(heatColor(occupancy: occ))
@@ -379,6 +323,94 @@ struct CurriculumAdvancedStatsView: View {
             RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 12, height: 12)
             Text(label)
         }
+    }
+}
+
+
+// MARK: - 派生统计（每个 View 初始化只计算一次）
+
+private struct CurriculumStatsSnapshot
+{
+    let overview: CurriculumAdvancedStatsView.SemesterOverview
+    let weeklyData: [CurriculumAdvancedStatsView.WeeklyData]
+    let subjectDistribution: [(name: String, periods: Int, ratio: Double)]
+    let slotHeatmap: [CurriculumAdvancedStatsView.SlotHeat]
+    let heatmapByKey: [String: CurriculumAdvancedStatsView.SlotHeat]
+
+    init(courses: [Course])
+    {
+        let scheduled = courses.filter(\.hasScheduledTime)
+
+        // 学期总览
+        let totalPeriods = scheduled.reduce(0) { $0 + $1.step * $1.weekList.count }
+        let totalWeeks = Set(scheduled.flatMap(\.weekList)).count
+        var dayPeriods: [Int: Int] = [:]
+        for course in scheduled
+        {
+            dayPeriods[course.day, default: 0] += course.step * course.weekList.count
+        }
+        let peak = dayPeriods.max(by: { $0.value < $1.value }) ?? (1, 0)
+        let avgDaily = totalWeeks > 0 ? Double(totalPeriods) / Double(totalWeeks * 7) : 0
+        overview = CurriculumAdvancedStatsView.SemesterOverview(
+            totalCourses: courses.groupedForCourseManagement().count,
+            totalPeriods: totalPeriods,
+            totalHours: Double(totalPeriods) * 0.75,
+            peakDay: Weekday.title(for: peak.key) ?? "—",
+            peakDayPeriods: peak.value,
+            avgDailyPeriods: avgDaily,
+            totalWeeksWithClasses: totalWeeks
+        )
+
+        // 周学时趋势
+        let allWeeks = Set(scheduled.flatMap(\.weekList)).sorted()
+        let maxP = allWeeks.map { week in
+            scheduled.filter { $0.weekList.contains(week) }.reduce(0) { $0 + $1.step }
+        }.max() ?? 1
+        weeklyData = allWeeks.map { week in
+            let weekCourses = scheduled.filter { $0.weekList.contains(week) }
+            return CurriculumAdvancedStatsView.WeeklyData(
+                id: week,
+                week: week,
+                periods: weekCourses.reduce(0) { $0 + $1.step },
+                courseNames: weekCourses.map(\.name),
+                maxPeriods: maxP
+            )
+        }
+
+        // 科目占比
+        var subjectDict: [String: Int] = [:]
+        for course in scheduled
+        {
+            subjectDict[course.name, default: 0] += course.step * course.weekList.count
+        }
+        let subjectTotal = subjectDict.values.reduce(0, +)
+        subjectDistribution = subjectDict.map {
+            ($0.key, $0.value, subjectTotal > 0 ? Double($0.value) / Double(subjectTotal) : 0)
+        }.sorted { $0.1 > $1.1 }
+
+        // 时间热力图：逐格计算一次，body 用字典查表
+        var heat: [CurriculumAdvancedStatsView.SlotHeat] = []
+        var byKey: [String: CurriculumAdvancedStatsView.SlotHeat] = [:]
+        for day in 1 ... 7
+        {
+            for period in CurriculumClassSchedule.displayOrder
+            {
+                let weeksOccupied = scheduled.filter { course in
+                    course.day == day && CurriculumClassSchedule.displayPeriods(
+                        start: course.start,
+                        end: course.endPeriod
+                    ).contains(period)
+                }.flatMap(\.weekList).reduce(into: Set<Int>()) { $0.insert($1) }.count
+                let occupancy = totalWeeks > 0 ? Double(weeksOccupied) / Double(totalWeeks) : 0
+                let slot = CurriculumAdvancedStatsView.SlotHeat(
+                    id: "\(day)_\(period)", day: day, period: period, occupancy: occupancy
+                )
+                heat.append(slot)
+                byKey[slot.id] = slot
+            }
+        }
+        slotHeatmap = heat
+        heatmapByKey = byKey
     }
 }
 

@@ -45,6 +45,28 @@ struct GradeStatistics
     }
 }
 
+extension GradeStatistics
+{
+    /// 只有存在可计入的学分时 GPA 才有意义；没有时 UI 应显示「—」/空态而非会被误读的 0.00。
+    var hasGPA: Bool { totalCredits > 0 }
+
+    /// 总成绩卡与 GPA 分析共用的绩点文案。
+    var gpaText: String { hasGPA ? String(format: "%.2f", gpa) : "—" }
+
+    /// 汇总卡显示「已计入 N / 共 M 门」。
+    func includedCourseText(total: Int) -> String
+    {
+        "\(courseCount) / \(max(total, courseCount)) 门"
+    }
+
+    /// 无法显示 GPA 时的空态标题；可以显示时为 nil。
+    var gpaEmptyTitle: String?
+    {
+        guard !hasGPA else { return nil }
+        return courseCount == 0 ? "尚未勾选计入 GPA 的课程" : "已计入课程的学分为 0，无法计算 GPA"
+    }
+}
+
 /// 将数字或等级成绩转换为展示用绩点。
 func computeGPA(from scoreStr: String) -> Double
 {

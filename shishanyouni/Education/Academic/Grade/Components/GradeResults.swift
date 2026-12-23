@@ -27,10 +27,11 @@ struct GradeResults<Actions: View>: View
                 .padding(.horizontal, 16)
             }
             if !searching, !grades.isEmpty {
-                Text("总成绩")
+                Text(sections.count == 1 ? "总成绩 · \(sections[0].id.title)" : "总成绩")
                     .font(.title2.bold())
                     .padding(.horizontal, 16)
-                GradeSummaryCard(includedGrades: grades.filter(\.countsTowardGPA))
+                GradeSummaryCard(includedGrades: grades.filter(\.countsTowardGPA),
+                                 totalCourseCount: grades.count)
             }
 
             VStack(alignment: .leading, spacing: 4) {

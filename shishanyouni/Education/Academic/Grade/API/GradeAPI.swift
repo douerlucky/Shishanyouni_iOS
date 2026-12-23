@@ -53,7 +53,7 @@ struct GradeAPI
             ("queryModel.sortOrder", "asc"),
         ])
 
-        let (data, response) = try await NetworkService.perform(request: request)
+        let (data, response) = try await NetworkService.perform(request: request, retryPolicy: .readOnly)
         try validateTeachingSystemResponse(data: data, response: response)
 
         do
@@ -108,7 +108,7 @@ struct GradeAPI
             ("kcmc", grade.kcmc),
         ])
 
-        let (data, response) = try await NetworkService.perform(request: request)
+        let (data, response) = try await NetworkService.perform(request: request, retryPolicy: .readOnly)
         try validateTeachingSystemResponse(data: data, response: response)
         guard let html = String(data: data, encoding: .utf8) else
         {

@@ -9,7 +9,7 @@ struct CountdownItem: Identifiable {
     let color: Color
 
     var daysRemaining: Int {
-        let cal = Calendar.current
+        let cal = Calendar.school
         let today = cal.startOfDay(for: Date())
         let target = cal.startOfDay(for: targetDate)
         return cal.dateComponents([.day], from: today, to: target).day ?? 0

@@ -46,6 +46,7 @@ enum HomeFeatureDestination
         case .electricity: return .electricity
         case .library: return .libraryReservation
         case .itc: return .itc
+        case .aiAssistant: return .aiAssistant
         default: return nil
         }
     }
@@ -57,6 +58,7 @@ struct HomeHeaderGlassCard<Content: View>: View
 {
     let content: Content
     private let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+    @ScaledMetric(relativeTo: .body) private var minHeight: CGFloat = 72
 
     /// 两张首页信息卡共用固定高度，内容只负责在卡片内排版。
     static var fixedHeight: CGFloat { 72 }
@@ -71,7 +73,7 @@ struct HomeHeaderGlassCard<Content: View>: View
         content
             .padding(.horizontal, 14)
             .padding(.vertical, 6)
-            .frame(height: Self.fixedHeight, alignment: .center)
+            .frame(minHeight: minHeight, alignment: .center)
             .frame(maxWidth: .infinity)
             .clipShape(shape)
             .optionalLiquidGlass(
@@ -91,6 +93,8 @@ struct MenuGridItem: View
     var onLongPress: (() -> Void)? = nil
     let action: () -> Void
     @Environment(\.colorStyle) private var colorStyle
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .subheadline) private var titleMinHeight: CGFloat = 34
 
     private var resolvedColor: Color { colorStyle.resolve(color) }
 
@@ -119,11 +123,13 @@ struct MenuGridItem: View
             .allowsHitTesting(!isEditing)
 
             Text(title)
-                .font(.system(size: 14, weight: .medium))
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(.primary)
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .frame(height: 34, alignment: .top)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
+                .minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: titleMinHeight, alignment: .top)
                 .appTextOpacity()
                 .accessibilityHidden(true)
         }
@@ -142,6 +148,7 @@ struct DaysRing: View
 {
     let days: Int
     @Environment(\.colorStyle) private var colorStyle
+    @ScaledMetric(relativeTo: .body) private var ringSize: CGFloat = 48
 
     var body: some View
     {
@@ -150,7 +157,7 @@ struct DaysRing: View
             // 底环
             Circle()
                 .stroke(colorStyle.resolve(.green).opacity(0.15), lineWidth: 4)
-                .frame(width: 48, height: 48)
+                .frame(width: ringSize, height: ringSize)
 
             // 进度环（按一年365天算比例）
             Circle()
@@ -159,24 +166,26 @@ struct DaysRing: View
                     colorStyle.resolve(.green).opacity(0.6),
                     style: StrokeStyle(lineWidth: 4, lineCap: .round)
                 )
-                .frame(width: 48, height: 48)
+                .frame(width: ringSize, height: ringSize)
                 .rotationEffect(.degrees(-90))
 
             // 中间数字 + 文字
             VStack(spacing: 1)
             {
                 Text(String(days))
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .font(.system(.subheadline, design: .rounded, weight: .bold))
                     .monospacedDigit()
                     .foregroundColor(.primary)
                     .appTextOpacity()
 
                 Text("天")
-                    .font(.system(size: 7, weight: .medium))
+                    .font(.caption2.weight(.medium))
                     .foregroundColor(.secondary)
                     .appTextOpacity()
             }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("入学第 \(days) 天")
     }
 }
 

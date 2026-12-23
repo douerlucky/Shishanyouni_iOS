@@ -26,6 +26,7 @@ enum AllCourseQueryError: LocalizedError
     case invalidURL
     case invalidResponse
     case apiError(String)
+    case sessionExpired
 
     var errorDescription: String?
     {
@@ -37,6 +38,8 @@ enum AllCourseQueryError: LocalizedError
             return "课程查询返回了无法识别的响应。"
         case let .apiError(message):
             return message
+        case .sessionExpired:
+            return "登录状态已失效，请重试查询。"
         }
     }
 }

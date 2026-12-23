@@ -23,33 +23,46 @@ struct MainScoreRing: View
 {
     let score: Double
     let totalGrade: String
+    /// 必填项未齐全时为 false：不显示分数和等级，只显示「还差 N 项」之类的提示。
+    var isScoreAvailable: Bool = true
+
+    private var ringColor: Color
+    {
+        isScoreAvailable ? getScoreColor(score: score) : .secondary
+    }
+
+    private var progress: CGFloat
+    {
+        isScoreAvailable ? CGFloat(min(max(score, 0), 100) / 100) : 0
+    }
+
     var body: some View
     {
         ZStack
         {
             Circle()
-                .stroke(getScoreColor(score: score).opacity(0.1), lineWidth: 15)
+                .stroke(ringColor.opacity(0.1), lineWidth: 15)
             Circle()
-                .trim(from: 0, to: CGFloat(score / 100.0))
+                .trim(from: 0, to: progress)
                 .stroke(
-                    getScoreColor(score: score),
+                    ringColor,
                     style: StrokeStyle(lineWidth: 15, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
-                .shadow(color: getScoreColor(score: score).opacity(0.3), radius: 5)
+                .shadow(color: ringColor.opacity(0.3), radius: 5)
 
             VStack(spacing: 4)
             {
-                Text(String(format: "%.1f", score))
+                Text(isScoreAvailable ? String(format: "%.1f", score) : "—")
                     .font(.system(size: 32, weight: .black, design: .rounded))
-                    .foregroundColor(getScoreColor(score: score))
+                    .foregroundColor(ringColor)
                 Text(totalGrade)
                     .font(.system(size: 16, weight: .bold, design: .rounded))
-                    .foregroundColor(getScoreColor(score: score))
+                    .foregroundColor(ringColor)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 4)
                     .background(
-                        getScoreColor(score: score).opacity(0.15)
+                        ringColor.opacity(0.15)
                     )
                     .clipShape(Capsule())
             }

@@ -4,7 +4,9 @@ import SwiftUI
 struct AcademicToolbar: View
 {
     let kind: AcademicQueryKind
+    /// 统计与导出范围：只按学期筛选，不跟随列表搜索词。
     let sections: [AcademicSection]
+    let scope: AcademicScope
     @Binding var showSubscription: Bool
 
     @EnvironmentObject private var iapStore: IAPStore
@@ -23,13 +25,15 @@ struct AcademicToolbar: View
                 if sections.contains(where: { !$0.courseGrades.isEmpty })
                 {
                     NavigationLink {
-                        GPAnalysisView(sections: selected)
+                        GPAnalysisView(sections: selected, scope: scope,
+                                       totalCourseCount: sections.flatMap(\.courseGrades).count)
                     } label: {
                         Label("分析", systemImage: "chart.bar.xaxis.ascending")
                     }
                     .disabled(selected.allSatisfy { $0.courseGrades.isEmpty })
                 }
-                downloadButton("下载成绩", sections: selected)
+                downloadButton("下载成绩", sections: selected,
+                               totalCourseCount: sections.flatMap(\.courseGrades).count)
                     .disabled(selected.isEmpty)
             }
             else if kind == .exam
@@ -39,10 +43,11 @@ struct AcademicToolbar: View
         }
     }
 
-    private func downloadButton(_ title: LocalizedStringKey, sections: [AcademicSection]) -> some View
+    private func downloadButton(_ title: LocalizedStringKey, sections: [AcademicSection],
+                                totalCourseCount: Int = 0) -> some View
     {
         Button(title, systemImage: "square.and.arrow.down") {
-            download(sections)
+            download(sections, totalCourseCount: totalCourseCount)
         }
         .disabled(isExporting)
         .alert(exportError == nil ? "保存成功" : "保存失败", isPresented: $showResult) {
@@ -52,7 +57,7 @@ struct AcademicToolbar: View
         }
     }
 
-    private func download(_ sections: [AcademicSection])
+    private func download(_ sections: [AcademicSection], totalCourseCount: Int)
     {
         guard iapStore.hasActiveSubscription else { showSubscription = true; return }
         guard !isExporting else { return }
@@ -60,7 +65,8 @@ struct AcademicToolbar: View
         Task {
             defer { isExporting = false }
             do {
-                try await exportAcademicImage(kind: kind, sections: sections)
+                try await exportAcademicImage(kind: kind, sections: sections, scope: scope,
+                                              totalCourseCount: totalCourseCount)
                 exportError = nil
             } catch {
                 exportError = error.localizedDescription

@@ -19,9 +19,12 @@ struct CurriculumView: View
     @State private var lastSeenEffectiveSemester: CurriculumSemester?
 
     @State private var showSaveSuccess = false
+    @State private var isExporting = false
+    @State private var exportErrorMessage: String?
     @State private var backgroundImage: UIImage?
 
     @State private var editor: CourseEditorContext?
+    @State private var pendingCourseDeletion: PendingCourseDeletion?
 
     // 与 BackgroundSettingView 保持同一默认值；首次选择自定义背景时，课表默认可见。
     // 用户手动关闭后，AppStorage 中保存的 false 仍会优先于这个默认值。
@@ -166,19 +169,10 @@ struct CurriculumView: View
             {
                 CurriculumSemesterMenu(semester: activeDisplaySemester, select: selectDisplaySemester)
 
-                Button(action: {
-                    exportCurriculumAsImage(
-                        courses: courses,
-                        week: nowDisplayWeek,
-                        datesCurWeek: dates.map { calendar.component(.day, from: $0) },
-                        month: month
-                    )
-                    {
-                        UINotificationFeedbackGenerator().notificationOccurred(.success)
-                        showSaveSuccess = true
-                    }
-                })
+                Button(action: exportDisplayedCurriculum)
                 { Image(systemName: "square.and.arrow.down").fontWeight(.medium) }
+                .disabled(isExporting)
+                .accessibilityLabel("导出课表图片")
 
                 NavigationLink(destination: AllCurriculumSetting(initialSemester: displaySemester))
                 {
@@ -197,6 +191,31 @@ struct CurriculumView: View
         .sheet(item: $editor) { context in
             CourseGroupEditorView(context: context, onSemesterChange: selectDisplaySemester)
         }
+        .confirmationDialog(
+            "删除课程",
+            isPresented: Binding(
+                get: { pendingCourseDeletion != nil },
+                set: { if !$0 { pendingCourseDeletion = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: pendingCourseDeletion
+        ) { deletion in
+            if deletion.course.weekList.contains(deletion.week) {
+                Button("仅删除第 \(deletion.week) 周", role: .destructive) {
+                    removeCourseOccurrence(deletion.course, in: deletion.week)
+                    pendingCourseDeletion = nil
+                }
+            }
+            Button("删除整门课程", role: .destructive) {
+                deleteWholeCourse(deletion.course)
+                pendingCourseDeletion = nil
+            }
+            Button("取消", role: .cancel) { pendingCourseDeletion = nil }
+        } message: { deletion in
+            Text(deletion.course.weekList.contains(deletion.week)
+                 ? "「\(deletion.course.displayName)」还有其他周次。可以只删除第 \(deletion.week) 周的这一次，或删除整门课程的全部周次。"
+                 : "将从本学期课表中删除「\(deletion.course.displayName)」。")
+        }
         .onAppear
         {
             handleAppearance()
@@ -207,6 +226,47 @@ struct CurriculumView: View
             Button("好的", role: .cancel) {}
         } message: {
             Text("已将所选周的课表保存到相册")
+        }
+        .alert("保存失败", isPresented: Binding(
+            get: { exportErrorMessage != nil },
+            set: { if !$0 { exportErrorMessage = nil } }
+        ))
+        {
+            Button("好的", role: .cancel) {}
+        } message: {
+            Text(exportErrorMessage ?? "")
+        }
+    }
+
+    /// 导出当前显示周的课表图片。只有真正写入相册成功才提示成功，失败显示具体原因。
+    private func exportDisplayedCurriculum()
+    {
+        guard !isExporting else { return }
+        isExporting = true
+        let calendar = Calendar.school
+        let dates = displayedTimetable?.dates(forWeek: nowDisplayWeek) ?? []
+        let month = dates.first.map { calendar.component(.month, from: $0) }
+        let snapshotCourses = courses
+        let snapshotWeek = nowDisplayWeek
+        let dayNumbers = dates.map { calendar.component(.day, from: $0) }
+        Task
+        { @MainActor in
+            defer { isExporting = false }
+            do
+            {
+                try await exportCurriculumAsImage(
+                    courses: snapshotCourses,
+                    week: snapshotWeek,
+                    datesCurWeek: dayNumbers,
+                    month: month
+                )
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                showSaveSuccess = true
+            }
+            catch
+            {
+                exportErrorMessage = error.localizedDescription
+            }
         }
     }
 
@@ -269,7 +329,7 @@ struct CurriculumView: View
                     fontScale: curriculumFontScale,
                     visiblePeriods: visiblePeriods,
                     onDeleteCourse: { course in
-                        removeCourseOccurrence(course, in: nowDisplayWeek)
+                        pendingCourseDeletion = PendingCourseDeletion(course: course, week: nowDisplayWeek)
                     },
                     onEditCourse: { course in
                         let key = CourseGroupKey(course: course)
@@ -520,6 +580,21 @@ struct CurriculumView: View
     {
         weekList.sorted().map { "\($0)" }.joined(separator: ",") + "周"
     }
+
+    private func deleteWholeCourse(_ course: Course)
+    {
+        var courses = self.courses
+        courses.removeAll { $0.id == course.id }
+        curriculumStore.saveCourses(courses, for: activeDisplaySemester)
+    }
+}
+
+/// 等待用户确认的课表删除操作：区分「仅删除这一周」和「删除整门课程」。
+private struct PendingCourseDeletion: Identifiable
+{
+    let id = UUID()
+    let course: Course
+    let week: Int
 }
 
 extension CurriculumView

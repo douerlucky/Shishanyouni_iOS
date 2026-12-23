@@ -19,9 +19,9 @@ struct IAPWidgetSubscriptionStatus: Equatable
 /// App 侧仍会同时维护旧的 standard UserDefaults，保证已有安装的兼容性。
 enum IAPWidgetShared
 {
-    static func saveStatus(_ status: IAPWidgetSubscriptionStatus)
+    static func saveStatus(_ status: IAPWidgetSubscriptionStatus, defaults: UserDefaults? = WidgetAppGroup.defaults)
     {
-        guard let defaults = WidgetAppGroup.defaults else { return }
+        guard let defaults else { return }
 
         defaults.set(status.isActive, forKey: WidgetAppGroup.Key.campusPassActive)
 
@@ -48,9 +48,8 @@ enum IAPWidgetShared
     ///
     /// 到期时间一旦过去，即使 App 还没有来得及重新同步 StoreKit，
     /// Widget 也不能继续把过期订阅当成有效。
-    static func loadStatus(at date: Date = .now) -> IAPWidgetSubscriptionStatus
+    static func loadStatus(at date: Date = .now, defaults: UserDefaults? = WidgetAppGroup.defaults) -> IAPWidgetSubscriptionStatus
     {
-        let defaults = WidgetAppGroup.defaults
         let expiration = defaults?.object(forKey: WidgetAppGroup.Key.campusPassExpiration) as? TimeInterval
         let hasNotExpired = expiration.map { $0 > date.timeIntervalSince1970 } ?? true
 
@@ -62,9 +61,9 @@ enum IAPWidgetShared
     }
 
     /// 有限期订阅下一次可能失效的时刻；Widget 用它安排一次重新读取。
-    static func nextExpirationDate(after date: Date = .now) -> Date?
+    static func nextExpirationDate(after date: Date = .now, defaults: UserDefaults? = WidgetAppGroup.defaults) -> Date?
     {
-        let status = loadStatus(at: date)
+        let status = loadStatus(at: date, defaults: defaults)
         guard status.isActive,
               let expiration = status.expiration,
               expiration > date.timeIntervalSince1970

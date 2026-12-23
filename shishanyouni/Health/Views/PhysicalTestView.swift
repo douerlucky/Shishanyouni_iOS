@@ -6,8 +6,11 @@ struct PhysicalTestView: View
     @Environment(\.colorStyle) private var colorStyle
     @State private var physicalScore: PhysicalScore? = nil
     @State private var isLoading = false
+    @State private var fetchTask: Task<Void, Never>?
+    @State private var loadedQueryKey: String?
 
-    @State private var selectedYear = PhysicalTestYear.recent()[0]
+    @AppStorage(PhysicalTestYear.selectedYearDefaultsKey) private var selectedYear = PhysicalTestYear.recent()[0]
+    @State private var pendingYear = ""
     @State private var showPicker = false
 
     // 弹窗状态
@@ -22,6 +25,11 @@ struct PhysicalTestView: View
     @State private var errorRetryAction: (() -> Void)?
 
     private let gymQuery = GymCloudAPI()
+
+    private var currentQueryKey: String
+    {
+        "\(user.account.school_id)|\(selectedYear)"
+    }
 
     private func normalizedMetricText(_ raw: String, fallbackUnit: String) -> String
     {
@@ -250,7 +258,14 @@ struct PhysicalTestView: View
             .navigationBarTitleDisplayMode(.automatic)
             .onAppear
             {
-                fetchPhysicalData()
+                fetchPhysicalDataIfNeeded()
+            }
+            .onDisappear
+            {
+                resolveMFACode(nil)
+                fetchTask?.cancel()
+                fetchTask = nil
+                isLoading = false
             }
             .sheet(isPresented: $showPicker)
             {
@@ -299,21 +314,27 @@ struct PhysicalTestView: View
     {
         VStack
         {
-            Text("切换查询学期").font(.headline).padding()
+            Text("选择查询学年").font(.headline).padding()
             HStack
             {
-                Picker("年份", selection: $selectedYear)
+                Picker("学年", selection: $pendingYear)
                 {
-                    ForEach(PhysicalTestYear.recent(), id: \.self) { Text($0).tag($0) }
+                    ForEach(PhysicalTestYear.recent(including: pendingYear), id: \.self) { Text($0).tag($0) }
                 }.pickerStyle(.wheel)
             }
             AcceptButton("确定")
             {
                 showPicker = false
+                if pendingYear != selectedYear, !pendingYear.isEmpty
+                {
+                    selectedYear = pendingYear
+                }
+                fetchPhysicalData()
             }
             .padding()
         }
         .presentationDetents([.height(300)])
+        .onAppear { pendingYear = selectedYear }
     }
 
     private var loadingOverlay: some View
@@ -336,27 +357,58 @@ struct PhysicalTestView: View
         }
     }
 
+    /// 只在当前「账号 + 学年」还没有加载过时查询；从计算器返回等 onAppear 不再重复触发。
+    private func fetchPhysicalDataIfNeeded()
+    {
+        guard loadedQueryKey != currentQueryKey else { return }
+        fetchPhysicalData()
+    }
+
     private func fetchPhysicalData()
     {
+        guard !isLoading else { return }
+
+        let account = user.account.school_id
+        let year = selectedYear
+        let key = "\(account)|\(year)"
+
+        if key != loadedQueryKey
+        {
+            // 切换学年/账号后先清掉旧数据，避免「新学年选择器 + 旧学年成绩」同屏。
+            physicalScore = nil
+        }
+
         isLoading = true
         errorRetryAction = nil
-        Task
+        fetchTask?.cancel()
+
+        fetchTask = Task
         {
             do
             {
                 let cookie = try await gymQuery.loginAndGetRunCookie(
-                    username: user.account.school_id,
+                    username: account,
                     rsaPassword: user.account.encryptedPasswordSchool,
                     mfaCodeProvider: { phone in
                         await requestMFACode(maskedPhone: phone)
                     }
                 )
-                let key = "\(selectedYear)_1"
-                let result = try await gymQuery.fetchPhysicalScores(cookie: cookie, semesterKey: key)
+                try Task.checkCancellation()
 
+                let result = try await gymQuery.fetchPhysicalScores(cookie: cookie, semesterKey: "\(year)_1")
+                try Task.checkCancellation()
+
+                let cancelled = Task.isCancelled
                 await MainActor.run
                 {
+                    guard !cancelled else { return }
+                    guard user.account.school_id == account, selectedYear == year else
+                    {
+                        self.isLoading = false
+                        return
+                    }
                     self.physicalScore = result
+                    self.loadedQueryKey = key
                     self.isLoading = false
                     if result == nil
                     {
@@ -365,16 +417,25 @@ struct PhysicalTestView: View
                         self.showAlert = true
                         UINotificationFeedbackGenerator().notificationOccurred(.warning)
                     }
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    else
+                    {
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    }
                 }
             }
             catch
             {
+                let cancelled = Task.isCancelled || error is CancellationError
                 await MainActor.run
                 {
+                    guard !cancelled else { return }
                     self.isLoading = false
                     self.alertTitle = "查询失败"
-                    if user.account.school_id.isEmpty && user.account.plainPassword.isEmpty
+                    if user.account.requiresPasswordReentry
+                    {
+                        self.alertMessage = Account.passwordReentryGuidance
+                    }
+                    else if user.account.school_id.isEmpty
                     {
                         self.alertMessage = "好像忘记了登录，请先去登录吧！"
                     }

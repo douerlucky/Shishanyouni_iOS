@@ -61,6 +61,8 @@ struct CourseSearchResultRow: View
     let onSelectTeachingClass: (CourseSearchResult) -> Void
     /// 每个教学班单独计算已选状态，不能把同一课程的状态套到所有教学班。
     let selectedCourseFor: (CourseSearchResult) -> SelectedCourse?
+    /// 同一门课程已选了别的教学班时，本班不能再点「选课」（一门课程最多 1 个志愿）。
+    let otherSelectedCourseFor: (CourseSearchResult) -> SelectedCourse?
     let onRequestDrop: (SelectedCourse) -> Void
 
     var body: some View
@@ -113,6 +115,7 @@ struct CourseSearchResultRow: View
                                 TeachingClassSelectionCard(
                                     course: teachingClass,
                                     selectedCourse: selectedCourseFor(teachingClass),
+                                    otherSelectedCourse: otherSelectedCourseFor(teachingClass),
                                     onSelect: { onSelectTeachingClass(teachingClass) },
                                     onRequestDrop: onRequestDrop
                                 )
@@ -160,10 +163,18 @@ private struct TeachingClassSelectionCard: View
 {
     let course: CourseSearchResult
     let selectedCourse: SelectedCourse?
+    /// 同一门课程已选的另一个教学班（非本班）。存在时本班按钮禁用并提示先退选。
+    let otherSelectedCourse: SelectedCourse?
     let onSelect: () -> Void
     let onRequestDrop: (SelectedCourse) -> Void
 
     private var capacityStatus: CourseCapacityStatus { course.capacityStatus }
+
+    /// 本班未选，但同一门课的其它班已选：按钮只提示原因，不可点。
+    private var isBlockedByOtherSelection: Bool
+    {
+        selectedCourse == nil && otherSelectedCourse != nil
+    }
 
     private var actionTitle: String
     {
@@ -175,12 +186,18 @@ private struct TeachingClassSelectionCard: View
             }
             return "退选"
         }
+        if isBlockedByOtherSelection
+        {
+            return "已选其他教学班"
+        }
         return course.requiresChildClass ? "继续选择子课程" : "选课"
     }
 
     private var actionTint: Color
     {
-        selectedCourse == nil ? capacityStatus.tint : .red
+        if selectedCourse != nil { return .red }
+        if isBlockedByOtherSelection { return .gray }
+        return capacityStatus.tint
     }
 
     private var isActionEnabled: Bool
@@ -189,6 +206,7 @@ private struct TeachingClassSelectionCard: View
         {
             return selectedCourse.dropAllowed && !selectedCourse.selectionTokens.isEmpty
         }
+        if isBlockedByOtherSelection { return false }
         // 正方第一轮等阶段可以“不限容量”，页面也可能显示已选人数大于容量。
         // 因此“已满”只能是红色状态提示，不能成为客户端的最终否决条件；
         // 按钮只在缺少本会话 token 时禁用，最终是否选上交由服务器返回并核验。
@@ -285,11 +303,27 @@ private struct TeachingClassSelectionCard: View
             .controlSize(.large)
             .disabled(!isActionEnabled)
             .accessibilityLabel(actionTitle)
-            .accessibilityHint(selectedCourse != nil ? "需要再次确认后才会提交退选" : (course.requiresChildClass ? "下一步选择子课程" : "会先由教务系统核验再提交一次选课请求"))
+            .accessibilityHint(actionHint)
+
+            if isBlockedByOtherSelection
+            {
+                Text("已选其他教学班，需先退选")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("已选其他教学班，需先退选")
+            }
         }
         .padding(14)
         .frame(width: 322, alignment: .leading)
         .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private var actionHint: String
+    {
+        if selectedCourse != nil { return "需要再次确认后才会提交退选" }
+        if isBlockedByOtherSelection { return "已选其他教学班，需先退选后才能改选这个班" }
+        return course.requiresChildClass ? "下一步选择子课程" : "会先由教务系统核验再提交一次选课请求"
     }
 
     private func displayText(_ value: String, fallback: String = "暂未提供") -> String

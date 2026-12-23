@@ -9,7 +9,7 @@ struct AcademicStore
 
     enum StoreError: LocalizedError
     {
-        case invalidPeriod, unavailable, missingGrade, invalidEntry, invalidTime, invalidScore, unavailableRecord, schoolRecord
+        case invalidPeriod, unavailable, readFailed, writeFailed, missingGrade, invalidEntry, invalidTime, invalidScore, unavailableRecord, schoolRecord
 
         var errorDescription: String? {
             switch self {
@@ -20,37 +20,73 @@ struct AcademicStore
             case .unavailableRecord: return "这条记录已变更，请重新打开。"
             case .schoolRecord: return "学校记录不能手动编辑，请重新导入以更新。"
             case .unavailable: return "无法读写本地学业数据，原有记录已保留。"
+            case .readFailed: return "本地学业数据读取失败，原有记录已保留。"
+            case .writeFailed: return "本地学业数据保存失败，原有记录未变。"
             case .missingGrade: return "当前课程成绩已变更，请重试。"
             }
         }
+    }
+
+    /// 读取结果。除档案外的 `migrationFailures` 统计旧版缓存迁移时被跳过的条目，避免静默丢失。
+    struct LoadResult
+    {
+        let academic: Academic
+        let migrationFailures: Int
     }
 
     private func key(_ username: String) -> String { "academic_v1_\(username)" }
 
     func load(username: String) throws -> Academic
     {
-        guard !username.isEmpty else { return Academic() }
+        try loadResult(username: username).academic
+    }
+
+    func loadResult(username: String) throws -> LoadResult
+    {
+        guard !username.isEmpty else { return LoadResult(academic: Academic(), migrationFailures: 0) }
         if let stored = defaults.object(forKey: key(username)) {
             guard let data = stored as? Data,
                   let academic = try? JSONDecoder().decode(Academic.self, from: data)
-            else { throw StoreError.unavailable }
-            return academic
+            else { throw StoreError.readFailed }
+            return LoadResult(academic: academic, migrationFailures: 0)
         }
 
-        let academic = migrate(username: username)
-        if !academic.queries.isEmpty {
-            try save(academic, username: username)
+        let migrated = migrate(username: username)
+        if !migrated.academic.queries.isEmpty {
+            try save(migrated.academic, username: username)
         }
-        return academic
+        return LoadResult(academic: migrated.academic, migrationFailures: migrated.failures)
     }
 
     func save(_ academic: Academic, username: String) throws
     {
-        guard !username.isEmpty else { throw StoreError.unavailable }
-        let data = try JSONEncoder().encode(academic)
+        guard !username.isEmpty else { throw StoreError.writeFailed }
+        let data: Data
+        do { data = try JSONEncoder().encode(academic) }
+        catch { throw StoreError.writeFailed }
         let storageKey = key(username)
         defaults.set(data, forKey: storageKey)
-        guard defaults.data(forKey: storageKey) == data else { throw StoreError.unavailable }
+        guard defaults.data(forKey: storageKey) == data else { throw StoreError.writeFailed }
+    }
+
+    /// 读取失败后的找回入口：先备份当前无法读取的原始数据，再移除损坏档案并重放旧版缓存。
+    @discardableResult
+    func recover(username: String) throws -> LoadResult
+    {
+        guard !username.isEmpty else { throw StoreError.readFailed }
+        let storageKey = key(username)
+        if let raw = defaults.object(forKey: storageKey) {
+            let stamp = Int(Date().timeIntervalSince1970)
+            var backupKey = "academic_v1_backup_\(username)_\(stamp)"
+            var suffix = 1
+            while defaults.object(forKey: backupKey) != nil {
+                suffix += 1
+                backupKey = "academic_v1_backup_\(username)_\(stamp)_\(suffix)"
+            }
+            defaults.set(raw, forKey: backupKey)
+        }
+        defaults.removeObject(forKey: storageKey)
+        return try loadResult(username: username)
     }
 }
 
@@ -65,7 +101,7 @@ private extension AcademicStore
     }
 
     /// 忽略没有账号和学期归属的 exam_cache_latest_v1。旧键始终保留作备份。
-    func migrate(username: String) -> Academic
+    func migrate(username: String) -> (academic: Academic, failures: Int)
     {
         var academic = Academic()
         let values = defaults.dictionaryRepresentation()
@@ -119,9 +155,11 @@ private extension AcademicStore
                 }
             }
         }
+        var failures = 0
         for entry in imports.sorted(by: { $0.date < $1.date }) {
-            try? entry.apply(&academic)
+            do { try entry.apply(&academic) }
+            catch { failures += 1 }
         }
-        return academic
+        return (academic, failures)
     }
 }

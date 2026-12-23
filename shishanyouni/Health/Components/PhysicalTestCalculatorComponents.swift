@@ -192,68 +192,12 @@ struct CalcDetailCard: View
 
 struct CalcBMICard: View
 {
-    let bmiValue: Double
+    /// 等级和得分都来自同一个 BMIResult（PhysicalTestBMI 先取整再评级），不再各算一份。
+    let bmi: BMIResult?
     let bmiResult: String
-    let gender: String
-    var grade: String
-    {
-        guard bmiValue > 0 else { return "待输入" }
-        if gender == "男"
-        {
-            if bmiValue >= 17.9 && bmiValue <= 23.9
-            {
-                return "正常"
-            }
-            else if bmiValue <= 17.8
-            {
-                return "低体重"
-            }
-            else if bmiValue >= 24.0 && bmiValue <= 27.9
-            {
-                return "超重"
-            }
-            else
-            {
-                return "肥胖"
-            }
-        }
-        else
-        {
-            if bmiValue >= 17.2 && bmiValue <= 23.9
-            {
-                return "正常"
-            }
-            else if bmiValue <= 17.1
-            {
-                return "低体重"
-            }
-            else if bmiValue >= 24.0 && bmiValue <= 27.9
-            {
-                return "超重"
-            }
-            else
-            {
-                return "肥胖"
-            }
-        }
-    }
 
-    var bmiScore: Double
-    {
-        guard bmiValue > 0 else { return 0 }
-        if gender == "男"
-        {
-            if (17.9 ... 23.9).contains(bmiValue) { return 100 }
-            if (24.0 ... 27.9).contains(bmiValue) { return 80 }
-            return 60 // < 17.9 或 > 27.9 都是 60
-        }
-        else
-        {
-            if (17.2 ... 23.9).contains(bmiValue) { return 100 }
-            if (24.0 ... 27.9).contains(bmiValue) { return 80 }
-            return 60
-        }
-    }
+    private var grade: String { bmi?.level.rawValue ?? "待输入" }
+    private var bmiScore: Double { bmi?.score ?? 0 }
 
     private func getColor(level: String) -> Color
     {
@@ -288,14 +232,7 @@ struct CalcBMICard: View
                 HStack
                 {
                     Spacer()
-                    if grade != "待输入"
-                    {
-                        MiniScoreBadge(score: bmiScore)
-                    }
-                    else
-                    {
-                        MiniScoreBadge(score: 0)
-                    }
+                    MiniScoreBadge(score: bmiScore)
                     Spacer()
                 }
 

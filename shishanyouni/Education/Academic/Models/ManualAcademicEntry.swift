@@ -57,7 +57,8 @@ extension Academic
         var record = AcademicRecord(id: entry.id ?? UUID(), name: name, year: entry.period.year,
                                     term: entry.period.term, kind: .other)
         if entry.hasExam {
-            let calendar = Calendar.current
+            // 手动录入的日期按学校时区（Asia/Shanghai）判断同一天，不随设备时区漂移。
+            let calendar = Calendar.school
             guard calendar.isDate(entry.start, inSameDayAs: entry.end),
                   calendar.compare(entry.start, to: entry.end, toGranularity: .minute) == .orderedAscending
             else { throw AcademicStore.StoreError.invalidTime }

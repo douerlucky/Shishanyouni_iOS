@@ -7,6 +7,7 @@ struct AllCourseView: View
     @State private var searchText: String = ""
     @State private var courses: [CourseInfo] = []
     @State private var isLoading = false
+    @State private var errorMessage: String?
     /// 清除搜索或切换数据源后，用新的 ID 忽略旧请求的迟到响应，避免结果串台。
     @State private var searchRequestID = UUID()
     @State private var querySource: CourseQuerySource = .shishanyouni
@@ -46,7 +47,31 @@ struct AllCourseView: View
 
                 Group
                 {
-                    if courses.isEmpty && !isLoading
+                    if let errorMessage
+                    {
+                        VStack(spacing: 16)
+                        {
+                            Spacer()
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 60))
+                                .foregroundColor(.orange)
+                            VStack(spacing: 5)
+                            {
+                                Text("查询失败")
+                                    .font(.title3)
+                                    .fontWeight(.bold)
+                                Text(errorMessage)
+                                    .font(.subheadline)
+                                    .foregroundColor(.secondary)
+                                    .multilineTextAlignment(.center)
+                                    .padding(.horizontal)
+                            }
+                            Button("重试") { performSearch() }
+                                .nativeGlassButtonStyle(prominent: true)
+                            Spacer()
+                        }
+                    }
+                    else if courses.isEmpty && !isLoading
                     {
                         VStack(spacing: 16)
                         {
@@ -118,6 +143,7 @@ struct AllCourseView: View
                 {
                     searchRequestID = UUID()
                     courses = []
+                    errorMessage = nil
                     isLoading = false
                 }
             }
@@ -233,6 +259,7 @@ struct AllCourseView: View
         let source = querySource
         let year = selectedYear
         let term = selectedTerm
+        errorMessage = nil
         isLoading = true
 
         Task
@@ -243,19 +270,24 @@ struct AllCourseView: View
                 switch source
                 {
                 case .cas:
-                    let cookie = try await scheduleQuery.loginAndGetCookie(
-                        username: user.account.school_id,
-                        rsaPassword: user.account.encryptedPasswordSchool,
+                    try CourseCASQuery.validate(account: user.account)
+                    let username = user.account.school_id
+                    let password = user.account.encryptedPasswordSchool
+                    result = try await CourseCASQuery.run(
+                        api: scheduleQuery,
+                        username: username,
+                        password: password,
                         mfaCodeProvider: { phone in
                             await requestMFACode(maskedPhone: phone)
+                        },
+                        perform: { cookie in
+                            try await CourseAPI.shared.fetchAllCourses(
+                                cookie: cookie,
+                                xnm: year,
+                                term: term,
+                                kch: keyword
+                            )
                         }
-                    )
-
-                    result = try await CourseAPI.shared.fetchAllCourses(
-                        cookie: cookie,
-                        xnm: year,
-                        term: term,
-                        kch: keyword
                     )
                 case .shishanyouni:
                     result = try await CourseAPI.shared.fetchCoursesFromShishanyouni(keyword: keyword)
@@ -268,6 +300,7 @@ struct AllCourseView: View
                     {
                         self.courses = result
                     }
+                    self.errorMessage = nil
                     self.isLoading = false
                 }
             }
@@ -277,6 +310,8 @@ struct AllCourseView: View
                 await MainActor.run
                 {
                     guard searchRequestID == requestID else { return }
+                    self.courses = []
+                    self.errorMessage = error.localizedDescription
                     self.isLoading = false
                 }
             }
@@ -330,6 +365,7 @@ struct AllCourseView: View
         querySource = source
         searchRequestID = UUID()
         courses = []
+        errorMessage = nil
         isLoading = false
     }
 }

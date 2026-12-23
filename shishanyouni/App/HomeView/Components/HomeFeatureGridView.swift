@@ -5,6 +5,7 @@ import UIKit
 struct HomeFeatureGridView: UIViewRepresentable
 {
     @Environment(\.colorStyle) private var colorStyle
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     enum Kind: Equatable
     {
         case favorites
@@ -29,9 +30,31 @@ struct HomeFeatureGridView: UIViewRepresentable
         }
     }
 
-    private static let itemHeight: CGFloat = 126
-    private static let lineSpacing: CGFloat = 16
-    private static let verticalInset: CGFloat = 10
+    static let itemHeight: CGFloat = 126
+    static let lineSpacing: CGFloat = 16
+    static let verticalInset: CGFloat = 10
+
+    /// 默认字号下三列；无障碍字号下改两列并加高单元格，避免文字被裁切（AC-9）。
+    static func columnCount(for dynamicTypeSize: DynamicTypeSize) -> Int
+    {
+        dynamicTypeSize.isAccessibilitySize ? 2 : 3
+    }
+
+    static func itemHeight(for dynamicTypeSize: DynamicTypeSize) -> CGFloat
+    {
+        switch dynamicTypeSize
+        {
+        case .xSmall, .small, .medium, .large: return 126
+        case .xLarge: return 134
+        case .xxLarge: return 142
+        case .xxxLarge: return 156
+        case .accessibility1: return 184
+        case .accessibility2: return 204
+        case .accessibility3: return 228
+        case .accessibility4, .accessibility5: return 252
+        @unknown default: return 126
+        }
+    }
 
     let features: [HomeFeatureItem]
     let isEditing: Bool
@@ -41,30 +64,37 @@ struct HomeFeatureGridView: UIViewRepresentable
     let onStartEditing: () -> Void
     let onReorder: ([HomeFeatureKey]) -> Void
 
-    static func height(for count: Int) -> CGFloat
+    static func height(for count: Int, dynamicTypeSize: DynamicTypeSize = .large) -> CGFloat
     {
         guard count > 0 else { return 0 }
-        let rows = (count + 2) / 3
-        return CGFloat(rows) * itemHeight + CGFloat(rows - 1) * lineSpacing + verticalInset * 2
+        let columns = columnCount(for: dynamicTypeSize)
+        let rows = (count + columns - 1) / columns
+        return CGFloat(rows) * itemHeight(for: dynamicTypeSize) + CGFloat(rows - 1) * lineSpacing + verticalInset * 2
+    }
+
+    private static func makeLayout(for dynamicTypeSize: DynamicTypeSize) -> UICollectionViewCompositionalLayout
+    {
+        let columns = columnCount(for: dynamicTypeSize)
+        let height = itemHeight(for: dynamicTypeSize)
+        let item = NSCollectionLayoutItem(layoutSize: NSCollectionLayoutSize(
+            widthDimension: .fractionalWidth(1.0 / CGFloat(columns)), heightDimension: .absolute(height)
+        ))
+        let group = NSCollectionLayoutGroup.horizontal(
+            layoutSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .absolute(height)),
+            repeatingSubitem: item,
+            count: columns
+        )
+        let section = NSCollectionLayoutSection(group: group)
+        section.interGroupSpacing = lineSpacing
+        section.contentInsets = NSDirectionalEdgeInsets(top: verticalInset, leading: 0, bottom: verticalInset, trailing: 0)
+        return UICollectionViewCompositionalLayout(section: section)
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
     func makeUIView(context: Context) -> UICollectionView
     {
-        let item = NSCollectionLayoutItem(layoutSize: NSCollectionLayoutSize(
-            widthDimension: .fractionalWidth(1.0 / 3), heightDimension: .absolute(Self.itemHeight)
-        ))
-        let group = NSCollectionLayoutGroup.horizontal(
-            layoutSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .absolute(Self.itemHeight)),
-            repeatingSubitem: item,
-            count: 3
-        )
-        let section = NSCollectionLayoutSection(group: group)
-        section.interGroupSpacing = Self.lineSpacing
-        section.contentInsets = NSDirectionalEdgeInsets(top: Self.verticalInset, leading: 0, bottom: Self.verticalInset, trailing: 0)
-
-        let collection = UICollectionView(frame: .zero, collectionViewLayout: UICollectionViewCompositionalLayout(section: section))
+        let collection = UICollectionView(frame: .zero, collectionViewLayout: Self.makeLayout(for: dynamicTypeSize))
         collection.backgroundColor = .clear
         collection.clipsToBounds = false
         collection.contentInsetAdjustmentBehavior = .never
@@ -83,6 +113,12 @@ struct HomeFeatureGridView: UIViewRepresentable
     {
         let coordinator = context.coordinator
         coordinator.parent = self
+        if dynamicTypeSize != coordinator.renderedDynamicTypeSize
+        {
+            coordinator.renderedDynamicTypeSize = dynamicTypeSize
+            collection.collectionViewLayout = Self.makeLayout(for: dynamicTypeSize)
+            coordinator.renderedKeys = []
+        }
         // 拖放期间的数据快照属于 UIKit；首页时钟刷新不能覆盖它或重建单元格。
         if coordinator.isDragging
         {
@@ -118,6 +154,7 @@ struct HomeFeatureGridView: UIViewRepresentable
         var renderedIsEditing: Bool
         var renderedKind: Kind
         var renderedColorStyle: ColorStyle
+        var renderedDynamicTypeSize: DynamicTypeSize = .large
         var isDragging = false
 
         init(parent: HomeFeatureGridView)

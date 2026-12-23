@@ -42,8 +42,9 @@ struct PersonalScheduleView: View
 
     private var filteredPersonalInstances: [Event]
     {
+        let completions = EventStore.shared.getAllCompletions()
         let instances = personalEvents
-            .flatMap { $0.instances(in: dateRange) }
+            .flatMap { $0.instances(in: dateRange, completions: completions) }
             .sorted
             { lhs, rhs in
                 return lhs.date < rhs.date
@@ -61,8 +62,9 @@ struct PersonalScheduleView: View
 
     private var selectedDatePersonalEvents: [Event]
     {
-        personalEvents
-            .flatMap { $0.instances(in: selectedDateRange) }
+        let completions = EventStore.shared.getAllCompletions()
+        return personalEvents
+            .flatMap { $0.instances(in: selectedDateRange, completions: completions) }
             .sorted { $0.date < $1.date }
     }
 

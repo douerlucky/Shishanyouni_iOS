@@ -40,14 +40,17 @@ struct LibraryAdaptiveWeb: UIViewRepresentable
 
     func updateUIView(_ uiView: WKWebView, context: Context)
     {
-        if let url = URL(string: urlString)
-        {
-            uiView.load(URLRequest(url: url))
-        }
+        // UIViewRepresentable.updateUIView 在父视图每次重算时都会调用；不加 guard 会把
+        // 用户填到一半的座位预约页 / 登录状态反复重载回首页（LF-11）。与 CampusWebView 一致。
+        guard let url = URL(string: urlString), context.coordinator.loadedURL != url else { return }
+        context.coordinator.loadedURL = url
+        uiView.load(URLRequest(url: url))
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate
     {
+        var loadedURL: URL?
+
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!)
         {
             let css = """
@@ -95,6 +98,32 @@ struct LibraryAdaptiveWeb: UIViewRepresentable
             })();
             """
             webView.evaluateJavaScript(css, completionHandler: nil)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error)
+        {
+            showLoadFailure(in: webView, error: error)
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error)
+        {
+            showLoadFailure(in: webView, error: error)
+        }
+
+        /// 加载失败时给一个可点的「重新加载」错误页，而不是停在白屏。
+        private func showLoadFailure(in webView: WKWebView, error: Error)
+        {
+            if (error as NSError).code == NSURLErrorCancelled { return }
+            let target = (loadedURL?.absoluteString ?? "")
+                .replacingOccurrences(of: "&", with: "&amp;")
+                .replacingOccurrences(of: "\"", with: "&quot;")
+            let html = """
+            <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <style>body{font-family:-apple-system;background:#F2F2F7;color:#1C1C1E;padding:48px 24px;text-align:center}
+            a{display:inline-block;margin-top:20px;padding:12px 28px;border-radius:12px;background:#007AFF;color:#fff;text-decoration:none}</style></head>
+            <body><h3>页面加载失败</h3><p>请检查网络后重试。</p><a href="\(target)">重新加载</a></body></html>
+            """
+            webView.loadHTMLString(html, baseURL: nil)
         }
     }
 }

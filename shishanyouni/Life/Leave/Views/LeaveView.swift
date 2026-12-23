@@ -11,13 +11,7 @@ struct LeaveView: View
     @State private var isSubmitting = false
     @State private var errorMessage: String?
     @State private var hasUnclosedLeave: Bool?
-    @State private var type = ""
-    @State private var startDate = Date()
-    @State private var endDate = Date().addingTimeInterval(86400)
-    @State private var destinationCode = ""
-    @State private var destinationName = ""
-    @State private var address = ""
-    @State private var reason = ""
+    @StateObject private var form = LeaveFormModel()
     @State private var showRegionPicker = false
     @State private var pendingDraft: LeaveDraft?
     @State private var showConfirmation = false
@@ -116,8 +110,8 @@ struct LeaveView: View
             {
                 LeaveRegionPicker(regions: schema.regions)
                 { code, name in
-                    destinationCode = code
-                    destinationName = name
+                    form.destinationCode = code
+                    form.destinationName = name
                 }
             }
         }
@@ -184,22 +178,34 @@ struct LeaveView: View
 
             Section
             {
-                Picker("请假类型", selection: $type)
+                Picker("请假类型", selection: $form.type)
                 {
                     Text("请选择").tag("")
                     ForEach(schema.leaveTypes) { option in Text(option.label).tag(option.value) }
                 }
-                DatePicker("开始时间", selection: $startDate, displayedComponents: [.date, .hourAndMinute])
+                DatePicker("开始时间", selection: $form.startDate,
+                           in: form.bounds.startRange, displayedComponents: [.date, .hourAndMinute])
                     .environment(\.timeZone, LeaveDateFormat.schoolTimeZone)
-                DatePicker("结束时间", selection: $endDate, displayedComponents: [.date, .hourAndMinute])
+                DatePicker("结束时间", selection: $form.endDate,
+                           in: form.bounds.endRange(forStart: form.startDate),
+                           displayedComponents: [.date, .hourAndMinute])
                     .environment(\.timeZone, LeaveDateFormat.schoolTimeZone)
-                LabeledContent("请假天数", value: "\(LeaveDateFormat.days(from: startDate, to: endDate)) 天")
+                if let dateMessage = form.dateValidationMessage
+                {
+                    Label(dateMessage, systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                }
+                else
+                {
+                    LabeledContent("请假天数", value: form.daysText)
+                }
                 Button { showRegionPicker = true } label: {
                     HStack
                     {
                         Text("前往地址")
                         Spacer()
-                        Text(destinationName.isEmpty ? "请选择" : destinationName)
+                        Text(form.destinationName.isEmpty ? "请选择" : form.destinationName)
                             .foregroundStyle(.secondary)
                         Image(systemName: "chevron.right")
                             .font(.caption)
@@ -207,8 +213,8 @@ struct LeaveView: View
                     }
                 }
                 .foregroundStyle(.primary)
-                TextField("详细地址", text: $address, axis: .vertical)
-                TextField("请假事由", text: $reason, axis: .vertical)
+                TextField("详细地址", text: $form.address, axis: .vertical)
+                TextField("请假事由", text: $form.reason, axis: .vertical)
                     .lineLimit(3 ... 6)
             } header: {
                 Text("请假信息")
@@ -235,7 +241,7 @@ struct LeaveView: View
                         Spacer()
                     }
                 }
-                .disabled(isLoading || isSubmitting || api == nil || submissionState != nil)
+                .disabled(isLoading || isSubmitting || api == nil || submissionState != nil || form.dateValidationMessage != nil)
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 if api == nil
                 {
@@ -268,20 +274,18 @@ struct LeaveView: View
         let typeName = schema?.leaveTypes.first(where: { $0.value == draft.type })?.label ?? draft.type
         return "类型：\(typeName)\n时间：\(LeaveDateFormat.string(from: draft.start)) 至 \(LeaveDateFormat.string(from: draft.end))\n" +
             "请假天数：\(LeaveDateFormat.days(from: draft.start, to: draft.end)) 天\n" +
-            "前往：\(destinationName) \(draft.address)\n事由：\(draft.reason)"
+            "前往：\(form.destinationName) \(draft.address)\n事由：\(draft.reason)"
     }
 
     @MainActor
     private func prepareSubmission(_ schema: LeaveFormSchema)
     {
-        let draft = LeaveDraft(
-            type: type,
-            start: Date(timeIntervalSince1970: floor(startDate.timeIntervalSince1970 / 60) * 60),
-            end: Date(timeIntervalSince1970: floor(endDate.timeIntervalSince1970 / 60) * 60),
-            destination: destinationCode,
-            address: address,
-            reason: reason
-        )
+        if let message = form.validationMessage(schema: schema)
+        {
+            errorMessage = message
+            return
+        }
+        let draft = form.draft
         do
         {
             _ = try LeaveAPI.submissionFields(schema: schema, draft: draft, validDays: "0")
@@ -380,9 +384,10 @@ struct LeaveView: View
                 api = currentAPI
             }
 
-            let form = try await currentAPI.fetchForm()
+            let loadedForm = try await currentAPI.fetchForm()
             guard isCurrent(currentRequest, account: currentAccount, password: password) else { return }
-            schema = form
+            schema = loadedForm
+            form.apply(loadedForm)
             do
             {
                 let open = try await currentAPI.hasUnclosedLeave()
@@ -417,13 +422,7 @@ struct LeaveView: View
         isSubmitting = false
         errorMessage = nil
         hasUnclosedLeave = nil
-        type = ""
-        startDate = Date()
-        endDate = Date().addingTimeInterval(86400)
-        destinationCode = ""
-        destinationName = ""
-        address = ""
-        reason = ""
+        form.reset()
         showRegionPicker = false
         pendingDraft = nil
         showConfirmation = false
@@ -435,11 +434,7 @@ struct LeaveView: View
     {
         LeaveSubmissionStore.set(nil, for: account)
         submissionState = nil
-        type = ""
-        destinationCode = ""
-        destinationName = ""
-        address = ""
-        reason = ""
+        form.clearDetails()
         errorMessage = nil
         Task { await load() }
     }

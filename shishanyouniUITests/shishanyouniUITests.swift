@@ -23,15 +23,6 @@ final class shishanyouniUITests: XCTestCase {
     }
 
     @MainActor
-    func testExample() throws {
-        // UI tests must launch the application that they test.
-        let app = XCUIApplication()
-        app.launch()
-
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
-    }
-
-    @MainActor
     func testFirstLaunchDisclaimerRequiresConsent() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--reset-app-disclaimer"]
@@ -116,7 +107,7 @@ final class shishanyouniUITests: XCTestCase {
     }
 
     @MainActor
-    func testSchoolDataQueryDoesNotShowInlineDisclaimer() throws {
+    func testSchoolDataQueryShowsClassroomControlsWithoutInlineDisclaimer() throws {
         let app = launchPastWelcome()
 
         let homeTab = app.tabBars.buttons["首页"]
@@ -131,6 +122,12 @@ final class shishanyouniUITests: XCTestCase {
         XCTAssertTrue(classroomLink.isHittable)
         // 首页常用功能是 UIKit CollectionView 单元格，点击整个单元格而非内部标签。
         app.collectionViews.cells.containing(.staticText, identifier: "空教室查询").firstMatch.tap()
+
+        // 真正进入空教室查询页：标题、查询栏与关注区都在，才说明导航与页面内容加载成功。
+        XCTAssertTrue(app.navigationBars["空教室查询"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["搜索"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["关注的教室"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["还没有关注的教室"].exists || app.staticTexts["教室"].exists)
 
         // 查询页面不再插入影响观感的固定声明条；需要账号授权的功能会使用独立 Sheet。
         XCTAssertFalse(app.staticTexts["schoolDataDisclaimer"].exists)
@@ -175,11 +172,4 @@ final class shishanyouniUITests: XCTestCase {
         add(screenshot)
     }
 
-    @MainActor
-    func testLaunchPerformance() throws {
-        // This measures how long it takes to launch your application.
-        measure(metrics: [XCTApplicationLaunchMetric()]) {
-            XCUIApplication().launch()
-        }
-    }
 }

@@ -1012,7 +1012,7 @@ struct AcademicStoreTests
         let study = StudyPeriod(username: "2023000000000", duration: 5, date: start)
         let periods = AcademicPeriod.options(in: study)
         #expect(periods.count == 7 && periods.first?.title == "26–27 一")
-        let calendar = Calendar(identifier: .gregorian)
+        let calendar = Calendar.school
         for period in periods {
             let date = period.initialExamStart(now: start)
             let inferred = StudyPeriod.currentSemester(on: date, calendar: calendar)

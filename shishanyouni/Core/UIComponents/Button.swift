@@ -187,8 +187,7 @@ struct SearchButton: View
 
     var body: some View
     {
-        NextButton(systemImage: "magnifyingglass", size: QueryControlMetrics.height, action: action)
-            .accessibilityLabel(accessibilityTitle)
+        NextButton(systemImage: "magnifyingglass", size: QueryControlMetrics.height, label: accessibilityTitle, action: action)
     }
 }
 
@@ -200,6 +199,8 @@ struct NextButton: View
     let action: () -> Void
     let size: CGFloat
     let prominent: Bool
+    /// VoiceOver 文案；新增调用必须传入（CQ-7）。旧调用点保持兼容，可先默认 nil。
+    let label: String?
     @Environment(\.colorStyle) private var colorStyle
 
     private var resolvedTint: Color
@@ -212,6 +213,7 @@ struct NextButton: View
         tint: Color = appActionBlue,
         size: CGFloat = 34,
         prominent: Bool = true,
+        label: String? = nil,
         action: @escaping () -> Void
     )
     {
@@ -219,10 +221,23 @@ struct NextButton: View
         self.tint = tint
         self.size = size
         self.prominent = prominent
+        self.label = label
         self.action = action
     }
 
     var body: some View
+    {
+        if let label
+        {
+            buttonBody.accessibilityLabel(label)
+        }
+        else
+        {
+            buttonBody
+        }
+    }
+
+    private var buttonBody: some View
     {
         Button(action: action)
         {
@@ -244,4 +259,3 @@ struct NextButton: View
         .frame(width: size, height: size)
     }
 }
-

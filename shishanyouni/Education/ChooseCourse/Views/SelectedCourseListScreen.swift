@@ -10,6 +10,8 @@ struct SelectedCourseListScreen: View
     let semester: SelectedCourseSemester
     let overview: CourseSelectionOverview
     let isLoading: Bool
+    /// 写操作进行中时禁用刷新：否则在途的旧读取可能在退选成功后把旧列表写回来。
+    let isMutating: Bool
     let errorMessage: String?
     let onRetry: () -> Void
     let onRefresh: () async -> Void
@@ -71,12 +73,14 @@ struct SelectedCourseListScreen: View
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
-                .disabled(isLoading)
+                .disabled(isLoading || isMutating)
                 .accessibilityLabel("刷新已选科目")
             }
         }
         .refreshable
         {
+            // 写操作进行中不允许通过下拉刷新启动新的读取（AC-9）。
+            guard !isMutating else { return }
             await onRefresh()
         }
         .task

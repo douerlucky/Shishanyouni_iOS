@@ -1,4 +1,3 @@
-import Combine
 import SwiftUI
 import UIKit
 
@@ -28,20 +27,21 @@ struct HomeView: View
     @State private var navigateToITC = false
     @State private var navigateToAIAssistant = false
     @State private var isEditingFavorites = false
+    @State private var isCatalogOpen = false
     @State private var pendingFeature: HomeFeatureDestination?
     @State private var pendingAuthorizationScope: FeatureAuthorizationScope?
     @State private var showSubscriptionSheet = false
     @State private var authorizationApproved = false
     @State private var backgroundImage: UIImage?
+    @State private var backgroundLoadTask: Task<Void, Never>?
     // 只保存引用，由两个局部视图订阅，避免上拉时每帧重建首页内容。
     @State private var stackAppearance = HomeStackAppearance()
     /// 常用入口的选择/排序状态。必须由 @StateObject 持有，避免首页重绘时丢失编辑状态。
     @StateObject private var homeLayer = HomeLayer()
 
-    @State private var currentTime = Date()
-    let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
-
     @EnvironmentObject var iapStore: IAPStore
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .body) private var enrollmentCardWidth: CGFloat = 88
     @AppStorage(PreferenceKey.scheduleBackgroundImageFilename) private var backgroundImageFilename = ""
     @AppStorage(PreferenceKey.backgroundImageOpacity) private var backgroundOpacity: Double = PaletteTheme.defaultBackgroundOpacity
     @AppStorage(PreferenceKey.homeBackgroundEnabled) private var homeBackgroundEnabled: Bool = false
@@ -50,13 +50,6 @@ struct HomeView: View
     private var hidesCampusPassContent: Bool
     {
         !showCampusPassFeatures
-    }
-
-    var timeString: String
-    {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm:ss" // 显示 几点:几分:几秒
-        return formatter.string(from: currentTime)
     }
 
     @EnvironmentObject var user: User
@@ -159,9 +152,10 @@ struct HomeView: View
         items.append(HomeFeatureItem(key: .club, title: "社团", icon: "person.2.fill", color: AdaptiveColors.yellow2) {
             openFeature(.club)
         })
-//        items.append(HomeFeatureItem(key: .aiAssistant, title: "智学助手\n(beta)", icon: "sparkles", color: AdaptiveColors.purple2) {
-//            navigateToAIAssistant = true
-//        })
+        // 智学助手入口按产品要求继续隐藏（AI 代码与授权/隐私能力保留，入口暂不开放）。
+        // items.append(HomeFeatureItem(key: .aiAssistant, title: "智学助手\n(beta)", icon: "sparkles", color: AdaptiveColors.purple2) {
+        //     openFeature(.aiAssistant)
+        // })
 
         #if DEBUG
         //items.append(HomeFeatureItem(key: .debug, title: "Debug", icon: "ladybug.fill", color: AdaptiveColors.purple2) {
@@ -174,7 +168,22 @@ struct HomeView: View
 
     private func loadHomeBackgroundImage()
     {
-        backgroundImage = BackgroundImageStore.loadImage(named: backgroundImageFilename)
+        backgroundLoadTask?.cancel()
+        guard homeBackgroundEnabled, !backgroundImageFilename.isEmpty else
+        {
+            backgroundImage = nil
+            return
+        }
+        let filename = backgroundImageFilename
+        backgroundLoadTask = Task
+        {
+            let image = await BackgroundImageStore.loadImageAsync(
+                named: filename,
+                maxPixelSize: BackgroundImageStore.screenPixelSize
+            )
+            guard !Task.isCancelled, filename == backgroundImageFilename, homeBackgroundEnabled else { return }
+            backgroundImage = image
+        }
     }
 
     private func enterFavoriteEditing()
@@ -328,6 +337,14 @@ struct HomeView: View
         {
             loadHomeBackgroundImage()
         }
+        .onChange(of: homeBackgroundEnabled)
+        { _, _ in
+            loadHomeBackgroundImage()
+        }
+        .onDisappear
+        {
+            backgroundLoadTask?.cancel()
+        }
         .onChange(of: user.account.school_id)
         { _, username in
             // LoginView 登录成功后会更新 username，此处立即切换首次登录的默认入口。
@@ -420,7 +437,7 @@ struct HomeView: View
 
     private var homeOverviewPage: some View
     {
-        HomeStackContainer(appearance: stackAppearance)
+        HomeStackContainer(appearance: stackAppearance, isCatalogOpen: $isCatalogOpen)
         {
                 // 第一层：收藏内容默认完整占据当前屏幕，第二层不会提前露出。
                 VStack(alignment: .leading, spacing: 0)
@@ -431,29 +448,14 @@ struct HomeView: View
                         {
                             if user.account.showClock
                             {
-                                HomeHeaderGlassCard
-                                {
-                                    VStack(alignment: .leading, spacing: 2)
-                                    {
-                                        Text(Weekday.dateTitle(for: currentTime))
-                                            .font(.system(size: 12, weight: .semibold))
-                                            .foregroundColor(.secondary)
-                                            .appTextOpacity()
-
-                                        Text(timeString)
-                                            .font(.system(size: 22, weight: .bold, design: .rounded))
-                                            .monospacedDigit()
-                                            .appTextOpacity()
-                                    }
-                                }
-                                .frame(width: 168)
-                                .onReceive(timer)
-                                { input in
-                                    currentTime = input
-                                }
+                                HomeClockCard()
+                                    .frame(maxWidth: .infinity)
                             }
 
-                            Spacer()
+                            if !user.account.showClock
+                            {
+                                Spacer()
+                            }
 
                             // 入学天数圆环
                             if let days = user.account.daysSinceEnrollment, user.account.showEnrollmentDays
@@ -462,7 +464,7 @@ struct HomeView: View
                                 {
                                     DaysRing(days: days)
                                 }
-                                .frame(width: 88)
+                                .frame(width: min(enrollmentCardWidth, 132))
                             }
                         }
                         .padding(.horizontal)
@@ -474,15 +476,15 @@ struct HomeView: View
                             VStack(alignment: .leading, spacing: 8)
                             {
                                 Text("当前为游客模式")
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .font(.subheadline.weight(.semibold))
                                     .foregroundColor(.secondary)
 
                                 Text("欢迎使用狮山有你！\n来一起探索校园生活吧！")
-                                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                                    .font(.system(.title2, design: .rounded, weight: .bold))
                                     .foregroundColor(.primary)
 
                                 Text("游客模式下可使用公开信息与本地工具功能，登录后可解锁个性化校园服务。")
-                                    .font(.system(size: 14))
+                                    .font(.subheadline)
                                     .foregroundColor(.secondary)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -497,7 +499,7 @@ struct HomeView: View
                         VStack(alignment: .leading)
                         {
                             Text("下一个安排")
-                                .font(.system(size: 24, weight: .heavy, design: .rounded))
+                                .font(.system(.title2, design: .rounded, weight: .heavy))
                                 .padding(16)
                                 .appTextOpacity()
 
@@ -509,18 +511,39 @@ struct HomeView: View
                     // 首页的常用功能入口 Grid：由 HomeLayer 的偏好决定内容和顺序。
                     VStack(alignment: .leading, spacing: 14)
                     {
-                        Text("常用功能")
-                            .font(.system(size: 24, weight: .heavy, design: .rounded))
-                            .padding(.horizontal, 16)
-                            .appTextOpacity()
+                        HStack(alignment: .firstTextBaseline)
+                        {
+                            Text("常用功能")
+                                .font(.system(.title2, design: .rounded, weight: .heavy))
+                                .appTextOpacity()
+
+                            Spacer()
+
+                            // AC-4：VoiceOver 与普通用户都能从按钮（而不是只能靠上拉手势）打开全部功能。
+                            Button
+                            {
+                                isCatalogOpen = true
+                            } label: {
+                                Label("全部功能", systemImage: "square.grid.2x2")
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                            .accessibilityHint("展开全部功能目录，可添加常用入口")
+                            .accessibilityIdentifier("homeAllFunctionsButton")
+                        }
+                        .padding(.horizontal, 16)
 
                         if featuredFeatures.isEmpty
                         {
-                            Text("从全部功能添加常用入口")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 16)
-                                .appTextOpacity()
+                            Button
+                            {
+                                isCatalogOpen = true
+                            } label: {
+                                Label("从全部功能添加常用入口", systemImage: "plus.circle")
+                                    .font(.subheadline)
+                            }
+                            .padding(.horizontal, 16)
+                            .accessibilityHint("展开全部功能目录")
+                            .accessibilityIdentifier("homeEmptyFavoritesAddButton")
                         }
 
                         HomeFeatureGridView(
@@ -537,7 +560,7 @@ struct HomeView: View
                                 homeLayer.updateVisibleOrder(orderedKeys)
                             }
                         )
-                        .frame(height: HomeFeatureGridView.height(for: featuredFeatures.count))
+                        .frame(height: HomeFeatureGridView.height(for: featuredFeatures.count, dynamicTypeSize: dynamicTypeSize))
                         .padding(.horizontal, 16)
                     }
                     .padding(.top, 20)
@@ -550,11 +573,45 @@ struct HomeView: View
                     features: allFeatures,
                     homeLayer: homeLayer,
                     isEditing: $isEditingFavorites,
-                    onSelect: selectFeature
+                    onSelect: selectFeature,
+                    onClose: { isCatalogOpen = false }
                 )
             }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.clear)
     }
 
+}
+
+/// 首页时钟独立成子 View：TimelineView 每秒只刷新自己，不再驱动整个首页 body 重算（AC-8）。
+private struct HomeClockCard: View
+{
+    var body: some View
+    {
+        TimelineView(.periodic(from: .now, by: 1))
+        { context in
+            HomeHeaderGlassCard
+            {
+                VStack(alignment: .leading, spacing: 2)
+                {
+                    Text(Weekday.dateTitle(for: context.date))
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.secondary)
+                        .appTextOpacity()
+
+                    Text(Self.timeFormatter.string(from: context.date))
+                        .font(.system(.title2, design: .rounded, weight: .bold))
+                        .monospacedDigit()
+                        .appTextOpacity()
+                }
+            }
+        }
+    }
+
+    /// 只创建一次，不再每秒 new DateFormatter。
+    private static let timeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm:ss" // 显示 几点:几分:几秒
+        return formatter
+    }()
 }

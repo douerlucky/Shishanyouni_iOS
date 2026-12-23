@@ -18,15 +18,11 @@ class CourseAPI
         setupHeaders(&request, cookie: cookie)
 
         let timestamp = String(Int(Date().timeIntervalSince1970 * 1000))
-        let params: [String: String] = [
-            "xnm": xnm, "xqm": try SchoolDirectAPI.academicTermCode(from: term), "kch": kch,
-            "_search": "false", "nd": timestamp,
-            "queryModel.showCount": "50", "queryModel.currentPage": "1",
-            "queryModel.sortOrder": "asc", "time": "4",
-        ]
-
-        request.httpBody = buildBody(params)
-        let (data, _) = try await NetworkService.perform(request: request)
+        request.httpBody = HTTPForm.data(
+            try Self.searchFormFields(xnm: xnm, term: term, kch: kch, timestamp: timestamp)
+        )
+        let (data, _) = try await NetworkService.perform(request: request, retryPolicy: .readOnly)
+        if Self.isLoginPage(data) { throw AllCourseQueryError.sessionExpired }
         let response = try JSONDecoder().decode(DirectCourseSearchResponse.self, from: data)
         return response.items
     }
@@ -70,14 +66,11 @@ class CourseAPI
         request.httpMethod = "POST"
         setupHeaders(&request, cookie: cookie)
 
-        let params: [String: String] = [
-            "xnm": xnm,
-            "xqm": xqm,
-            "kch_id": kch_id,
-        ]
-
-        request.httpBody = buildBody(params)
-        let (data, _) = try await NetworkService.perform(request: request)
+        request.httpBody = HTTPForm.data(
+            Self.detailFormFields(xnm: xnm, xqm: xqm, kch_id: kch_id)
+        )
+        let (data, _) = try await NetworkService.perform(request: request, retryPolicy: .readOnly)
+        if Self.isLoginPage(data) { throw AllCourseQueryError.sessionExpired }
         let response = try JSONDecoder().decode(DirectCourseDetailResponse.self, from: data)
         return response.kbList
     }
@@ -167,10 +160,36 @@ class CourseAPI
         request.setValue(cookie, forHTTPHeaderField: "Cookie")
     }
 
-    private func buildBody(_ params: [String: String]) -> Data?
+    // MARK: - 表单字段
+
+    /// 表单统一交给 `HTTPForm` 编码（`+`、`&`、`=` 等符号不会被当成 form 分隔符）。
+    /// 字段和顺序与原请求保持一致，便于用单测锁定请求契约。
+    static func searchFormFields(xnm: String, term: String, kch: String, timestamp: String) throws -> [(String, String)]
     {
-        params.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? $0.value)" }
-            .joined(separator: "&")
-            .data(using: .utf8)
+        [
+            ("xnm", xnm),
+            ("xqm", try SchoolDirectAPI.academicTermCode(from: term)),
+            ("kch", kch),
+            ("_search", "false"),
+            ("nd", timestamp),
+            ("queryModel.showCount", "50"),
+            ("queryModel.currentPage", "1"),
+            ("queryModel.sortOrder", "asc"),
+            ("time", "4"),
+        ]
+    }
+
+    static func detailFormFields(xnm: String, xqm: String, kch_id: String) -> [(String, String)]
+    {
+        [("xnm", xnm), ("xqm", xqm), ("kch_id", kch_id)]
+    }
+
+    /// 会话失效时教务可能返回 200 的统一身份认证登录页；判据与评教/ITC 的登录页识别一致。
+    static func isLoginPage(_ data: Data) -> Bool
+    {
+        let text = String(data: data.prefix(4096), encoding: .utf8)?.lowercased() ?? ""
+        return text.contains("name=\"execution\"")
+            || text.contains("login_slogin")
+            || text.contains("统一身份认证")
     }
 }

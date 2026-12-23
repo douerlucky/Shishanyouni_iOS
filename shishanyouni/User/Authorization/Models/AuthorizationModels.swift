@@ -18,6 +18,7 @@ enum FeatureAuthorizationScope: String, CaseIterable, Identifiable
     case physicalTest
     case electricity
     case libraryReservation
+    case aiAssistant
 
     var id: String { rawValue }
 
@@ -36,6 +37,7 @@ enum FeatureAuthorizationScope: String, CaseIterable, Identifiable
         case .physicalTest: return "体测查询"
         case .electricity: return "电费查询"
         case .libraryReservation: return "图书馆预约"
+        case .aiAssistant: return "智学助手"
         }
     }
 
@@ -54,6 +56,7 @@ enum FeatureAuthorizationScope: String, CaseIterable, Identifiable
         case .physicalTest: return "figure.run.square.stack.fill"
         case .electricity: return "gauge.with.needle.fill"
         case .libraryReservation: return "building.columns.fill"
+        case .aiAssistant: return "sparkles"
         }
     }
 
@@ -72,6 +75,7 @@ enum FeatureAuthorizationScope: String, CaseIterable, Identifiable
         case .physicalTest: return .blue
         case .electricity: return .purple
         case .libraryReservation: return .cyan
+        case .aiAssistant: return .purple
         }
     }
 
@@ -92,6 +96,8 @@ enum FeatureAuthorizationScope: String, CaseIterable, Identifiable
             return "本功能直接访问学校学工系统，查询并提交你的请假申请。"
         case .teachingEvaluation, .chooseCourse, .physicalTest, .itc, .electricity, .libraryReservation:
             return "本功能会直接访问学校相关系统查询或办理，不经过狮山有你接口代查。"
+        case .aiAssistant:
+            return "使用智学助手时，会把相关成绩、课表内容发送给 DeepSeek 用于生成分析；不会发送学号。请在首次发送前确认数据范围。"
         }
     }
 

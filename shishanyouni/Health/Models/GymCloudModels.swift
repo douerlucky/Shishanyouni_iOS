@@ -31,6 +31,9 @@ struct RunScore: Identifiable, Codable
 /// 体测按学年查询，计算器保留用户上次保存的历史学年。
 enum PhysicalTestYear
 {
+    /// 体测查询页（PhysicalTestView）记住上次选择的学年。
+    static let selectedYearDefaultsKey = "physical_test_selected_year"
+
     static func recent(on date: Date = .now, including saved: String? = nil) -> [String]
     {
         let year = StudyPeriod.academicYear(on: date)

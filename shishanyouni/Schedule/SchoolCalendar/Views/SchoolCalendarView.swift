@@ -22,7 +22,7 @@ struct SchoolCalendarView: View
     @State private var mfaContinuation: CheckedContinuation<String?, Never>?
     @State private var mfaSendCodeAction: (() async -> String?)?
 
-    private let calendar = Calendar.current
+    private let calendar = Calendar.school
     private let scheduleQuery = SchoolAcademicAPI()
     private let calendarFetcher = SchoolCalendarAPI.shared
 
@@ -63,6 +63,20 @@ struct SchoolCalendarView: View
                 .padding(.horizontal, 12)
                 .monthSwipe { monthOffset in
                     moveMonth(by: monthOffset)
+                }
+
+                if schoolEvents.isEmpty
+                {
+                    Button
+                    {
+                        syncSchoolCalendar()
+                    }
+                    label:
+                    {
+                        Label("尚未同步校历，点击同步学校校历", systemImage: "arrow.triangle.2.circlepath")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .disabled(isSyncing)
                 }
 
                 schoolEventsForSelectedDateSection

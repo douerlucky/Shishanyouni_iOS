@@ -25,28 +25,55 @@ struct PhysicalTestCalculatorView: View
 
     // 总分显示
     @State private var totalScore: Double = 0
-    @State private var totalGrade: String = "-"
+    @State private var totalGrade: String = "待选择"
+    @State private var isScoreComplete = false
 
     // 交互状态
     @State private var selectedYear = PhysicalTestYear.recent()[0]
     @State private var years = PhysicalTestYear.recent()
     @State private var showPicker = false
-    @State private var showAlert = false
-    @State private var alertMessage = ""
     @State private var showSaveFeedback = false
-    @State private var isLoadingDefaults = false  // 防止 onChange 干扰读取
 
-    // BMI 逻辑计算
-    var bmiValue: Double
+    // 切换性别前确认，避免误触清空已输入的成绩
+    @State private var showGenderChangeAlert = false
+    @State private var pendingGender = ""
+
+    // BMI：先按显示精度（一位小数）取整再评级，等级与得分同源
+    private var bmi: BMIResult?
     {
-        guard let h = Double(height), let w = Double(weight), h > 0 else { return 0 }
-        return w / ((h / 100) * (h / 100))
+        PhysicalTestBMI.evaluate(height: height, weight: weight, gender: gender)
     }
 
-    var bmiResult: String
+    private var bmiResult: String
     {
-        guard bmiValue > 0 else { return "" }
-        return String(format: "%.1f", bmiValue)
+        guard let bmi else { return "" }
+        return String(format: "%.1f", bmi.roundedValue)
+    }
+
+    private var hasAnyInput: Bool
+    {
+        !height.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !weight.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || details.contains { !$0.result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+    /// 性别 Picker 的自定义绑定：已有输入时先确认再切换。
+    private var genderSelection: Binding<String>
+    {
+        Binding(
+            get: { gender },
+            set: { newValue in
+                guard newValue != gender else { return }
+                if newValue == "未选择" || gender == "未选择" || !hasAnyInput
+                {
+                    gender = newValue
+                    resetAndCalculate()
+                    return
+                }
+                pendingGender = newValue
+                showGenderChangeAlert = true
+            }
+        )
     }
 
     var body: some View
@@ -63,7 +90,7 @@ struct PhysicalTestCalculatorView: View
 
                     HStack(spacing: 30)
                     {
-                        MainScoreRing(score: totalScore, totalGrade: totalGrade)
+                        MainScoreRing(score: totalScore, totalGrade: totalGrade, isScoreAvailable: isScoreComplete)
                             .frame(width: 128, height: 128)
 
                         VStack(alignment: .leading, spacing: 8)
@@ -71,7 +98,7 @@ struct PhysicalTestCalculatorView: View
                             Text("预测年度: \(selectedYear)")
                                 .font(.system(size: 20, weight: .bold))
                                 .foregroundColor(.secondary)
-                            Text("输入数据即刻计算分值")
+                            Text("填完 7 项后自动计算总分")
                                 .font(.system(size: 14))
                                 .foregroundColor(.secondary.opacity(0.7))
                         }
@@ -117,7 +144,7 @@ struct PhysicalTestCalculatorView: View
                         {
                             Text("性别").font(.system(size: 16, weight: .medium)).foregroundColor(.secondary)
                             Spacer()
-                            Picker("性别", selection: $gender)
+                            Picker("性别", selection: genderSelection)
                             {
                                 Text("未选择").tag("未选择")
                                 Text("男").tag("男")
@@ -125,7 +152,6 @@ struct PhysicalTestCalculatorView: View
                             }
                             .pickerStyle(.segmented)
                             .frame(width: 200)
-                            .onChange(of: gender) { if !isLoadingDefaults { resetAndCalculate() } }
                         }
 
                         Divider()
@@ -188,7 +214,7 @@ struct PhysicalTestCalculatorView: View
                         }
                         else
                         {
-                            CalcBMICard(bmiValue: bmiValue, bmiResult: bmiResult, gender: gender)
+                            CalcBMICard(bmi: bmi, bmiResult: bmiResult)
                                 .padding(.horizontal, PhysicalTestLayout.cardHorizontalPadding)
 
                             let columns = [GridItem(.flexible(), spacing: 16), GridItem(.flexible())]
@@ -231,6 +257,19 @@ struct PhysicalTestCalculatorView: View
         .toolbar(.hidden, for: .tabBar)
         .sheet(isPresented: $showPicker) { termPickerView }
         .onAppear { loadFromDefaults() }
+        .alert("切换性别？", isPresented: $showGenderChangeAlert)
+        {
+            Button("取消", role: .cancel) { pendingGender = "" }
+            Button("清空并切换", role: .destructive)
+            {
+                gender = pendingGender
+                pendingGender = ""
+                resetAndCalculate()
+            }
+        } message:
+        {
+            Text("切换性别会清空已填写的身高、体重和单项成绩。")
+        }
     }
 
     private var termPickerView: some View
@@ -283,9 +322,6 @@ struct PhysicalTestCalculatorView: View
         let ud = UserDefaults.standard
         guard ud.object(forKey: UDKey.gender) != nil else { return }
 
-        // 设置 flag，阻止 onChange(of: gender) 触发 resetAndCalculate
-        isLoadingDefaults = true
-
         if let saved = ud.string(forKey: UDKey.selectedYear), !saved.isEmpty
         {
             years = PhysicalTestYear.recent(including: saved)
@@ -301,10 +337,8 @@ struct PhysicalTestCalculatorView: View
             details[i].result = ud.string(forKey: UDKey.detail(details[i].project)) ?? ""
         }
 
-        // 等下一个 runloop 再关闭 flag，确保 onChange 已跳过后再允许正常重置
         DispatchQueue.main.async
         {
-            self.isLoadingDefaults = false
             self.calculateScore()
         }
     }
@@ -322,20 +356,29 @@ struct PhysicalTestCalculatorView: View
 
     private func calculateScore()
     {
-        guard gender != "未选择" else { return }
+        guard gender == "男" || gender == "女" else
+        {
+            totalScore = 0
+            totalGrade = "待选择"
+            isScoreComplete = false
+            return
+        }
 
         var currentTotal: Double = 0
 
         // 1. BMI 计分 (权重 15%)
-        let bmiScore = getBMIScore(bmi: bmiValue, gender: gender)
-        currentTotal += bmiScore * 0.15
+        if let bmi
+        {
+            currentTotal += bmi.score * 0.15
+        }
 
         // 2. 单项循环计分
-        for i in 0 ..< details.count
+        for i in details.indices
         {
             if details[i].isBMI { continue }
 
-            if let val = Double(details[i].result)
+            let text = details[i].result.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let val = Double(text), val.isFinite
             {
                 // 根据图片标准映射分数和等级
                 let (score, grade) = ProjectStandard.score(for: details[i].project, value: val, gender: gender, gradeLevel: gradeLevel)
@@ -343,7 +386,7 @@ struct PhysicalTestCalculatorView: View
                 details[i].grade = grade
 
                 // 3. 权重加权 (根据图片3: BMI15%, 肺活量15%, 50m20%, 坐前屈10%, 跳远10%, 引体10%, 1000m20%)
-                currentTotal += score * getWeight(for: details[i].project)
+                currentTotal += score * (PhysicalTestCalculatorRules.weight(for: details[i].project) ?? 0)
             }
             else
             {
@@ -352,31 +395,18 @@ struct PhysicalTestCalculatorView: View
             }
         }
 
+        // 4. 必填项齐全才结算；未填完不显示分数/等级，切回未选择时也会走到上面的清零分支。
+        let missing = PhysicalTestCalculatorRules.missingProjects(gender: gender, height: height, weight: weight, details: details)
+        guard missing.isEmpty else
+        {
+            totalScore = 0
+            totalGrade = "还差 \(missing.count) 项"
+            isScoreComplete = false
+            return
+        }
+
         totalScore = currentTotal
         totalGrade = ProjectStandard.totalGrade(score: currentTotal)
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-    }
-
-    private func getWeight(for project: String) -> Double
-    {
-        switch project
-        {
-        case "肺活量": return 0.15
-        case "50米跑", "1000米跑", "800米跑": return 0.20
-        default: return 0.10
-        }
-    }
-
-    private func getBMIScore(bmi: Double, gender: String) -> Double
-    {
-        guard bmi > 0 else { return 0 }
-        if gender == "男"
-        {
-            return (17.9 ... 23.9).contains(bmi) ? 100 : (bmi < 17.9 || (24.0 ... 27.9).contains(bmi) ? 80 : 60)
-        }
-        else
-        {
-            return (17.2 ... 23.9).contains(bmi) ? 100 : (bmi < 17.2 || (24.0 ... 27.9).contains(bmi) ? 80 : 60)
-        }
+        isScoreComplete = true
     }
 }

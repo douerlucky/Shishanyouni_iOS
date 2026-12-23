@@ -5,18 +5,31 @@ struct AcademicExportView: View
 {
     let kind: AcademicQueryKind
     let sections: [AcademicSection]
+    let scope: AcademicScope
+    let totalCourseCount: Int?
+    let exportedAt: Date
 
     var body: some View
     {
         VStack(alignment: .leading, spacing: 20)
         {
-            Text(kind == .exam ? "考试安排" : "成绩单")
-                .font(.largeTitle.bold())
-                .padding(.horizontal, 16)
+            VStack(alignment: .leading, spacing: 6)
+            {
+                Text(kind == .exam ? "考试安排" : "成绩单")
+                    .font(.largeTitle.bold())
+                Text(exportCaption)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Text("导出于 \(exportedAt.formatted(.dateTime.year().month().day().hour().minute()))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 16)
             if kind == .grade
             {
                 let courses = sections.flatMap(\.courseGrades)
-                if !courses.isEmpty { GradeSummaryCard(includedGrades: courses) }
+                let total = totalCourseCount ?? courses.count
+                if total > 0 { GradeSummaryCard(includedGrades: courses, totalCourseCount: total) }
             }
 
             ForEach(sections)
@@ -32,5 +45,17 @@ struct AcademicExportView: View
         .padding(.vertical, 20)
         .frame(width: 420)
         .background(Color(uiColor: .systemGroupedBackground))
+    }
+
+    /// 长图必须能自证统计口径：只按学期筛选，不包含列表搜索词。
+    private var exportCaption: String
+    {
+        switch kind
+        {
+        case .exam:
+            return "范围：\(scope.title)"
+        case .grade:
+            return "统计范围：\(scope.title) · 仅含已勾选校内课程 · 手动成绩不计入 GPA"
+        }
     }
 }

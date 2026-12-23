@@ -200,7 +200,20 @@ class CurriculumNotificationManager: NSObject, UNUserNotificationCenterDelegate
         }
     }
 
-    /// 只安排当前学期的提醒；切到空学期时不再保留上一学期的通知。
+    /// iOS 对单个 App 的待触发本地通知有 64 条上限（系统保留最靠前的 64 条，其余静默丢弃）。
+    /// 预留余量，只排最近 56 条；每次 App 回前台会重新滚动安排。
+    static let maxPendingClassNotifications = 56
+
+    private struct PlannedReminder
+    {
+        let notifyDate: Date
+        let identifier: String
+        let content: UNMutableNotificationContent
+        let triggerComponents: DateComponents
+    }
+
+    /// 只安排当前学期的提醒（最多 56 条，按触发时间排序）。
+    /// 切到空学期时不再保留上一学期的通知。
     func rescheduleAllNotifications(
         courses: [Course],
         semesterStart: Date?,
@@ -222,24 +235,49 @@ class CurriculumNotificationManager: NSObject, UNUserNotificationCenterDelegate
             return
         }
 
-        var scheduledCount = 0
+        let now = Date()
+        let planned = courses
+            .filter { enabledIDs.contains($0.id) }
+            .flatMap { planReminders(for: $0, semesterStart: semesterStart, now: now) }
+            .sorted { $0.notifyDate < $1.notifyDate }
+        let limited = Array(planned.prefix(Self.maxPendingClassNotifications))
+        let center = UNUserNotificationCenter.current()
         var scheduledIdentifiers: [String] = []
-        for course in courses
+        for reminder in limited
         {
-            guard enabledIDs.contains(course.id) else { continue }
-            let result = scheduleReminders(for: course, semesterStart: semesterStart)
-            scheduledCount += result.count
-            scheduledIdentifiers.append(contentsOf: result.identifiers)
+            let trigger = UNCalendarNotificationTrigger(dateMatching: reminder.triggerComponents, repeats: false)
+            center.add(UNNotificationRequest(
+                identifier: reminder.identifier,
+                content: reminder.content,
+                trigger: trigger
+            ))
+            { error in
+                if let error = error
+                {
+                    print("❌ 添加通知失败 [\(reminder.identifier)]: \(error)")
+                }
+            }
+            scheduledIdentifiers.append(reminder.identifier)
         }
         saveScheduledClassIdentifiers(scheduledIdentifiers)
-        print("🔔 提醒调度完成：为 \(enabledIDs.count) 门当前学期课程安排了 \(scheduledCount) 条提醒")
+        if planned.count > limited.count
+        {
+            print("🔔 提醒调度完成：\(limited.count)/\(planned.count) 条（超过 64 条上限，按时间取最近 \(Self.maxPendingClassNotifications) 条）")
+        }
+        else
+        {
+            print("🔔 提醒调度完成：为 \(enabledIDs.count) 门当前学期课程安排了 \(limited.count) 条提醒")
+        }
     }
 
-    private func scheduleReminders(for course: Course, semesterStart: Date) -> (count: Int, identifiers: [String])
+    private func planReminders(
+        for course: Course,
+        semesterStart: Date,
+        now: Date
+    ) -> [PlannedReminder]
     {
-        let now = Date()
         let calendar = Calendar.school
-        var identifiers: [String] = []
+        var planned: [PlannedReminder] = []
         for item in CourseOccurrence.upcoming(for: [course], semesterStart: semesterStart, now: now)
         {
             let week = item.week
@@ -255,22 +293,17 @@ class CurriculumNotificationManager: NSObject, UNUserNotificationCenterDelegate
             content.badge = nil
             content.interruptionLevel = .timeSensitive
 
-            let triggerDate = calendar.dateComponents([.calendar, .timeZone, .year, .month, .day, .hour, .minute], from: notifyDate)
-            let trigger = UNCalendarNotificationTrigger(dateMatching: triggerDate, repeats: false)
-
-            let identifier = notificationIdentifier(courseID: course.id, week: week)
-            let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
-
-            UNUserNotificationCenter.current().add(request)
-            { error in
-                if let error = error
-                {
-                    print("❌ 添加通知失败 [\(course.name) 第\(week)周]: \(error)")
-                }
-            }
-            identifiers.append(identifier)
+            let triggerComponents = calendar.dateComponents(
+                [.calendar, .timeZone, .year, .month, .day, .hour, .minute], from: notifyDate
+            )
+            planned.append(PlannedReminder(
+                notifyDate: notifyDate,
+                identifier: notificationIdentifier(courseID: course.id, week: week),
+                content: content,
+                triggerComponents: triggerComponents
+            ))
         }
-        return (identifiers.count, identifiers)
+        return planned
     }
 
     private func notificationIdentifier(courseID: String, week: Int) -> String

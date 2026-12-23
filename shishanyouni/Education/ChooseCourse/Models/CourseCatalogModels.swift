@@ -331,6 +331,9 @@ struct CourseCatalogPage
     let semester: SelectedCourseSemester
     /// 学年、学期、轮次、学分规则和截止时间全部来自本次页面，不来自本地日期推测。
     let overview: CourseSelectionOverview
+    /// 本次使用的页面上下文（已按类别应用规则、不含搜索过滤参数）。
+    /// 翻页时原样回传给 `loadCatalog`，避免每页重拉 Index + Display。
+    let context: CourseSelectionContext
 }
 
 /// 多层课程里由用户明确选择的子教学班。
@@ -571,20 +574,12 @@ struct CourseSelectionOverview: Equatable
         }
     }
 
-    /// 截止时间来自网页时，按 i18n 文件的“剩余天 / 小时”口径实时换算；
-    /// 如果学校改成只渲染文字，也保留服务器给出的倒计时，不伪造一个本地截止时间。
+    /// 有明确的 `selectionEndDate` 时以它为唯一真值，按传入的“现在”实时重算——
+    /// `TimelineView` 每分钟重绘时倒计时才会真的走。
+    /// `syts` / `syxs` 是页面加载那一刻的静态快照，只在没有截止时间时作为 fallback；
+    /// 再没有就用服务端渲染的倒计时文案，绝不伪造一个本地截止时间。
     func countdownText(at date: Date = Date()) -> String?
     {
-        // 教务 Display 页返回 syts=0、syxs>0 时，网页会切换为“剩余 X 小时”；
-        // 所以必须先判断天数是否大于零，再回退到小时。
-        if let remainingDays, remainingDays > 0
-        {
-            return "距选课结束还剩\(remainingDays)天"
-        }
-        if let remainingHours, remainingHours > 0
-        {
-            return "距选课结束还剩\(remainingHours)小时"
-        }
         if let selectionEndDate
         {
             let remaining = selectionEndDate.timeIntervalSince(date)
@@ -594,6 +589,16 @@ struct CourseSelectionOverview: Equatable
                 return "距选课结束还剩\(Int(ceil(remaining / 86_400)))天"
             }
             return "距选课结束还剩\(max(1, Int(ceil(remaining / 3_600))))小时"
+        }
+        // 教务 Display 页返回 syts=0、syxs>0 时，网页会切换为“剩余 X 小时”；
+        // 所以必须先判断天数是否大于零，再回退到小时。
+        if let remainingDays, remainingDays > 0
+        {
+            return "距选课结束还剩\(remainingDays)天"
+        }
+        if let remainingHours, remainingHours > 0
+        {
+            return "距选课结束还剩\(remainingHours)小时"
         }
         return serverCountdownText.isEmpty ? nil : serverCountdownText
     }
@@ -665,10 +670,21 @@ struct CourseSelectionOverview: Equatable
         return nil
     }
 
-    private static func dateValue(_ rawValue: String) -> Date?
+    /// 解析教务的截止时间。所有无时区的本地时间都按学校所在地（Asia/Shanghai）解释，
+    /// 不能用设备时区——设备不在中国时截止时间会整体偏移。
+    static func dateValue(_ rawValue: String) -> Date?
     {
         let value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return nil }
+
+        // 8 位 / 14 位纯数字优先按 yyyyMMdd / yyyyMMddHHmmss 解释，
+        // 不能被当成 Unix 秒（那会把 20260901 误判成 1970 年、永远已过期）。
+        if value.count == 8 || value.count == 14, value.allSatisfy(\.isNumber)
+        {
+            let digitsFormat = value.count == 8 ? "yyyyMMdd" : "yyyyMMddHHmmss"
+            let formatter = schoolDateFormatter(digitsFormat)
+            if let date = formatter.date(from: value) { return date }
+        }
 
         if let timestamp = Double(value)
         {
@@ -684,13 +700,19 @@ struct CourseSelectionOverview: Equatable
         let formats = ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd"]
         for format in formats
         {
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "zh_CN")
-            formatter.timeZone = .current
-            formatter.dateFormat = format
+            let formatter = schoolDateFormatter(format)
             if let date = formatter.date(from: normalized) { return date }
         }
         return nil
+    }
+
+    private static func schoolDateFormatter(_ format: String) -> DateFormatter
+    {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.timeZone = Calendar.school.timeZone
+        formatter.dateFormat = format
+        return formatter
     }
 }
 

@@ -27,6 +27,8 @@ struct CourseCatalogView: View
     /// 已选状态来自同一会话刚刷新过的 ChoosedDisplay；目录只负责显示和转交退选确认，
     /// 最终退选前仍会在 CourseMutationService 里重新核验，绝不使用这里的旧 token 写入。
     let selectedCourseFor: (CourseSearchResult) -> SelectedCourse?
+    /// 同一门课程已选其它教学班时，当前教学班的入口要禁用并提示先退选。
+    let otherSelectedCourseFor: (CourseSearchResult) -> SelectedCourse?
     let onRequestDrop: (SelectedCourse) -> Void
 
     var body: some View
@@ -111,6 +113,7 @@ struct CourseCatalogView: View
                             onRetryDetails: { onRetryExpansion(course) },
                             onSelectTeachingClass: onSelectTeachingClass,
                             selectedCourseFor: selectedCourseFor,
+                            otherSelectedCourseFor: otherSelectedCourseFor,
                             onRequestDrop: onRequestDrop
                         )
                         .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))

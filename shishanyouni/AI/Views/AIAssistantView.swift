@@ -8,6 +8,7 @@ struct AIAssistantView: View
     @StateObject private var vm = AIAssistantViewModel()
     @State private var tab: AITab = .gpa
     @State private var showAPIKeySheet = false
+    @State private var showDataPrivacySheet = false
 
     enum AITab: String, CaseIterable, Identifiable
     {
@@ -34,12 +35,28 @@ struct AIAssistantView: View
         {
             AIAPIKeySheet()
         }
+        .sheet(isPresented: $vm.isConsentSheetPresented)
+        {
+            AIDataConsentSheet(
+                isConsentRequest: true,
+                onAgree: { vm.agreeToDataSharing(account: user.account.school_id) },
+                onCancel: { vm.declineDataSharing() }
+            )
+        }
+        .sheet(isPresented: $showDataPrivacySheet)
+        {
+            AIDataConsentSheet()
+        }
         .onReceive(user.$academic)
         { academic in
             vm.refreshData(grades: academic.filtered(to: user.account.studyPeriod).courseGrades)
         }
         .onChange(of: user.account.studyPeriod) { _, _ in
             vm.refreshData(grades: user.visibleAcademic.courseGrades)
+        }
+        .onDisappear
+        {
+            vm.cancelAll()
         }
     }
 
@@ -59,6 +76,18 @@ struct AIAssistantView: View
             }
 
             Spacer()
+
+            Button
+            {
+                showDataPrivacySheet = true
+            } label:
+            {
+                Image(systemName: "lock.shield")
+                    .font(.system(size: 14, weight: .semibold))
+            }
+            .nativeGlassButtonStyle()
+            .tint(.secondary)
+            .accessibilityLabel("数据范围与隐私")
 
             Button
             {
@@ -110,10 +139,11 @@ struct AIAssistantView: View
             missingHint: "暂未找到缓存成绩。请先到首页「成绩查询」中查询成绩，再回来使用绩点分析。",
             isLoading: vm.isGPALoading,
             result: vm.gpaResult,
+            errorMessage: vm.gpaError,
             actionTitle: "开始绩点分析"
         )
         {
-            Task { await vm.analyzeGPA(username: user.account.school_id) }
+            vm.startGPAAnalysis(account: user.account.school_id)
         }
     }
 
@@ -125,15 +155,16 @@ struct AIAssistantView: View
             missingHint: "暂未找到课表数据。请先到「课表」页获取课程，再回来使用课程分析。",
             isLoading: vm.isCourseLoading,
             result: vm.courseResult,
+            errorMessage: vm.courseError,
             actionTitle: "开始课程分析"
         )
         {
-            Task { await vm.analyzeCourses(username: user.account.school_id) }
+            vm.startCourseAnalysis(account: user.account.school_id)
         }
     }
 
     private var chatView: some View
     {
-        AIChatView(vm: vm)
+        AIChatView(vm: vm, account: user.account.school_id)
     }
 }

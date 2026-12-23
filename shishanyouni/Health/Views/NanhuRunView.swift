@@ -7,6 +7,8 @@ struct NanhuRunView: View
     @State private var isLoading = false
     @State private var querySource: NanhuRunQuerySource = .cas
     @State private var hasLoadedScores = false
+    @State private var fetchTask: Task<Void, Never>?
+    @State private var loadedQueryKey: String?
 
     // 弹窗状态
     @State private var showAlert = false
@@ -21,6 +23,11 @@ struct NanhuRunView: View
 
     @StateObject private var backendMFA = ShishanyouniMFAPresenter()
     private let runQuery = GymCloudAPI()
+
+    private var currentQueryKey: String
+    {
+        "\(user.account.school_id)|\(querySource.rawValue)"
+    }
 
     var body: some View
     {
@@ -97,7 +104,7 @@ struct NanhuRunView: View
         .navigationBarTitleDisplayMode(.automatic)
         .onAppear
         {
-            fetchData()
+            fetchDataIfNeeded()
         }
         .alert(isPresented: $showAlert)
         {
@@ -109,7 +116,13 @@ struct NanhuRunView: View
             )
         }
         .shishanyouniMFA(backendMFA)
-        .onDisappear { resolveMFACode(nil) }
+        .onDisappear
+        {
+            resolveMFACode(nil)
+            fetchTask?.cancel()
+            fetchTask = nil
+            isLoading = false
+        }
         .sheet(isPresented: $showMFASheet) {
             MFACodeInputSheet(
                 maskedPhone: mfaMaskedPhone,
@@ -119,6 +132,13 @@ struct NanhuRunView: View
                 onConfirm: { resolveMFACode(mfaCode.trimmingCharacters(in: .whitespacesAndNewlines)) }
             )
         }
+    }
+
+    /// 同一「账号 + 数据源」已加载过就不再因 onAppear 重复查询。
+    private func fetchDataIfNeeded()
+    {
+        guard loadedQueryKey != currentQueryKey else { return }
+        fetchData()
     }
 
     private func fetchData()
@@ -135,9 +155,11 @@ struct NanhuRunView: View
 
         let account = user.account.school_id
         let source = querySource
+        let key = "\(account)|\(source.rawValue)"
         isLoading = true
         errorRetryAction = nil
-        Task
+        fetchTask?.cancel()
+        fetchTask = Task
         {
             do
             {
@@ -161,23 +183,32 @@ struct NanhuRunView: View
                     )
                 }
 
+                try Task.checkCancellation()
+                let cancelled = Task.isCancelled
                 await MainActor.run
                 {
+                    guard !cancelled else { self.isLoading = false; return }
                     guard user.account.school_id == account, querySource == source else { self.isLoading = false; return }
                     self.runScores = scores
                     self.hasLoadedScores = true
+                    self.loadedQueryKey = key
                     self.isLoading = false
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
                 }
             }
             catch
             {
+                let cancelled = Task.isCancelled || error is CancellationError
                 await MainActor.run
                 {
                     self.isLoading = false
-                    guard user.account.school_id == account, !(error is CancellationError) else { return }
+                    guard !cancelled, user.account.school_id == account, querySource == source else { return }
                     self.alertTitle = "获取失败"
-                    if(user.account.school_id.isEmpty && user.account.plainPassword.isEmpty)
+                    if user.account.requiresPasswordReentry
+                    {
+                        self.alertMessage = Account.passwordReentryGuidance
+                    }
+                    else if user.account.school_id.isEmpty
                     {
                         self.alertMessage = "好像忘记了登录，请先去登录吧！"
                     }

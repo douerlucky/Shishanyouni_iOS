@@ -50,20 +50,40 @@ enum AIKeyStore
         !apiKey.isEmpty
     }
 
-    static func saveAPIKey(_ key: String)
+    /// 保存 API Key：先尝试更新已有条目，不存在时才新增；绝不先删旧值。
+    /// 返回 OSStatus，调用方必须检查是否 `errSecSuccess` 并提示用户。
+    @discardableResult
+    static func saveAPIKey(_ key: String) -> OSStatus
     {
-        deleteAPIKey()
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let data = trimmed.data(using: .utf8) else { return }
+        guard !trimmed.isEmpty, let data = trimmed.data(using: .utf8) else { return errSecParam }
 
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrAccount as String: keychainAccount,
             kSecAttrService as String: keychainService,
+        ]
+        let attributes: [String: Any] = [
             kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
         ]
-        SecItemAdd(query as CFDictionary, nil)
+
+        let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if updateStatus == errSecSuccess { return errSecSuccess }
+        guard updateStatus == errSecItemNotFound else { return updateStatus }
+
+        var addQuery = query
+        addQuery[kSecValueData as String] = data
+        addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        return SecItemAdd(addQuery as CFDictionary, nil)
+    }
+
+    /// 把 Keychain 的 OSStatus 转成用户能看懂的失败提示；成功时返回 nil。
+    static func saveFailureMessage(for status: OSStatus) -> String?
+    {
+        guard status != errSecSuccess else { return nil }
+        let detail = SecCopyErrorMessageString(status, nil) as String? ?? "OSStatus \(status)"
+        return "保存失败：钥匙串写入失败（\(detail)）。请解锁设备后重试。"
     }
 
     static func deleteAPIKey()
@@ -98,14 +118,13 @@ enum AIKeyStore
         AIAPI.modelConfig(for: selectedModelID) ?? AIAPI.availableModels.first
     }
 
-    static func testConnection() async -> String?
+    /// 用传入的 key / 模型测试连接，不读写全局配置。
+    /// 「测试连接」不能覆盖已经保存的 Key 或模型，只有点「保存」才落盘。
+    static func testConnection(apiKey: String, modelId: String) async -> String?
     {
-        let key = apiKey
-        let model = selectedModel
-        guard !key.isEmpty, let model else
-        {
-            return "请先填写 API Key"
-        }
+        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return "请先填写 API Key" }
+        guard let model = AIAPI.modelConfig(for: modelId) else { return "无效的模型配置" }
 
         do
         {

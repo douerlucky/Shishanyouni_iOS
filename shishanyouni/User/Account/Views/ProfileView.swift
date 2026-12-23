@@ -8,8 +8,9 @@ struct ProfileView: View
     @EnvironmentObject var iapStore: IAPStore
     @Environment(\.colorStyle) private var colorStyle
     @State private var navigateToSubscription = false
-    @State private var showWhatsNew = false
+    @State private var whatsNewRelease: WhatsNewRelease?
     @State private var backgroundImage: UIImage?
+    @State private var backgroundLoadTask: Task<Void, Never>?
     @AppStorage(PreferenceKey.showCampusPassFeatures) private var showCampusPassFeatures = true
     @AppStorage(PreferenceKey.showCampusPassCard) private var showCampusPassCard = true
     @AppStorage(PreferenceKey.scheduleBackgroundImageFilename) private var backgroundImageFilename = ""
@@ -155,7 +156,7 @@ struct ProfileView: View
             {
                 Button
                 {
-                    showWhatsNew = true
+                    whatsNewRelease = WhatsNewCatalog.releaseForDisplay(version: AppVersion.version)
                 } label: {
                     HStack(spacing: 15)
                     {
@@ -290,11 +291,12 @@ struct ProfileView: View
         {
             SubscriptionView()
         }
-        .sheet(isPresented: $showWhatsNew)
+        .sheet(item: $whatsNewRelease)
         {
-            WhatsNewView
+            release in
+            WhatsNewView(release: release)
             {
-                showWhatsNew = false
+                whatsNewRelease = nil
             }
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
@@ -307,11 +309,34 @@ struct ProfileView: View
         {
             loadProfileBackgroundImage()
         }
+        .onChange(of: profileBackgroundEnabled)
+        { _, _ in
+            loadProfileBackgroundImage()
+        }
+        .onDisappear
+        {
+            backgroundLoadTask?.cancel()
+        }
     }
 
     private func loadProfileBackgroundImage()
     {
-        backgroundImage = BackgroundImageStore.loadImage(named: backgroundImageFilename)
+        backgroundLoadTask?.cancel()
+        guard profileBackgroundEnabled, !backgroundImageFilename.isEmpty else
+        {
+            backgroundImage = nil
+            return
+        }
+        let filename = backgroundImageFilename
+        backgroundLoadTask = Task
+        {
+            let image = await BackgroundImageStore.loadImageAsync(
+                named: filename,
+                maxPixelSize: BackgroundImageStore.screenPixelSize
+            )
+            guard !Task.isCancelled, filename == backgroundImageFilename, profileBackgroundEnabled else { return }
+            backgroundImage = image
+        }
     }
 }
 

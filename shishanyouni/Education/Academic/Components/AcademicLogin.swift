@@ -10,11 +10,16 @@ final class AcademicLogin: ObservableObject
     private(set) var maskedPhone = ""
     private var continuation: CheckedContinuation<String?, Never>?
 
-    func login(_ kind: AcademicQueryKind, username: String, password: String) async throws -> String
+    /// `requiresPasswordReentry` 由调用方按账号状态传入：已绑定但本次启动没有学校密码时，
+    /// 不再误导为「请先绑定统一身份认证账号」。
+    func login(_ kind: AcademicQueryKind, username: String, password: String,
+               requiresPasswordReentry: Bool = false) async throws -> String
     {
         try Task.checkCancellation()
         guard !password.isEmpty else {
-            throw ShishanyouniV3Error.business("请先绑定\(SchoolServiceName.unifiedIdentity)账号。")
+            throw ShishanyouniV3Error.business(requiresPasswordReentry
+                ? Account.passwordReentryGuidance
+                : "请先绑定\(SchoolServiceName.unifiedIdentity)账号。")
         }
         let api = kind == .exam
             ? SchoolAcademicAPI()

@@ -72,22 +72,44 @@ enum LeaveDateFormat
 {
     static let schoolTimeZone = Calendar.school.timeZone
 
-    static func string(from date: Date) -> String
-    {
+    private static let displayFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = schoolTimeZone
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        return formatter.string(from: date)
-    }
+        return formatter
+    }()
 
-    static func ruleDate(_ value: String, endOfDay: Bool) -> Date?
-    {
+    private static let shortFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = schoolTimeZone
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        return formatter
+    }()
+
+    private static let dateOnlyFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = schoolTimeZone
         formatter.isLenient = false
-        formatter.dateFormat = value.count > 10 ? "yyyy-MM-dd HH:mm:ss" : "yyyy-MM-dd"
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    static func string(from date: Date) -> String
+    {
+        displayFormatter.string(from: date)
+    }
+
+    static func shortString(from date: Date) -> String
+    {
+        shortFormatter.string(from: date)
+    }
+
+    static func ruleDate(_ value: String, endOfDay: Bool) -> Date?
+    {
+        let formatter = value.count > 10 ? displayFormatter : dateOnlyFormatter
         guard let date = formatter.date(from: value) else { return nil }
         guard endOfDay && value.count == 10 else { return date }
         var calendar = Calendar(identifier: .gregorian)

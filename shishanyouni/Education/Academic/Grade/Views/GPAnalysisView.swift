@@ -6,6 +6,9 @@ import Charts
 struct GPAnalysisView: View
 {
     let sections: [AcademicSection]
+    /// 当前学期筛选范围：分析页显式展示，避免把单学期/搜索子集误读成总绩点。
+    let scope: AcademicScope
+    let totalCourseCount: Int?
     @EnvironmentObject var iapStore: IAPStore
     @AppStorage(PreferenceKey.showCampusPassFeatures) private var showCampusPassFeatures = true
 
@@ -27,7 +30,7 @@ struct GPAnalysisView: View
                 }
                 else
                 {
-                    GradeAnalysisContent(vm: vm)
+                    GradeAnalysisContent(vm: vm, scope: scope, totalCourseCount: totalCourseCount)
                 }
             }
         }
@@ -42,6 +45,8 @@ private struct GradeAnalysisContent: View
 {
     @Environment(\.colorStyle) private var colorStyle
     let vm: GPAnalysisViewModel
+    let scope: AcademicScope
+    let totalCourseCount: Int?
 
     var body: some View
     {
@@ -49,10 +54,17 @@ private struct GradeAnalysisContent: View
         {
             VStack(spacing: 16)
             {
-                Text("仅统计当前范围内勾选的校内课程。")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal)
+                VStack(spacing: 4)
+                {
+                    Label(scope.caption, systemImage: "line.3.horizontal.decrease.circle")
+                        .font(.subheadline.weight(.semibold))
+                    Text("仅统计当前范围内已勾选的校内课程；列表搜索词不影响统计范围。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.horizontal)
+                .accessibilityElement(children: .combine)
                 overallSummaryCard
                 gpaTrendChart
                 creditPerSemesterChart
@@ -70,10 +82,10 @@ private struct GradeAnalysisContent: View
         {
             VStack(spacing: 4)
             {
-                Text(String(format: "%.2f", vm.overall.gpa))
+                Text(vm.overall.gpaText)
                     .font(.system(size: 36, weight: .bold, design: .rounded))
-                    .foregroundColor(summaryGpaColor(vm.overall.gpa))
-                Text("总绩点")
+                    .foregroundColor(vm.overall.hasGPA ? summaryGpaColor(vm.overall.gpa) : .secondary)
+                Text("平均学分绩点")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
@@ -86,7 +98,7 @@ private struct GradeAnalysisContent: View
                 Text(String(format: "%.1f", vm.overall.totalCredits))
                     .font(.system(size: 28, weight: .bold, design: .rounded))
                     .foregroundColor(.blue)
-                Text("总学分")
+                Text("已计入学分")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
@@ -96,10 +108,10 @@ private struct GradeAnalysisContent: View
 
             VStack(spacing: 4)
             {
-                Text("\(vm.overall.courseCount)")
+                Text(vm.overall.includedCourseText(total: totalCourseCount ?? vm.overall.courseCount))
                     .font(.system(size: 28, weight: .bold, design: .rounded))
                     .foregroundColor(.orange)
-                Text("总课程")
+                Text("已计入课程")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }

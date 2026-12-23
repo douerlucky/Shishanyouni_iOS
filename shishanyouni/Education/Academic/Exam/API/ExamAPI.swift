@@ -27,7 +27,7 @@ struct ExamAPI
             ("queryModel.currentPage", "1"),
         ])
 
-        let (data, responseInfo) = try await NetworkService.perform(request: request)
+        let (data, responseInfo) = try await NetworkService.perform(request: request, retryPolicy: .readOnly)
         guard let http = responseInfo as? HTTPURLResponse else { throw ExamQueryError.invalidResponse }
         guard (200..<300).contains(http.statusCode) else { throw ExamQueryError.httpStatus(http.statusCode) }
         let response = try JSONDecoder().decode(DirectExamResponse.self, from: data)

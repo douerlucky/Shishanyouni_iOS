@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import ImageIO
 import UIKit
 
 /// App 内自定义背景图的唯一存储入口。
@@ -14,6 +15,57 @@ enum BackgroundImageStore
 {
     private static let filenamePrefix = "schedule_background_"
     private static let jpegCompressionQuality: CGFloat = 0.8
+    private static let imageCache = NSCache<NSString, UIImage>()
+
+    /// 主屏最长边的像素尺寸，用于把整屏背景下采样到显示所需大小（AC-13）。
+    static var screenPixelSize: CGFloat
+    {
+        let bounds = UIScreen.main.bounds
+        return max(bounds.width, bounds.height) * UIScreen.main.scale
+    }
+
+    /// 后台解码 + 下采样 + 内存缓存，供首页 / 「我的」等整屏背景使用。
+    /// 不在主线程做磁盘 I/O 或整图解码；缓存 key 含 filename 与像素上限。
+    static func loadImageAsync(named filename: String, maxPixelSize: CGFloat) async -> UIImage?
+    {
+        guard !filename.isEmpty else { return nil }
+        let key = cacheKey(filename: filename, maxPixelSize: maxPixelSize)
+        if let cached = imageCache.object(forKey: key as NSString) { return cached }
+
+        let image = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            guard let source = firstImageSource(for: filename) else { return nil }
+            return downsampledImage(from: source, maxPixelSize: maxPixelSize)
+        }.value
+
+        if let image { imageCache.setObject(image, forKey: key as NSString) }
+        return image
+    }
+
+    private static func cacheKey(filename: String, maxPixelSize: CGFloat) -> String
+    {
+        "\(filename)@\(Int(maxPixelSize.rounded()))"
+    }
+
+    private static func firstImageSource(for filename: String) -> CGImageSource?
+    {
+        for url in candidateURLs(for: filename)
+        {
+            if let source = CGImageSourceCreateWithURL(url as CFURL, nil) { return source }
+        }
+        return nil
+    }
+
+    private static func downsampledImage(from source: CGImageSource, maxPixelSize: CGFloat) -> UIImage?
+    {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(maxPixelSize, 1),
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: cgImage)
+    }
 
     /// 按顺序从主 App 的 Documents 和 App Group 读取图片。
     ///
@@ -63,6 +115,7 @@ enum BackgroundImageStore
             removeImage(named: previousFilename)
         }
 
+        imageCache.removeAllObjects()
         return filename
     }
 
@@ -75,6 +128,7 @@ enum BackgroundImageStore
         {
             try? FileManager.default.removeItem(at: url)
         }
+        imageCache.removeAllObjects()
     }
 
     private static var documentsURL: URL

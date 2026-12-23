@@ -120,11 +120,15 @@ struct LoginView: View
                 .padding(.horizontal, 20)
                 .disabled(isLoading)
 
-                Toggle("记住密码", isOn: $rememberPassword)
-                    .frame(width: 150)
-                    .padding(.top, 8)
-                
-
+                VStack(spacing: 4)
+                {
+                    Toggle("记住密码", isOn: rememberPasswordBinding)
+                    Text("关闭后会立即删除已保存的密码，重启后需要重新输入。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.top, 8)
 
                 AcceptButton("绑定")
                 {
@@ -148,17 +152,6 @@ struct LoginView: View
                         Task
                         {
                             defer { isLoading = false }
-                            if bindingSource == .cas, TestAccount.matches(username: username, password: password)
-                            {
-                                if !user.account.school_id.isEmpty, user.account.school_id != username
-                                {
-                                    _ = await ShishanyouniV3Session.shared.signOut(username: user.account.school_id)
-                                    user.account.nickname = ""
-                                }
-                                completeTestAccountBinding()
-                                return
-                            }
-
                             let selectedSource = bindingSource
                             let schoolPassword = encryptSchoolPassword(password: password)
                             let shishanyouniPassword = encryptShishanyouniPassword(password: password)
@@ -207,8 +200,12 @@ struct LoginView: View
                                 {
                                     if user.account.school_id != username
                                     {
-                                        // 首次绑定时保留游客自己设置的昵称；切换账号仍清除旧账号昵称。
-                                        if !user.account.school_id.isEmpty { user.account.nickname = "" }
+                                        // 首次绑定时保留游客自己设置的昵称；切换账号仍清除旧账号昵称与头像。
+                                        if !user.account.school_id.isEmpty
+                                        {
+                                            user.account.nickname = ""
+                                            user.account.clearProfileAvatar()
+                                        }
                                         user.account.updateBindingStatus(casBound: false, shishanyouniBound: false)
                                     }
                                     user.account.school_id = username
@@ -231,9 +228,10 @@ struct LoginView: View
                                     }
                                 }
 
+                                var passwordSaveFailed = false
                                 if isBound
                                 {
-                                    user.account.save(rememberPassword: rememberPassword)
+                                    passwordSaveFailed = !user.account.save(rememberPassword: rememberPassword)
                                 }
 
                                 let alert = buildSingleBindingAlert(
@@ -242,8 +240,16 @@ struct LoginView: View
                                     message: bindingResult.1
                                 )
 
-                                self.alertTitle = alert.0
-                                self.alertMessage = alert.1
+                                if passwordSaveFailed
+                                {
+                                    self.alertTitle = "绑定成功，但密码未保存"
+                                    self.alertMessage = alert.1 + "\n" + (user.account.credentialSaveError ?? "密码未能保存到系统钥匙串，请解锁设备后重试。")
+                                }
+                                else
+                                {
+                                    self.alertTitle = alert.0
+                                    self.alertMessage = alert.1
+                                }
                                 self.showAlert = true
 
                                 if isBound
@@ -288,6 +294,7 @@ struct LoginView: View
                                 await user.account.clear()
                                 username = ""
                                 password = ""
+                                rememberPassword = true
                             }
                         }
                         Button("取消", role: .cancel) { }
@@ -322,11 +329,11 @@ struct LoginView: View
         .onAppear
         {
             // 自动填充保存的学号和密码
+            rememberPassword = user.account.remembersPassword
             if !user.account.school_id.isEmpty
             {
                 username = user.account.school_id
                 password = user.account.plainPassword
-                rememberPassword = user.account.remembersPassword
             }
         }
         .alert(alertTitle, isPresented: $showAlert)
@@ -399,19 +406,6 @@ extension LoginView {
         }
     }
 
-    @MainActor
-    private func completeTestAccountBinding()
-    {
-        TestAccount.apply(to: user.account)
-
-        user.account.save(rememberPassword: rememberPassword)
-        let alert = buildSingleBindingAlert(source: .cas, isBound: true, message: nil)
-        alertTitle = alert.0
-        alertMessage = alert.1
-        showAlert = true
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-    }
-
     private func performCASBinding(username: String, encryptedPassword: String) async -> (Bool, String?) {
         do
         {
@@ -478,6 +472,26 @@ extension LoginView {
         showMFASheet = false
         mfaContinuation?.resume(returning: code)
         mfaContinuation = nil
+    }
+}
+
+extension LoginView
+{
+    /// AC-5：开关直接写 Account 的记住密码状态，已登录时立即删除 / 补写 Keychain。
+    private var rememberPasswordBinding: Binding<Bool>
+    {
+        Binding(
+            get: { rememberPassword },
+            set: { newValue in
+                rememberPassword = newValue
+                if !user.account.setRemembersPassword(newValue), let error = user.account.credentialSaveError
+                {
+                    alertTitle = "记住密码未生效"
+                    alertMessage = error
+                    showAlert = true
+                }
+            }
+        )
     }
 }
 

@@ -7,6 +7,7 @@ import UIKit
 /// 滚动由首页的外层叠层 ScrollView 负责，避免同一页面嵌套纵向滚动。
 struct AllFunctionView: View
 {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// 全量功能目录；游客模式下会由 HomeView 预先过滤掉需要登录的入口。
     let features: [HomeFeatureItem]
     /// 首页常用入口的选择与排序状态，不在本 View 中重复保存一份。
@@ -15,6 +16,8 @@ struct AllFunctionView: View
     @Binding var isEditing: Bool
     /// 点击目录卡片后的路由回调；真正的导航状态仍由 HomeView 管理。
     let onSelect: (HomeFeatureItem) -> Void
+    /// 「收起全部功能」按钮：把叠层状态交回 HomeView（AC-4 的 VoiceOver 出口）。
+    let onClose: () -> Void
 
 
     /// 分类只保存稳定的功能 key；标题、图标和 action 仍由 HomeView.allFeatures 统一提供。
@@ -58,15 +61,31 @@ struct AllFunctionView: View
     {
         VStack(alignment: .leading, spacing: 18)
         {
-            Text("全部功能")
-                .font(.system(size: 28, weight: .bold, design: .rounded))
-                .padding(.horizontal, 20)
-                .appTextOpacity()
+            HStack(alignment: .firstTextBaseline)
+            {
+                Text("全部功能")
+                    .font(.system(.title, design: .rounded, weight: .bold))
+                    .appTextOpacity()
+
+                Spacer()
+
+                Button
+                {
+                    onClose()
+                } label: {
+                    Label("收起", systemImage: "chevron.down")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .accessibilityLabel("收起全部功能")
+                .accessibilityHint("返回常用功能")
+                .accessibilityIdentifier("allFunctionsCloseButton")
+            }
+            .padding(.horizontal, 20)
 
             VStack(alignment: .leading, spacing: 10)
             {
                 Text("编辑后长按图标可在分类内拖动排序，点击加号可添加到主页；顺序会自动保存。")
-                    .font(.system(size: 14))
+                    .font(.subheadline)
                     .foregroundColor(.secondary)
             }
             .padding(.horizontal, 20)
@@ -78,7 +97,7 @@ struct AllFunctionView: View
                 VStack(alignment: .leading, spacing: 12)
                 {
                     Text(section.title)
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .font(.system(.title3, design: .rounded, weight: .bold))
                         .padding(.horizontal, 20)
                         .appTextOpacity()
 
@@ -91,7 +110,7 @@ struct AllFunctionView: View
                         onStartEditing: { isEditing = true },
                         onReorder: homeLayer.updateCatalogOrder
                     )
-                    .frame(height: HomeFeatureGridView.height(for: section.features.count))
+                    .frame(height: HomeFeatureGridView.height(for: section.features.count, dynamicTypeSize: dynamicTypeSize))
                     .padding(.horizontal, 20)
                 }
             }

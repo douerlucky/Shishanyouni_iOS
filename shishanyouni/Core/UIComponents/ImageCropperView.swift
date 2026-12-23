@@ -15,9 +15,6 @@ struct ImageCropperView: View {
 
     @Environment(\.dismiss) var dismiss
 
-    /// 裁剪框目标比例：9:19.5（iPhone 竖屏标准）
-    private let targetRatio: CGFloat = 9.0 / 19.5
-
     @State private var offset: CGSize = .zero
     @State private var lastOffset: CGSize = .zero
     
@@ -60,8 +57,9 @@ struct ImageCropperView: View {
             GeometryReader { geo in
                 let sw = geo.size.width
                 let sh = geo.size.height
-                let cropW = sw - 40
-                let cropH = cropW / targetRatio
+                let cropRect = ImageCropGeometry.cropRect(for: geo.size)
+                let cropW = cropRect.width
+                let cropH = cropRect.height
 
                 ZStack {
                     // 图片层
@@ -128,7 +126,7 @@ struct ImageCropperView: View {
                                     scale = lastScale * val
                                 }
                                 .onEnded { _ in
-                                    let minS = getMinScale(sw: sw, sh: sh, cropW: cropW, cropH: cropH)
+                                    let minS = getMinScale(sw: sw, sh: sh)
                                     let maxS: CGFloat = 5.0
                                     
                                     withAnimation(.spring(response: 0.35, dampingFraction: 0.65)) {
@@ -150,6 +148,24 @@ struct ImageCropperView: View {
                         )
                 }
                 .onAppear { screenSize = geo.size }
+                .onChange(of: geo.size)
+                { _, size in
+                    // 旋转 / 分屏后同步裁剪坐标，并重新夹紧缩放与偏移（CQ-2）。
+                    screenSize = size
+                    let minScale = ImageCropGeometry.minScale(imageSize: normalizedImage.size, screenSize: size)
+                    if scale < minScale
+                    {
+                        scale = minScale
+                        lastScale = scale
+                    }
+                    offset = ImageCropGeometry.clampedOffset(
+                        offset,
+                        imageSize: normalizedImage.size,
+                        screenSize: size,
+                        currentScale: scale
+                    )
+                    lastOffset = offset
+                }
             }
             .ignoresSafeArea()
             
@@ -168,13 +184,7 @@ struct ImageCropperView: View {
     // MARK: - 执行裁剪
 
     private func cropAndDismiss() {
-        let sw = screenSize.width
-        let cropW = sw - 40
-        let cropH = cropW / targetRatio
-        if let cropped = cropImage(
-            screenSize: screenSize,
-            cropSize: CGSize(width: cropW, height: cropH)
-        ) {
+        if let cropped = cropImage(screenSize: screenSize) {
             onCrop(cropped)
         }
         dismiss()
@@ -182,30 +192,8 @@ struct ImageCropperView: View {
 
     // MARK: - 边界与缩放计算
 
-    private func getFillScale(sw: CGFloat, sh: CGFloat) -> CGFloat {
-        max(sw / normalizedImage.size.width, sh / normalizedImage.size.height)
-    }
-
-    /// 保证图片缩小到极限时，依然能盖住中间的裁剪框
-    private func getMinScale(sw: CGFloat, sh: CGFloat, cropW: CGFloat, cropH: CGFloat) -> CGFloat {
-        let fillScale = getFillScale(sw: sw, sh: sh)
-        let baseW = normalizedImage.size.width * fillScale
-        let baseH = normalizedImage.size.height * fillScale
-        return max(cropW / baseW, cropH / baseH)
-    }
-
-    private func maxOffset(
-        screenW: CGFloat, screenH: CGFloat,
-        cropW: CGFloat, cropH: CGFloat,
-        currentScale: CGFloat
-    ) -> CGSize {
-        let fillScale = getFillScale(sw: screenW, sh: screenH)
-        let renderedW = normalizedImage.size.width  * fillScale * currentScale
-        let renderedH = normalizedImage.size.height * fillScale * currentScale
-        return CGSize(
-            width:  max(0, (renderedW - cropW) / 2),
-            height: max(0, (renderedH - cropH) / 2)
-        )
+    private func getMinScale(sw: CGFloat, sh: CGFloat) -> CGFloat {
+        ImageCropGeometry.minScale(imageSize: normalizedImage.size, screenSize: CGSize(width: sw, height: sh))
     }
 
     private func clampedOffset(
@@ -214,10 +202,11 @@ struct ImageCropperView: View {
         cropW: CGFloat, cropH: CGFloat,
         currentScale: CGFloat
     ) -> CGSize {
-        let lim = maxOffset(screenW: screenW, screenH: screenH, cropW: cropW, cropH: cropH, currentScale: currentScale)
-        return CGSize(
-            width:  min(lim.width,  max(-lim.width,  o.width)),
-            height: min(lim.height, max(-lim.height, o.height))
+        ImageCropGeometry.clampedOffset(
+            o,
+            imageSize: normalizedImage.size,
+            screenSize: CGSize(width: screenW, height: screenH),
+            currentScale: currentScale
         )
     }
 
@@ -227,49 +216,140 @@ struct ImageCropperView: View {
         cropW: CGFloat, cropH: CGFloat,
         currentScale: CGFloat
     ) -> CGSize {
-        let lim = maxOffset(screenW: screenW, screenH: screenH, cropW: cropW, cropH: cropH, currentScale: currentScale)
-        func resist(_ v: CGFloat, limit: CGFloat) -> CGFloat {
-            if v >  limit { return  limit + (v - limit) * 0.25 }
-            if v < -limit { return -limit + (v + limit) * 0.25 }
-            return v
-        }
-        return CGSize(
-            width:  resist(o.width,  limit: lim.width),
-            height: resist(o.height, limit: lim.height)
+        ImageCropGeometry.resistedOffset(
+            o,
+            imageSize: normalizedImage.size,
+            screenSize: CGSize(width: screenW, height: screenH),
+            currentScale: currentScale
         )
     }
 
     // MARK: - 裁图核心算法
 
-    private func cropImage(screenSize: CGSize, cropSize: CGSize) -> UIImage? {
-        let imgSize = normalizedImage.size
-        let sw = screenSize.width
-        let sh = screenSize.height
-
-        let fillScale = getFillScale(sw: sw, sh: sh)
-        let renderedW = imgSize.width  * fillScale * scale
-        let renderedH = imgSize.height * fillScale * scale
-
-        // 图片左上角在屏幕坐标中的位置（含缩放与偏移）
-        let imgLeft = (sw - renderedW) / 2 + offset.width
-        let imgTop  = (sh - renderedH) / 2 + offset.height
-
-        // 裁剪框左上角在屏幕坐标中的位置（居中）
-        let cropLeft = (sw - cropSize.width)  / 2
-        let cropTop  = (sh - cropSize.height) / 2
-
-        // 换算为原始图片像素坐标
-        let toPixel = imgSize.width / renderedW
+    private func cropImage(screenSize: CGSize) -> UIImage? {
         let s = normalizedImage.scale
-        let rect = CGRect(
-            x:      (cropLeft - imgLeft) * toPixel * s,
-            y:      (cropTop  - imgTop)  * toPixel * s,
-            width:  cropSize.width  * toPixel * s,
-            height: cropSize.height * toPixel * s
+        let rect = ImageCropGeometry.cropRectInImagePixels(
+            imageSize: normalizedImage.size,
+            screenSize: screenSize,
+            scale: scale,
+            offset: offset,
+            imageScale: s
         )
-
         guard let cgImg = normalizedImage.cgImage?.cropping(to: rect) else { return nil }
         return UIImage(cgImage: cgImg, scale: s, orientation: .up) // 图像已被 normalized
+    }
+}
+
+// MARK: - 裁剪几何（可单测的纯函数）
+
+/// 背景裁剪的几何换算。裁剪框按 `min(可用宽, 可用高 × 比例)` 适配，
+/// iPad 宽屏 / 横屏 / 分屏时都不会超出屏幕（CQ-2）。
+enum ImageCropGeometry
+{
+    /// 裁剪框目标比例：9:19.5（iPhone 竖屏标准）。
+    static let targetRatio: CGFloat = 9.0 / 19.5
+    /// 裁剪框与屏幕边缘的最小留白（每边 20pt）。
+    static let edgeMargin: CGFloat = 20
+
+    /// 居中、始终落在 `screenSize` 内的裁剪框。
+    static func cropRect(for screenSize: CGSize) -> CGRect
+    {
+        let usableWidth = max(screenSize.width - edgeMargin * 2, 0)
+        let usableHeight = max(screenSize.height - edgeMargin * 2, 0)
+        let width = min(usableWidth, usableHeight * targetRatio)
+        let height = width / targetRatio
+        return CGRect(
+            x: (screenSize.width - width) / 2,
+            y: (screenSize.height - height) / 2,
+            width: width,
+            height: height
+        )
+    }
+
+    /// `.scaledToFill()` 把图片铺满屏幕时的基础缩放。
+    static func fillScale(imageSize: CGSize, screenSize: CGSize) -> CGFloat
+    {
+        max(screenSize.width / max(imageSize.width, 1), screenSize.height / max(imageSize.height, 1))
+    }
+
+    /// 保证图片缩小到极限时，依然能盖住中间的裁剪框。
+    static func minScale(imageSize: CGSize, screenSize: CGSize) -> CGFloat
+    {
+        let crop = cropRect(for: screenSize)
+        let fill = fillScale(imageSize: imageSize, screenSize: screenSize)
+        let baseWidth = imageSize.width * fill
+        let baseHeight = imageSize.height * fill
+        return max(crop.width / max(baseWidth, 1), crop.height / max(baseHeight, 1))
+    }
+
+    static func maxOffset(imageSize: CGSize, screenSize: CGSize, currentScale: CGFloat) -> CGSize
+    {
+        let crop = cropRect(for: screenSize)
+        let fill = fillScale(imageSize: imageSize, screenSize: screenSize)
+        let renderedWidth = imageSize.width * fill * currentScale
+        let renderedHeight = imageSize.height * fill * currentScale
+        return CGSize(
+            width: max(0, (renderedWidth - crop.width) / 2),
+            height: max(0, (renderedHeight - crop.height) / 2)
+        )
+    }
+
+    static func clampedOffset(
+        _ offset: CGSize,
+        imageSize: CGSize,
+        screenSize: CGSize,
+        currentScale: CGFloat
+    ) -> CGSize
+    {
+        let limit = maxOffset(imageSize: imageSize, screenSize: screenSize, currentScale: currentScale)
+        return CGSize(
+            width: min(limit.width, max(-limit.width, offset.width)),
+            height: min(limit.height, max(-limit.height, offset.height))
+        )
+    }
+
+    static func resistedOffset(
+        _ offset: CGSize,
+        imageSize: CGSize,
+        screenSize: CGSize,
+        currentScale: CGFloat
+    ) -> CGSize
+    {
+        let limit = maxOffset(imageSize: imageSize, screenSize: screenSize, currentScale: currentScale)
+        func resist(_ value: CGFloat, limit: CGFloat) -> CGFloat
+        {
+            if value > limit { return limit + (value - limit) * 0.25 }
+            if value < -limit { return -limit + (value + limit) * 0.25 }
+            return value
+        }
+        return CGSize(
+            width: resist(offset.width, limit: limit.width),
+            height: resist(offset.height, limit: limit.height)
+        )
+    }
+
+    /// 把屏幕坐标中的裁剪框换算为原图像素坐标。
+    static func cropRectInImagePixels(
+        imageSize: CGSize,
+        screenSize: CGSize,
+        scale: CGFloat,
+        offset: CGSize,
+        imageScale: CGFloat = 1
+    ) -> CGRect
+    {
+        let crop = cropRect(for: screenSize)
+        let fill = fillScale(imageSize: imageSize, screenSize: screenSize)
+        let renderedWidth = imageSize.width * fill * scale
+        let renderedHeight = imageSize.height * fill * scale
+        let imageLeft = (screenSize.width - renderedWidth) / 2 + offset.width
+        let imageTop = (screenSize.height - renderedHeight) / 2 + offset.height
+        let toPixel = imageSize.width / max(renderedWidth, 1)
+        return CGRect(
+            x: (crop.minX - imageLeft) * toPixel * imageScale,
+            y: (crop.minY - imageTop) * toPixel * imageScale,
+            width: crop.width * toPixel * imageScale,
+            height: crop.height * toPixel * imageScale
+        )
     }
 }
 

@@ -14,6 +14,9 @@ final class HomeStackController: UIViewController, UIGestureRecognizerDelegate
     weak var catalogScrollView: UIScrollView?
 
     var onProgressChanged: ((CGFloat) -> Void)?
+    /// 程序化/手势开合后回写 SwiftUI 绑定，用于「全部功能」按钮与 accessibilityAction（AC-4）。
+    var onCatalogOpenChanged: ((Bool) -> Void)?
+    private var reportedCatalogOpen: Bool?
     private var progressDisplayLink: CADisplayLink?
     private var animator: UIViewPropertyAnimator?
     private var progress: CGFloat = 0
@@ -25,6 +28,25 @@ final class HomeStackController: UIViewController, UIGestureRecognizerDelegate
     private var catalogPanEnabled: Bool?
     private var openingAllowedForTouch = false
     private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+
+    var isCatalogOpen: Bool { targetOpen }
+
+    /// 「全部功能」按钮 / VoiceOver accessibilityAction 的程序化开合入口。
+    func setCatalogOpen(_ open: Bool, animated: Bool = true)
+    {
+        guard isViewLoaded, panelHeight > 0 else { return }
+        if animated
+        {
+            settle(open: open)
+        }
+        else
+        {
+            stopAtVisiblePosition()
+            targetOpen = open
+            apply(progress: open ? 1 : 0)
+            updateAccessibility()
+        }
+    }
 
     override func viewDidLoad()
     {
@@ -303,6 +325,11 @@ final class HomeStackController: UIViewController, UIGestureRecognizerDelegate
     {
         favorites.view.accessibilityElementsHidden = targetOpen
         catalog.view.accessibilityElementsHidden = !targetOpen
+        if reportedCatalogOpen != targetOpen
+        {
+            reportedCatalogOpen = targetOpen
+            onCatalogOpenChanged?(targetOpen)
+        }
     }
 
     func finishImmediately()
@@ -320,6 +347,7 @@ final class HomeStackController: UIViewController, UIGestureRecognizerDelegate
     {
         favoritesScrollView = nil
         onProgressChanged = nil
+        onCatalogOpenChanged = nil
         finishImmediately()
     }
 

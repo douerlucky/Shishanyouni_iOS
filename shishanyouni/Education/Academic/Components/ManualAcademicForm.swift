@@ -59,8 +59,11 @@ struct ManualAcademicForm: View
                     }
                     if draft.hasExam {
                         DatePicker("考试日期", selection: $draft.start, displayedComponents: .date)
+                            .environment(\.timeZone, Calendar.school.timeZone)
                         DatePicker("开始时间", selection: $draft.start, displayedComponents: .hourAndMinute)
+                            .environment(\.timeZone, Calendar.school.timeZone)
                         DatePicker("结束时间", selection: $draft.end, displayedComponents: .hourAndMinute)
+                            .environment(\.timeZone, Calendar.school.timeZone)
                         TextField("考试地点（选填）", text: $draft.location)
                         TextField("座位号（选填）", text: $draft.seat)
                     }
@@ -102,7 +105,8 @@ struct ManualAcademicForm: View
         guard showCampusPassFeatures, iapStore.hasActiveSubscription else { showSubscription = true; return }
         do {
             if draft.hasExam {
-                let calendar = Calendar.current
+                // 与 Exam 的解析、同一天校验保持同一学校时区。
+                let calendar = Calendar.school
                 guard let end = calendar.date(bySettingHour: calendar.component(.hour, from: draft.end),
                                               minute: calendar.component(.minute, from: draft.end), second: 0,
                                               of: draft.start) else { throw AcademicStore.StoreError.invalidTime }
